@@ -1,0 +1,2831 @@
+{
+  "box_spec_path": "data\\CarryBoxUnified\\box_spec.json",
+  "box_spec_sha256": "7b1890506c3e50d9ee82881aebdf6530a0f90566bf0c49d0ecf8f27a8701e5e8",
+  "calibration": {
+    "passed": true,
+    "present": true,
+    "reason": "ok",
+    "sha256": "a12f98606d185ce485c31e352b5fc09736e548daa88a0afa49f2998df394770f",
+    "spec_match": true
+  },
+  "clips": {
+    "test": [
+      {
+        "approach_dist_m": 2.183,
+        "box_face_flip": false,
+        "carry_dist_m": 1.697,
+        "clip_name": "data_140",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.143113829414449,
+          -1.0092540792658444,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 615,
+        "parent_id": "sub8_clip_000",
+        "split": "test",
+        "subject": "sub8"
+      },
+      {
+        "approach_dist_m": 2.183,
+        "box_face_flip": false,
+        "carry_dist_m": 1.697,
+        "clip_name": "data_141",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.143113829414449,
+          1.0092540792658444,
+          0.14
+        ],
+        "mirror_source_clip": "data_140",
+        "mirrored": true,
+        "num_frames": 615,
+        "parent_id": "sub8_clip_000",
+        "split": "test",
+        "subject": "sub8"
+      },
+      {
+        "approach_dist_m": 2.341,
+        "box_face_flip": false,
+        "carry_dist_m": 2.141,
+        "clip_name": "data_142",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.80381432301838,
+          0.7702862779275372,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 665,
+        "parent_id": "sub8_clip_001",
+        "split": "test",
+        "subject": "sub8"
+      },
+      {
+        "approach_dist_m": 2.341,
+        "box_face_flip": false,
+        "carry_dist_m": 2.141,
+        "clip_name": "data_143",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.80381432301838,
+          -0.7702862779275372,
+          0.14
+        ],
+        "mirror_source_clip": "data_142",
+        "mirrored": true,
+        "num_frames": 665,
+        "parent_id": "sub8_clip_001",
+        "split": "test",
+        "subject": "sub8"
+      },
+      {
+        "approach_dist_m": 2.193,
+        "box_face_flip": false,
+        "carry_dist_m": 1.767,
+        "clip_name": "data_144",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.349153579596841,
+          0.13024646283097985,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 640,
+        "parent_id": "sub8_clip_002",
+        "split": "test",
+        "subject": "sub8"
+      },
+      {
+        "approach_dist_m": 2.193,
+        "box_face_flip": false,
+        "carry_dist_m": 1.767,
+        "clip_name": "data_145",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.349153579596841,
+          -0.13024646283097985,
+          0.14
+        ],
+        "mirror_source_clip": "data_144",
+        "mirrored": true,
+        "num_frames": 640,
+        "parent_id": "sub8_clip_002",
+        "split": "test",
+        "subject": "sub8"
+      },
+      {
+        "approach_dist_m": 1.207,
+        "box_face_flip": false,
+        "carry_dist_m": 1.887,
+        "clip_name": "data_146",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.4976729324041487,
+          -0.042965776233727215,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 552,
+        "parent_id": "sub8_clip_003",
+        "split": "test",
+        "subject": "sub8"
+      },
+      {
+        "approach_dist_m": 1.207,
+        "box_face_flip": false,
+        "carry_dist_m": 1.887,
+        "clip_name": "data_147",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.4976729324041487,
+          0.042965776233727215,
+          0.14
+        ],
+        "mirror_source_clip": "data_146",
+        "mirrored": true,
+        "num_frames": 552,
+        "parent_id": "sub8_clip_003",
+        "split": "test",
+        "subject": "sub8"
+      },
+      {
+        "approach_dist_m": 2.273,
+        "box_face_flip": false,
+        "carry_dist_m": 1.699,
+        "clip_name": "data_148",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.343075407519497,
+          -0.1957805010703574,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 615,
+        "parent_id": "sub8_clip_004",
+        "split": "test",
+        "subject": "sub8"
+      },
+      {
+        "approach_dist_m": 2.273,
+        "box_face_flip": false,
+        "carry_dist_m": 1.699,
+        "clip_name": "data_149",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.343075407519497,
+          0.1957805010703574,
+          0.14
+        ],
+        "mirror_source_clip": "data_148",
+        "mirrored": true,
+        "num_frames": 615,
+        "parent_id": "sub8_clip_004",
+        "split": "test",
+        "subject": "sub8"
+      },
+      {
+        "approach_dist_m": 2.445,
+        "box_face_flip": false,
+        "carry_dist_m": 1.62,
+        "clip_name": "data_150",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.439444481434025,
+          0.14775891264142454,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 637,
+        "parent_id": "sub8_clip_005",
+        "split": "test",
+        "subject": "sub8"
+      },
+      {
+        "approach_dist_m": 2.445,
+        "box_face_flip": false,
+        "carry_dist_m": 1.62,
+        "clip_name": "data_151",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.439444481434025,
+          -0.14775891264142454,
+          0.14
+        ],
+        "mirror_source_clip": "data_150",
+        "mirrored": true,
+        "num_frames": 637,
+        "parent_id": "sub8_clip_005",
+        "split": "test",
+        "subject": "sub8"
+      },
+      {
+        "approach_dist_m": 1.128,
+        "box_face_flip": false,
+        "carry_dist_m": 1.879,
+        "clip_name": "data_152",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.259658559797477,
+          -0.9138107427356256,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 552,
+        "parent_id": "sub8_clip_006",
+        "split": "test",
+        "subject": "sub8"
+      },
+      {
+        "approach_dist_m": 1.128,
+        "box_face_flip": false,
+        "carry_dist_m": 1.879,
+        "clip_name": "data_153",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.259658559797477,
+          0.9138107427356256,
+          0.14
+        ],
+        "mirror_source_clip": "data_152",
+        "mirrored": true,
+        "num_frames": 552,
+        "parent_id": "sub8_clip_006",
+        "split": "test",
+        "subject": "sub8"
+      }
+    ],
+    "train": [
+      {
+        "approach_dist_m": 1.179,
+        "box_face_flip": false,
+        "carry_dist_m": 1.603,
+        "clip_name": "data_000",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.0968704189981278,
+          -0.6133217817217669,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 527,
+        "parent_id": "sub16_clip_000",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 1.179,
+        "box_face_flip": false,
+        "carry_dist_m": 1.603,
+        "clip_name": "data_001",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.0968704189981278,
+          0.6133217817217669,
+          0.14
+        ],
+        "mirror_source_clip": "data_000",
+        "mirrored": true,
+        "num_frames": 527,
+        "parent_id": "sub16_clip_000",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 1.335,
+        "box_face_flip": false,
+        "carry_dist_m": 1.721,
+        "clip_name": "data_002",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.4287880369298493,
+          0.13332140790867203,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 527,
+        "parent_id": "sub12_clip_001",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 1.335,
+        "box_face_flip": false,
+        "carry_dist_m": 1.721,
+        "clip_name": "data_003",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.4287880369298493,
+          -0.13332140790867203,
+          0.14
+        ],
+        "mirror_source_clip": "data_002",
+        "mirrored": true,
+        "num_frames": 527,
+        "parent_id": "sub12_clip_001",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 2.096,
+        "box_face_flip": false,
+        "carry_dist_m": 1.922,
+        "clip_name": "data_004",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.385228715321115,
+          -0.34538980054877744,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 618,
+        "parent_id": "sub3_clip_002",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 2.096,
+        "box_face_flip": false,
+        "carry_dist_m": 1.922,
+        "clip_name": "data_005",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.385228715321115,
+          0.34538980054877744,
+          0.14
+        ],
+        "mirror_source_clip": "data_004",
+        "mirrored": true,
+        "num_frames": 618,
+        "parent_id": "sub3_clip_002",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 1.921,
+        "box_face_flip": false,
+        "carry_dist_m": 1.133,
+        "clip_name": "data_006",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.342264618730491,
+          0.8176388067981667,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 543,
+        "parent_id": "sub7_clip_003",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 1.921,
+        "box_face_flip": false,
+        "carry_dist_m": 1.133,
+        "clip_name": "data_007",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.342264618730491,
+          -0.8176388067981667,
+          0.14
+        ],
+        "mirror_source_clip": "data_006",
+        "mirrored": true,
+        "num_frames": 543,
+        "parent_id": "sub7_clip_003",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 2.028,
+        "box_face_flip": false,
+        "carry_dist_m": 1.815,
+        "clip_name": "data_008",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.159143963423343,
+          0.7491104668332738,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 618,
+        "parent_id": "sub16_clip_004",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 2.028,
+        "box_face_flip": false,
+        "carry_dist_m": 1.815,
+        "clip_name": "data_009",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.159143963423343,
+          -0.7491104668332738,
+          0.14
+        ],
+        "mirror_source_clip": "data_008",
+        "mirrored": true,
+        "num_frames": 618,
+        "parent_id": "sub16_clip_004",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 2.394,
+        "box_face_flip": false,
+        "carry_dist_m": 1.966,
+        "clip_name": "data_010",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.723679999887032,
+          -0.5563921806309403,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 687,
+        "parent_id": "sub12_clip_005",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 2.394,
+        "box_face_flip": false,
+        "carry_dist_m": 1.966,
+        "clip_name": "data_011",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.723679999887032,
+          0.5563921806309403,
+          0.14
+        ],
+        "mirror_source_clip": "data_010",
+        "mirrored": true,
+        "num_frames": 687,
+        "parent_id": "sub12_clip_005",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 1.511,
+        "box_face_flip": false,
+        "carry_dist_m": 1.669,
+        "clip_name": "data_012",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.527310133030518,
+          0.4807049255210787,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 549,
+        "parent_id": "sub3_clip_006",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 1.511,
+        "box_face_flip": false,
+        "carry_dist_m": 1.669,
+        "clip_name": "data_013",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.527310133030518,
+          -0.4807049255210787,
+          0.14
+        ],
+        "mirror_source_clip": "data_012",
+        "mirrored": true,
+        "num_frames": 549,
+        "parent_id": "sub3_clip_006",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 2.056,
+        "box_face_flip": false,
+        "carry_dist_m": 1.693,
+        "clip_name": "data_014",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.085387409764406,
+          -0.707226775609122,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 618,
+        "parent_id": "sub7_clip_007",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 2.056,
+        "box_face_flip": false,
+        "carry_dist_m": 1.693,
+        "clip_name": "data_015",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.085387409764406,
+          0.707226775609122,
+          0.14
+        ],
+        "mirror_source_clip": "data_014",
+        "mirrored": true,
+        "num_frames": 618,
+        "parent_id": "sub7_clip_007",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 1.633,
+        "box_face_flip": false,
+        "carry_dist_m": 1.479,
+        "clip_name": "data_016",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.4376181526834895,
+          -0.5898130520266156,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 546,
+        "parent_id": "sub16_clip_008",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 1.633,
+        "box_face_flip": false,
+        "carry_dist_m": 1.479,
+        "clip_name": "data_017",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.4376181526834895,
+          0.5898130520266156,
+          0.14
+        ],
+        "mirror_source_clip": "data_016",
+        "mirrored": true,
+        "num_frames": 546,
+        "parent_id": "sub16_clip_008",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 1.76,
+        "box_face_flip": false,
+        "carry_dist_m": 1.9,
+        "clip_name": "data_018",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.929443810459238,
+          0.9213014384247866,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 596,
+        "parent_id": "sub12_clip_009",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 1.76,
+        "box_face_flip": false,
+        "carry_dist_m": 1.9,
+        "clip_name": "data_019",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.929443810459238,
+          -0.9213014384247866,
+          0.14
+        ],
+        "mirror_source_clip": "data_018",
+        "mirrored": true,
+        "num_frames": 596,
+        "parent_id": "sub12_clip_009",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 1.388,
+        "box_face_flip": false,
+        "carry_dist_m": 1.504,
+        "clip_name": "data_020",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.2634117340489244,
+          0.4133870511660833,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 549,
+        "parent_id": "sub3_clip_010",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 1.388,
+        "box_face_flip": false,
+        "carry_dist_m": 1.504,
+        "clip_name": "data_021",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.2634117340489244,
+          -0.4133870511660833,
+          0.14
+        ],
+        "mirror_source_clip": "data_020",
+        "mirrored": true,
+        "num_frames": 549,
+        "parent_id": "sub3_clip_010",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 1.038,
+        "box_face_flip": false,
+        "carry_dist_m": 1.269,
+        "clip_name": "data_022",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          2.70206928479585,
+          -0.059174151137496966,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 480,
+        "parent_id": "sub7_clip_011",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 1.038,
+        "box_face_flip": false,
+        "carry_dist_m": 1.269,
+        "clip_name": "data_023",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          2.70206928479585,
+          0.059174151137496966,
+          0.14
+        ],
+        "mirror_source_clip": "data_022",
+        "mirrored": true,
+        "num_frames": 480,
+        "parent_id": "sub7_clip_011",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 2.33,
+        "box_face_flip": false,
+        "carry_dist_m": 1.123,
+        "clip_name": "data_024",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.8288349536815307,
+          0.07554401013018751,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 565,
+        "parent_id": "sub16_clip_012",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 2.33,
+        "box_face_flip": false,
+        "carry_dist_m": 1.123,
+        "clip_name": "data_025",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.8288349536815307,
+          -0.07554401013018751,
+          0.14
+        ],
+        "mirror_source_clip": "data_024",
+        "mirrored": true,
+        "num_frames": 565,
+        "parent_id": "sub16_clip_012",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 1.343,
+        "box_face_flip": false,
+        "carry_dist_m": 2.063,
+        "clip_name": "data_026",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.7822845813512083,
+          0.057274302029040436,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 577,
+        "parent_id": "sub12_clip_013",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 1.343,
+        "box_face_flip": false,
+        "carry_dist_m": 2.063,
+        "clip_name": "data_027",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.7822845813512083,
+          -0.057274302029040436,
+          0.14
+        ],
+        "mirror_source_clip": "data_026",
+        "mirrored": true,
+        "num_frames": 577,
+        "parent_id": "sub12_clip_013",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 2.394,
+        "box_face_flip": false,
+        "carry_dist_m": 2.185,
+        "clip_name": "data_028",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.9326336424894475,
+          0.46143509725776294,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 712,
+        "parent_id": "sub3_clip_014",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 2.394,
+        "box_face_flip": false,
+        "carry_dist_m": 2.185,
+        "clip_name": "data_029",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.9326336424894475,
+          -0.46143509725776294,
+          0.14
+        ],
+        "mirror_source_clip": "data_028",
+        "mirrored": true,
+        "num_frames": 712,
+        "parent_id": "sub3_clip_014",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 1.461,
+        "box_face_flip": false,
+        "carry_dist_m": 1.96,
+        "clip_name": "data_030",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.7258651603078667,
+          0.7263255518044467,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 599,
+        "parent_id": "sub7_clip_015",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 1.461,
+        "box_face_flip": false,
+        "carry_dist_m": 1.96,
+        "clip_name": "data_031",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.7258651603078667,
+          -0.7263255518044467,
+          0.14
+        ],
+        "mirror_source_clip": "data_030",
+        "mirrored": true,
+        "num_frames": 599,
+        "parent_id": "sub7_clip_015",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 1.65,
+        "box_face_flip": false,
+        "carry_dist_m": 1.353,
+        "clip_name": "data_032",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.383936886680396,
+          0.05584932375408494,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 546,
+        "parent_id": "sub16_clip_016",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 1.65,
+        "box_face_flip": false,
+        "carry_dist_m": 1.353,
+        "clip_name": "data_033",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.383936886680396,
+          -0.05584932375408494,
+          0.14
+        ],
+        "mirror_source_clip": "data_032",
+        "mirrored": true,
+        "num_frames": 546,
+        "parent_id": "sub16_clip_016",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 1.896,
+        "box_face_flip": false,
+        "carry_dist_m": 1.55,
+        "clip_name": "data_034",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.7318595371347807,
+          0.8207961958343755,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 593,
+        "parent_id": "sub12_clip_017",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 1.896,
+        "box_face_flip": false,
+        "carry_dist_m": 1.55,
+        "clip_name": "data_035",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.7318595371347807,
+          -0.8207961958343755,
+          0.14
+        ],
+        "mirror_source_clip": "data_034",
+        "mirrored": true,
+        "num_frames": 593,
+        "parent_id": "sub12_clip_017",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 1.39,
+        "box_face_flip": false,
+        "carry_dist_m": 1.583,
+        "clip_name": "data_036",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.3068438954799224,
+          0.5234381061091824,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 549,
+        "parent_id": "sub3_clip_018",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 1.39,
+        "box_face_flip": false,
+        "carry_dist_m": 1.583,
+        "clip_name": "data_037",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.3068438954799224,
+          -0.5234381061091824,
+          0.14
+        ],
+        "mirror_source_clip": "data_036",
+        "mirrored": true,
+        "num_frames": 549,
+        "parent_id": "sub3_clip_018",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 1.837,
+        "box_face_flip": false,
+        "carry_dist_m": 2.089,
+        "clip_name": "data_038",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.146757702196958,
+          1.179748091445882,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 621,
+        "parent_id": "sub7_clip_019",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 1.837,
+        "box_face_flip": false,
+        "carry_dist_m": 2.089,
+        "clip_name": "data_039",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.146757702196958,
+          -1.179748091445882,
+          0.14
+        ],
+        "mirror_source_clip": "data_038",
+        "mirrored": true,
+        "num_frames": 621,
+        "parent_id": "sub7_clip_019",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 1.148,
+        "box_face_flip": false,
+        "carry_dist_m": 1.827,
+        "clip_name": "data_040",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.3552026541985636,
+          0.17653370573041294,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 552,
+        "parent_id": "sub16_clip_020",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 1.148,
+        "box_face_flip": false,
+        "carry_dist_m": 1.827,
+        "clip_name": "data_041",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.3552026541985636,
+          -0.17653370573041294,
+          0.14
+        ],
+        "mirror_source_clip": "data_040",
+        "mirrored": true,
+        "num_frames": 552,
+        "parent_id": "sub16_clip_020",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 2.448,
+        "box_face_flip": false,
+        "carry_dist_m": 2.161,
+        "clip_name": "data_042",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.9326519082053535,
+          -0.7772162842337337,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 687,
+        "parent_id": "sub12_clip_021",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 2.448,
+        "box_face_flip": false,
+        "carry_dist_m": 2.161,
+        "clip_name": "data_043",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.9326519082053535,
+          0.7772162842337337,
+          0.14
+        ],
+        "mirror_source_clip": "data_042",
+        "mirrored": true,
+        "num_frames": 687,
+        "parent_id": "sub12_clip_021",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 1.4,
+        "box_face_flip": false,
+        "carry_dist_m": 1.598,
+        "clip_name": "data_044",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.3537686158628173,
+          -0.511012789716267,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 549,
+        "parent_id": "sub3_clip_022",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 1.4,
+        "box_face_flip": false,
+        "carry_dist_m": 1.598,
+        "clip_name": "data_045",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.3537686158628173,
+          0.511012789716267,
+          0.14
+        ],
+        "mirror_source_clip": "data_044",
+        "mirrored": true,
+        "num_frames": 549,
+        "parent_id": "sub3_clip_022",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 1.674,
+        "box_face_flip": false,
+        "carry_dist_m": 1.017,
+        "clip_name": "data_046",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.091199937863707,
+          0.21757514598733807,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 521,
+        "parent_id": "sub7_clip_023",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 1.674,
+        "box_face_flip": false,
+        "carry_dist_m": 1.017,
+        "clip_name": "data_047",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.091199937863707,
+          -0.21757514598733807,
+          0.14
+        ],
+        "mirror_source_clip": "data_046",
+        "mirrored": true,
+        "num_frames": 521,
+        "parent_id": "sub7_clip_023",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 1.125,
+        "box_face_flip": false,
+        "carry_dist_m": 1.953,
+        "clip_name": "data_048",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.454152709291903,
+          0.20872724041534485,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 555,
+        "parent_id": "sub16_clip_024",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 1.125,
+        "box_face_flip": false,
+        "carry_dist_m": 1.953,
+        "clip_name": "data_049",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.454152709291903,
+          -0.20872724041534485,
+          0.14
+        ],
+        "mirror_source_clip": "data_048",
+        "mirrored": true,
+        "num_frames": 555,
+        "parent_id": "sub16_clip_024",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 2.435,
+        "box_face_flip": false,
+        "carry_dist_m": 1.802,
+        "clip_name": "data_050",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.603399428734809,
+          -0.3068251937570164,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 662,
+        "parent_id": "sub12_clip_025",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 2.435,
+        "box_face_flip": false,
+        "carry_dist_m": 1.802,
+        "clip_name": "data_051",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.603399428734809,
+          0.3068251937570164,
+          0.14
+        ],
+        "mirror_source_clip": "data_050",
+        "mirrored": true,
+        "num_frames": 662,
+        "parent_id": "sub12_clip_025",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 1.875,
+        "box_face_flip": false,
+        "carry_dist_m": 1.923,
+        "clip_name": "data_052",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.10331858493424,
+          0.8606570690659927,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 643,
+        "parent_id": "sub3_clip_026",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 1.875,
+        "box_face_flip": false,
+        "carry_dist_m": 1.923,
+        "clip_name": "data_053",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.10331858493424,
+          -0.8606570690659927,
+          0.14
+        ],
+        "mirror_source_clip": "data_052",
+        "mirrored": true,
+        "num_frames": 643,
+        "parent_id": "sub3_clip_026",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 1.202,
+        "box_face_flip": false,
+        "carry_dist_m": 1.268,
+        "clip_name": "data_054",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          2.780106401404673,
+          0.6093229003318014,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 502,
+        "parent_id": "sub7_clip_027",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 1.202,
+        "box_face_flip": false,
+        "carry_dist_m": 1.268,
+        "clip_name": "data_055",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          2.780106401404673,
+          -0.6093229003318014,
+          0.14
+        ],
+        "mirror_source_clip": "data_054",
+        "mirrored": true,
+        "num_frames": 502,
+        "parent_id": "sub7_clip_027",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 1.757,
+        "box_face_flip": false,
+        "carry_dist_m": 1.101,
+        "clip_name": "data_056",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.1789480913761965,
+          0.6080148290425458,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 521,
+        "parent_id": "sub16_clip_028",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 1.757,
+        "box_face_flip": false,
+        "carry_dist_m": 1.101,
+        "clip_name": "data_057",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.1789480913761965,
+          -0.6080148290425458,
+          0.14
+        ],
+        "mirror_source_clip": "data_056",
+        "mirrored": true,
+        "num_frames": 521,
+        "parent_id": "sub16_clip_028",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 2.373,
+        "box_face_flip": false,
+        "carry_dist_m": 1.367,
+        "clip_name": "data_058",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.115584238547977,
+          -0.03784673586282073,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 590,
+        "parent_id": "sub12_clip_029",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 2.373,
+        "box_face_flip": false,
+        "carry_dist_m": 1.367,
+        "clip_name": "data_059",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.115584238547977,
+          0.03784673586282073,
+          0.14
+        ],
+        "mirror_source_clip": "data_058",
+        "mirrored": true,
+        "num_frames": 590,
+        "parent_id": "sub12_clip_029",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 1.295,
+        "box_face_flip": false,
+        "carry_dist_m": 1.017,
+        "clip_name": "data_060",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          2.5412354071051846,
+          -0.9420231449783731,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 477,
+        "parent_id": "sub3_clip_030",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 1.295,
+        "box_face_flip": false,
+        "carry_dist_m": 1.017,
+        "clip_name": "data_061",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          2.5412354071051846,
+          0.9420231449783731,
+          0.14
+        ],
+        "mirror_source_clip": "data_060",
+        "mirrored": true,
+        "num_frames": 477,
+        "parent_id": "sub3_clip_030",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 1.521,
+        "box_face_flip": false,
+        "carry_dist_m": 1.424,
+        "clip_name": "data_062",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.318743505148952,
+          0.2595968933397479,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 524,
+        "parent_id": "sub7_clip_031",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 1.521,
+        "box_face_flip": false,
+        "carry_dist_m": 1.424,
+        "clip_name": "data_063",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.318743505148952,
+          -0.2595968933397479,
+          0.14
+        ],
+        "mirror_source_clip": "data_062",
+        "mirrored": true,
+        "num_frames": 524,
+        "parent_id": "sub7_clip_031",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 1.492,
+        "box_face_flip": false,
+        "carry_dist_m": 1.364,
+        "clip_name": "data_064",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.185153680387445,
+          0.5646291104028485,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 524,
+        "parent_id": "sub16_clip_032",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 1.492,
+        "box_face_flip": false,
+        "carry_dist_m": 1.364,
+        "clip_name": "data_065",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.185153680387445,
+          -0.5646291104028485,
+          0.14
+        ],
+        "mirror_source_clip": "data_064",
+        "mirrored": true,
+        "num_frames": 524,
+        "parent_id": "sub16_clip_032",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 1.857,
+        "box_face_flip": false,
+        "carry_dist_m": 1.966,
+        "clip_name": "data_066",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.1854532590628954,
+          -0.44933953331505283,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 621,
+        "parent_id": "sub12_clip_033",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 1.857,
+        "box_face_flip": false,
+        "carry_dist_m": 1.966,
+        "clip_name": "data_067",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.1854532590628954,
+          0.44933953331505283,
+          0.14
+        ],
+        "mirror_source_clip": "data_066",
+        "mirrored": true,
+        "num_frames": 621,
+        "parent_id": "sub12_clip_033",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 1.505,
+        "box_face_flip": false,
+        "carry_dist_m": 1.718,
+        "clip_name": "data_068",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.601550083153668,
+          -0.019026259112311067,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 574,
+        "parent_id": "sub3_clip_034",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 1.505,
+        "box_face_flip": false,
+        "carry_dist_m": 1.718,
+        "clip_name": "data_069",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.601550083153668,
+          0.019026259112311067,
+          0.14
+        ],
+        "mirror_source_clip": "data_068",
+        "mirrored": true,
+        "num_frames": 574,
+        "parent_id": "sub3_clip_034",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 1.293,
+        "box_face_flip": false,
+        "carry_dist_m": 2.106,
+        "clip_name": "data_070",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.7890259866654765,
+          0.2316011061582149,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 577,
+        "parent_id": "sub7_clip_035",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 1.293,
+        "box_face_flip": false,
+        "carry_dist_m": 2.106,
+        "clip_name": "data_071",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.7890259866654765,
+          -0.2316011061582149,
+          0.14
+        ],
+        "mirror_source_clip": "data_070",
+        "mirrored": true,
+        "num_frames": 577,
+        "parent_id": "sub7_clip_035",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 1.678,
+        "box_face_flip": false,
+        "carry_dist_m": 1.906,
+        "clip_name": "data_072",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.941106018205819,
+          0.46879030841291,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 596,
+        "parent_id": "sub16_clip_036",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 1.678,
+        "box_face_flip": false,
+        "carry_dist_m": 1.906,
+        "clip_name": "data_073",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.941106018205819,
+          -0.46879030841291,
+          0.14
+        ],
+        "mirror_source_clip": "data_072",
+        "mirrored": true,
+        "num_frames": 596,
+        "parent_id": "sub16_clip_036",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 1.194,
+        "box_face_flip": false,
+        "carry_dist_m": 1.636,
+        "clip_name": "data_074",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.063966247569606,
+          0.9747742475846537,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 527,
+        "parent_id": "sub12_clip_037",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 1.194,
+        "box_face_flip": false,
+        "carry_dist_m": 1.636,
+        "clip_name": "data_075",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.063966247569606,
+          -0.9747742475846537,
+          0.14
+        ],
+        "mirror_source_clip": "data_074",
+        "mirrored": true,
+        "num_frames": 527,
+        "parent_id": "sub12_clip_037",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 1.241,
+        "box_face_flip": false,
+        "carry_dist_m": 2.013,
+        "clip_name": "data_076",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.621389818163564,
+          -0.25490740456343625,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 577,
+        "parent_id": "sub3_clip_038",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 1.241,
+        "box_face_flip": false,
+        "carry_dist_m": 2.013,
+        "clip_name": "data_077",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.621389818163564,
+          0.25490740456343625,
+          0.14
+        ],
+        "mirror_source_clip": "data_076",
+        "mirrored": true,
+        "num_frames": 577,
+        "parent_id": "sub3_clip_038",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 1.118,
+        "box_face_flip": false,
+        "carry_dist_m": 1.366,
+        "clip_name": "data_078",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          2.8588585705234526,
+          -0.14285892952350587,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 480,
+        "parent_id": "sub7_clip_039",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 1.118,
+        "box_face_flip": false,
+        "carry_dist_m": 1.366,
+        "clip_name": "data_079",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          2.8588585705234526,
+          0.14285892952350587,
+          0.14
+        ],
+        "mirror_source_clip": "data_078",
+        "mirrored": true,
+        "num_frames": 480,
+        "parent_id": "sub7_clip_039",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 2.17,
+        "box_face_flip": false,
+        "carry_dist_m": 1.499,
+        "clip_name": "data_080",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.043575222629011,
+          -0.06539433416391781,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 615,
+        "parent_id": "sub16_clip_040",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 2.17,
+        "box_face_flip": false,
+        "carry_dist_m": 1.499,
+        "clip_name": "data_081",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.043575222629011,
+          0.06539433416391781,
+          0.14
+        ],
+        "mirror_source_clip": "data_080",
+        "mirrored": true,
+        "num_frames": 615,
+        "parent_id": "sub16_clip_040",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 1.18,
+        "box_face_flip": false,
+        "carry_dist_m": 1.956,
+        "clip_name": "data_082",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.4117605154251462,
+          0.8708043324340641,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 577,
+        "parent_id": "sub12_clip_041",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 1.18,
+        "box_face_flip": false,
+        "carry_dist_m": 1.956,
+        "clip_name": "data_083",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.4117605154251462,
+          -0.8708043324340641,
+          0.14
+        ],
+        "mirror_source_clip": "data_082",
+        "mirrored": true,
+        "num_frames": 577,
+        "parent_id": "sub12_clip_041",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 1.347,
+        "box_face_flip": false,
+        "carry_dist_m": 2.144,
+        "clip_name": "data_084",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.877590961848583,
+          0.16286599580692748,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 577,
+        "parent_id": "sub3_clip_042",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 1.347,
+        "box_face_flip": false,
+        "carry_dist_m": 2.144,
+        "clip_name": "data_085",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.877590961848583,
+          -0.16286599580692748,
+          0.14
+        ],
+        "mirror_source_clip": "data_084",
+        "mirrored": true,
+        "num_frames": 577,
+        "parent_id": "sub3_clip_042",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 2.175,
+        "box_face_flip": false,
+        "carry_dist_m": 2.019,
+        "clip_name": "data_086",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.567807455269345,
+          -0.18521622927213074,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 665,
+        "parent_id": "sub7_clip_043",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 2.175,
+        "box_face_flip": false,
+        "carry_dist_m": 2.019,
+        "clip_name": "data_087",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.567807455269345,
+          0.18521622927213074,
+          0.14
+        ],
+        "mirror_source_clip": "data_086",
+        "mirrored": true,
+        "num_frames": 665,
+        "parent_id": "sub7_clip_043",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 1.235,
+        "box_face_flip": false,
+        "carry_dist_m": 1.674,
+        "clip_name": "data_088",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.234355371573369,
+          -0.5725612022958712,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 527,
+        "parent_id": "sub16_clip_044",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 1.235,
+        "box_face_flip": false,
+        "carry_dist_m": 1.674,
+        "clip_name": "data_089",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.234355371573369,
+          0.5725612022958712,
+          0.14
+        ],
+        "mirror_source_clip": "data_088",
+        "mirrored": true,
+        "num_frames": 527,
+        "parent_id": "sub16_clip_044",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 2.074,
+        "box_face_flip": false,
+        "carry_dist_m": 1.667,
+        "clip_name": "data_090",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.100457870151708,
+          -0.36252207534290365,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 593,
+        "parent_id": "sub12_clip_045",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 2.074,
+        "box_face_flip": false,
+        "carry_dist_m": 1.667,
+        "clip_name": "data_091",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.100457870151708,
+          0.36252207534290365,
+          0.14
+        ],
+        "mirror_source_clip": "data_090",
+        "mirrored": true,
+        "num_frames": 593,
+        "parent_id": "sub12_clip_045",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 1.402,
+        "box_face_flip": false,
+        "carry_dist_m": 1.667,
+        "clip_name": "data_092",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.436442360285266,
+          0.42530095748426056,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 549,
+        "parent_id": "sub3_clip_046",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 1.402,
+        "box_face_flip": false,
+        "carry_dist_m": 1.667,
+        "clip_name": "data_093",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.436442360285266,
+          -0.42530095748426056,
+          0.14
+        ],
+        "mirror_source_clip": "data_092",
+        "mirrored": true,
+        "num_frames": 549,
+        "parent_id": "sub3_clip_046",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 1.257,
+        "box_face_flip": false,
+        "carry_dist_m": 1.821,
+        "clip_name": "data_094",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.446961748563287,
+          -0.30976233460756153,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 552,
+        "parent_id": "sub7_clip_047",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 1.257,
+        "box_face_flip": false,
+        "carry_dist_m": 1.821,
+        "clip_name": "data_095",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.446961748563287,
+          0.30976233460756153,
+          0.14
+        ],
+        "mirror_source_clip": "data_094",
+        "mirrored": true,
+        "num_frames": 552,
+        "parent_id": "sub7_clip_047",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 1.945,
+        "box_face_flip": false,
+        "carry_dist_m": 1.608,
+        "clip_name": "data_096",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.885910178353725,
+          -0.6076899585865504,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 593,
+        "parent_id": "sub16_clip_048",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 1.945,
+        "box_face_flip": false,
+        "carry_dist_m": 1.608,
+        "clip_name": "data_097",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.885910178353725,
+          0.6076899585865504,
+          0.14
+        ],
+        "mirror_source_clip": "data_096",
+        "mirrored": true,
+        "num_frames": 593,
+        "parent_id": "sub16_clip_048",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 1.472,
+        "box_face_flip": false,
+        "carry_dist_m": 1.313,
+        "clip_name": "data_098",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.175328474316981,
+          0.23945371200253585,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 524,
+        "parent_id": "sub12_clip_049",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 1.472,
+        "box_face_flip": false,
+        "carry_dist_m": 1.313,
+        "clip_name": "data_099",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.175328474316981,
+          -0.23945371200253585,
+          0.14
+        ],
+        "mirror_source_clip": "data_098",
+        "mirrored": true,
+        "num_frames": 524,
+        "parent_id": "sub12_clip_049",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 2.165,
+        "box_face_flip": false,
+        "carry_dist_m": 1.497,
+        "clip_name": "data_100",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.819034259158446,
+          -1.379290515944375,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 615,
+        "parent_id": "sub3_clip_050",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 2.165,
+        "box_face_flip": false,
+        "carry_dist_m": 1.497,
+        "clip_name": "data_101",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.819034259158446,
+          1.379290515944375,
+          0.14
+        ],
+        "mirror_source_clip": "data_100",
+        "mirrored": true,
+        "num_frames": 615,
+        "parent_id": "sub3_clip_050",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 1.185,
+        "box_face_flip": false,
+        "carry_dist_m": 1.823,
+        "clip_name": "data_102",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.378659921475417,
+          -0.184681171253945,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 552,
+        "parent_id": "sub7_clip_051",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 1.185,
+        "box_face_flip": false,
+        "carry_dist_m": 1.823,
+        "clip_name": "data_103",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.378659921475417,
+          0.184681171253945,
+          0.14
+        ],
+        "mirror_source_clip": "data_102",
+        "mirrored": true,
+        "num_frames": 552,
+        "parent_id": "sub7_clip_051",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 2.17,
+        "box_face_flip": false,
+        "carry_dist_m": 1.729,
+        "clip_name": "data_104",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.149066094749789,
+          1.0352041061538209,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 640,
+        "parent_id": "sub16_clip_052",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 2.17,
+        "box_face_flip": false,
+        "carry_dist_m": 1.729,
+        "clip_name": "data_105",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.149066094749789,
+          -1.0352041061538209,
+          0.14
+        ],
+        "mirror_source_clip": "data_104",
+        "mirrored": true,
+        "num_frames": 640,
+        "parent_id": "sub16_clip_052",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 1.474,
+        "box_face_flip": false,
+        "carry_dist_m": 1.259,
+        "clip_name": "data_106",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.0590424211379506,
+          0.5505265349449237,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 499,
+        "parent_id": "sub12_clip_053",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 1.474,
+        "box_face_flip": false,
+        "carry_dist_m": 1.259,
+        "clip_name": "data_107",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.0590424211379506,
+          -0.5505265349449237,
+          0.14
+        ],
+        "mirror_source_clip": "data_106",
+        "mirrored": true,
+        "num_frames": 499,
+        "parent_id": "sub12_clip_053",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 2.03,
+        "box_face_flip": false,
+        "carry_dist_m": 2.034,
+        "clip_name": "data_108",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.441248185643111,
+          -0.0812684042034251,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 643,
+        "parent_id": "sub3_clip_054",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 2.03,
+        "box_face_flip": false,
+        "carry_dist_m": 2.034,
+        "clip_name": "data_109",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.441248185643111,
+          0.0812684042034251,
+          0.14
+        ],
+        "mirror_source_clip": "data_108",
+        "mirrored": true,
+        "num_frames": 643,
+        "parent_id": "sub3_clip_054",
+        "split": "train",
+        "subject": "sub3"
+      },
+      {
+        "approach_dist_m": 2.421,
+        "box_face_flip": false,
+        "carry_dist_m": 1.428,
+        "clip_name": "data_110",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.154912519353712,
+          -0.7898240035082414,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 612,
+        "parent_id": "sub7_clip_055",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 2.421,
+        "box_face_flip": false,
+        "carry_dist_m": 1.428,
+        "clip_name": "data_111",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.154912519353712,
+          0.7898240035082414,
+          0.14
+        ],
+        "mirror_source_clip": "data_110",
+        "mirrored": true,
+        "num_frames": 612,
+        "parent_id": "sub7_clip_055",
+        "split": "train",
+        "subject": "sub7"
+      },
+      {
+        "approach_dist_m": 2.043,
+        "box_face_flip": false,
+        "carry_dist_m": 1.347,
+        "clip_name": "data_112",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.7753603903627337,
+          -0.3026927863034539,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 568,
+        "parent_id": "sub16_clip_056",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 2.043,
+        "box_face_flip": false,
+        "carry_dist_m": 1.347,
+        "clip_name": "data_113",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.7753603903627337,
+          0.3026927863034539,
+          0.14
+        ],
+        "mirror_source_clip": "data_112",
+        "mirrored": true,
+        "num_frames": 568,
+        "parent_id": "sub16_clip_056",
+        "split": "train",
+        "subject": "sub16"
+      },
+      {
+        "approach_dist_m": 2.152,
+        "box_face_flip": false,
+        "carry_dist_m": 1.383,
+        "clip_name": "data_114",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.926452369744623,
+          0.05329904433324145,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 590,
+        "parent_id": "sub12_clip_057",
+        "split": "train",
+        "subject": "sub12"
+      },
+      {
+        "approach_dist_m": 2.152,
+        "box_face_flip": false,
+        "carry_dist_m": 1.383,
+        "clip_name": "data_115",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.926452369744623,
+          -0.05329904433324145,
+          0.14
+        ],
+        "mirror_source_clip": "data_114",
+        "mirrored": true,
+        "num_frames": 590,
+        "parent_id": "sub12_clip_057",
+        "split": "train",
+        "subject": "sub12"
+      }
+    ],
+    "val": [
+      {
+        "approach_dist_m": 1.841,
+        "box_face_flip": false,
+        "carry_dist_m": 1.866,
+        "clip_name": "data_116",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.9415139207855536,
+          -1.1175835594056025,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 596,
+        "parent_id": "sub10_clip_000",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 1.841,
+        "box_face_flip": false,
+        "carry_dist_m": 1.866,
+        "clip_name": "data_117",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.9415139207855536,
+          1.1175835594056025,
+          0.14
+        ],
+        "mirror_source_clip": "data_116",
+        "mirrored": true,
+        "num_frames": 596,
+        "parent_id": "sub10_clip_000",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 1.189,
+        "box_face_flip": false,
+        "carry_dist_m": 1.425,
+        "clip_name": "data_118",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          2.93724539122794,
+          -0.5695608059814385,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 502,
+        "parent_id": "sub10_clip_001",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 1.189,
+        "box_face_flip": false,
+        "carry_dist_m": 1.425,
+        "clip_name": "data_119",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          2.93724539122794,
+          0.5695608059814385,
+          0.14
+        ],
+        "mirror_source_clip": "data_118",
+        "mirrored": true,
+        "num_frames": 502,
+        "parent_id": "sub10_clip_001",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 1.867,
+        "box_face_flip": false,
+        "carry_dist_m": 1.427,
+        "clip_name": "data_120",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.6619063005837185,
+          -0.25063767822350247,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 546,
+        "parent_id": "sub10_clip_002",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 1.867,
+        "box_face_flip": false,
+        "carry_dist_m": 1.427,
+        "clip_name": "data_121",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.6619063005837185,
+          0.25063767822350247,
+          0.14
+        ],
+        "mirror_source_clip": "data_120",
+        "mirrored": true,
+        "num_frames": 546,
+        "parent_id": "sub10_clip_002",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 1.329,
+        "box_face_flip": false,
+        "carry_dist_m": 1.15,
+        "clip_name": "data_122",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          2.778670529007521,
+          0.6525542822057513,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 477,
+        "parent_id": "sub10_clip_003",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 1.329,
+        "box_face_flip": false,
+        "carry_dist_m": 1.15,
+        "clip_name": "data_123",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          2.778670529007521,
+          -0.6525542822057513,
+          0.14
+        ],
+        "mirror_source_clip": "data_122",
+        "mirrored": true,
+        "num_frames": 477,
+        "parent_id": "sub10_clip_003",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 2.026,
+        "box_face_flip": false,
+        "carry_dist_m": 1.476,
+        "clip_name": "data_124",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.715610097408517,
+          -1.1288098174785104,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 568,
+        "parent_id": "sub10_clip_004",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 2.026,
+        "box_face_flip": false,
+        "carry_dist_m": 1.476,
+        "clip_name": "data_125",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.715610097408517,
+          1.1288098174785104,
+          0.14
+        ],
+        "mirror_source_clip": "data_124",
+        "mirrored": true,
+        "num_frames": 568,
+        "parent_id": "sub10_clip_004",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 1.415,
+        "box_face_flip": false,
+        "carry_dist_m": 1.575,
+        "clip_name": "data_126",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.3293182136123285,
+          0.5331362232199319,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 549,
+        "parent_id": "sub10_clip_005",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 1.415,
+        "box_face_flip": false,
+        "carry_dist_m": 1.575,
+        "clip_name": "data_127",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.3293182136123285,
+          -0.5331362232199319,
+          0.14
+        ],
+        "mirror_source_clip": "data_126",
+        "mirrored": true,
+        "num_frames": 549,
+        "parent_id": "sub10_clip_005",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 1.89,
+        "box_face_flip": false,
+        "carry_dist_m": 2.007,
+        "clip_name": "data_128",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.147537188256092,
+          1.0248040164015484,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 643,
+        "parent_id": "sub10_clip_006",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 1.89,
+        "box_face_flip": false,
+        "carry_dist_m": 2.007,
+        "clip_name": "data_129",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.147537188256092,
+          -1.0248040164015484,
+          0.14
+        ],
+        "mirror_source_clip": "data_128",
+        "mirrored": true,
+        "num_frames": 643,
+        "parent_id": "sub10_clip_006",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 1.771,
+        "box_face_flip": false,
+        "carry_dist_m": 1.318,
+        "clip_name": "data_130",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.4605721377401175,
+          -0.1952856356642588,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 546,
+        "parent_id": "sub10_clip_007",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 1.771,
+        "box_face_flip": false,
+        "carry_dist_m": 1.318,
+        "clip_name": "data_131",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.4605721377401175,
+          0.1952856356642588,
+          0.14
+        ],
+        "mirror_source_clip": "data_130",
+        "mirrored": true,
+        "num_frames": 546,
+        "parent_id": "sub10_clip_007",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 1.987,
+        "box_face_flip": false,
+        "carry_dist_m": 1.014,
+        "clip_name": "data_132",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.183085932568664,
+          1.2042590858629554,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 543,
+        "parent_id": "sub10_clip_008",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 1.987,
+        "box_face_flip": false,
+        "carry_dist_m": 1.014,
+        "clip_name": "data_133",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.183085932568664,
+          -1.2042590858629554,
+          0.14
+        ],
+        "mirror_source_clip": "data_132",
+        "mirrored": true,
+        "num_frames": 543,
+        "parent_id": "sub10_clip_008",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 2.019,
+        "box_face_flip": false,
+        "carry_dist_m": 2.035,
+        "clip_name": "data_134",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.442706883458516,
+          0.16316110955222768,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 643,
+        "parent_id": "sub10_clip_009",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 2.019,
+        "box_face_flip": false,
+        "carry_dist_m": 2.035,
+        "clip_name": "data_135",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.442706883458516,
+          -0.16316110955222768,
+          0.14
+        ],
+        "mirror_source_clip": "data_134",
+        "mirrored": true,
+        "num_frames": 643,
+        "parent_id": "sub10_clip_009",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 2.464,
+        "box_face_flip": false,
+        "carry_dist_m": 2.141,
+        "clip_name": "data_136",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.94607957444109,
+          -0.6283134912578642,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 687,
+        "parent_id": "sub10_clip_010",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 2.464,
+        "box_face_flip": false,
+        "carry_dist_m": 2.141,
+        "clip_name": "data_137",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          4.94607957444109,
+          0.6283134912578642,
+          0.14
+        ],
+        "mirror_source_clip": "data_136",
+        "mirrored": true,
+        "num_frames": 687,
+        "parent_id": "sub10_clip_010",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 1.301,
+        "box_face_flip": false,
+        "carry_dist_m": 1.431,
+        "clip_name": "data_138",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.108336417159319,
+          0.08259974431659427,
+          0.14
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 502,
+        "parent_id": "sub10_clip_011",
+        "split": "val",
+        "subject": "sub10"
+      },
+      {
+        "approach_dist_m": 1.301,
+        "box_face_flip": false,
+        "carry_dist_m": 1.431,
+        "clip_name": "data_139",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          3.108336417159319,
+          -0.08259974431659427,
+          0.14
+        ],
+        "mirror_source_clip": "data_138",
+        "mirrored": true,
+        "num_frames": 502,
+        "parent_id": "sub10_clip_011",
+        "split": "val",
+        "subject": "sub10"
+      }
+    ]
+  },
+  "created_at": "2026-12-05T02:19:20Z",
+  "drive_trace": null,
+  "grasp_candidate": "bilateral_y_palm",
+  "hold_dir": null,
+  "lift_cycles": 1,
+  "mirror_augmentation": {
+    "box_face_flip": false,
+    "enabled": true,
+    "method": "diplo_xz_plane_bilateral_mirror",
+    "mirror_splits": [
+      "test",
+      "train",
+      "val"
+    ]
+  },
+  "schema_version": "unified_carrybox_manifest_v1",
+  "split_counts": {
+    "test": 14,
+    "train": 116,
+    "val": 24
+  },
+  "stratified_dr_path": "data\\CarryBoxUnified\\stratified_dr.json",
+  "stratified_dr_sha256": "304a06a93f5794d7f83dbf1ceff264989ea4f660a91e500ce261ab543c0c2f11",
+  "subject_disjoint_verified": true,
+  "subject_splits": {
+    "test": [
+      "sub8"
+    ],
+    "train": [
+      "sub12",
+      "sub16",
+      "sub3",
+      "sub7"
+    ],
+    "val": [
+      "sub10"
+    ]
+  },
+  "training_candidate": true,
+  "version": "v4"
+}

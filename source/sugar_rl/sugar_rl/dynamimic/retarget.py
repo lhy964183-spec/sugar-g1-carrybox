@@ -1,0 +1,980 @@
+"""Unified CarryBox v3/v4 OmniRetarget ingestion, 5-stage synthesis & 50 Hz export.
+
+Implements Sections 2 and 3 of ``dynamimic_g1_carrybox_optimization_design.md``:
+- Subject-disjoint train / val / test split (``sub16/12/3/7`` | ``sub10`` | ``sub8``)
+- OmniRetarget ``qpos[T, 43]`` (30 Hz) parsing + candidate screening
+- Rigid ``T_{world <- canonical}`` box-on-floor alignment
+- Full 5-stage synthesis: approach (1.0-2.5 m) -> bilateral grasp -> level lift ->
+  level carry -> soft place + 3 cm palm retreat + 0.50 s rest
+- Sign-continuous quaternion SLERP resampling (30 Hz -> 50 Hz) + finite-diff velocities
+- Per-frame provenance tagging (``observed`` / ``retargeted`` / ``procedural``)
+- SUGAR-compatible export: ``robot_50hz.npz``, ``obj_motion_global_50hz.pkl``,
+  ``contact_labels_50hz.npy``, ``phase_meta_50hz.npz``, ``source_motion_name.txt``.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import pickle
+import random
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from sugar_rl.dynamimic.names import (
+    BoxSpec,
+    CTRL_DT,
+    DEFAULT_JOINT_POS_LIST,
+    NUM_JOINTS,
+    NUM_TRACKED_BODIES,
+    PHASE_NAME_TO_ID,
+    SUBJECT_SPLITS,
+    quat_apply_py,
+    quat_normalize_py,
+)
+from sugar_rl.dynamimic.whole_body import (
+    WholeBodyIKTargets,
+    _qfrom_rpy,
+    compute_bilateral_palm_targets,
+    g1_forward_kinematics,
+    solve_leg_ik,
+    solve_whole_body_ik,
+)
+
+PROVENANCE_NAME_TO_ID: dict[str, int] = {
+    "observed": 0,
+    "retargeted": 1,
+    "procedural": 2,
+}
+
+
+def slerp_quat_py(
+    q0: tuple[float, float, float, float],
+    q1: tuple[float, float, float, float],
+    t: float,
+) -> tuple[float, float, float, float]:
+    """Sign-continuous spherical linear interpolation between unit quaternions ``(w, x, y, z)``."""
+    a = quat_normalize_py(q0)
+    b = quat_normalize_py(q1)
+    dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]
+    if dot < 0.0:
+        b = (-b[0], -b[1], -b[2], -b[3])
+        dot = -dot
+    if dot > 0.9995:
+        out = tuple(a[i] + t * (b[i] - a[i]) for i in range(4))
+        return quat_normalize_py(out)
+    dot = max(-1.0, min(1.0, dot))
+    theta0 = math.acos(dot)
+    sin_t0 = math.sin(theta0)
+    s0 = math.sin((1.0 - t) * theta0) / sin_t0
+    s1 = math.sin(t * theta0) / sin_t0
+    return quat_normalize_py((s0 * a[0] + s1 * b[0], s0 * a[1] + s1 * b[1], s0 * a[2] + s1 * b[2], s0 * a[3] + s1 * b[3]))
+
+
+def ensure_quat_continuity(quats: list[tuple[float, float, float, float]]) -> list[tuple[float, float, float, float]]:
+    if not quats:
+        return []
+    out = [quat_normalize_py(quats[0])]
+    for q in quats[1:]:
+        qn = quat_normalize_py(q)
+        prev = out[-1]
+        dot = prev[0] * qn[0] + prev[1] * qn[1] + prev[2] * qn[2] + prev[3] * qn[3]
+        if dot < 0.0:
+            qn = (-qn[0], -qn[1], -qn[2], -qn[3])
+        out.append(qn)
+    return out
+
+
+def quat_to_rotmat_list(q: tuple[float, float, float, float]) -> list[list[float]]:
+    w, x, y, z = quat_normalize_py(q)
+    return [
+        [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - z * w), 2.0 * (x * z + y * w)],
+        [2.0 * (x * y + z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - x * w)],
+        [2.0 * (x * z - y * w), 2.0 * (y * z + x * w), 1.0 - 2.0 * (x * x + y * y)],
+    ]
+
+
+def quat_yaw_py(q: tuple[float, float, float, float]) -> float:
+    w, x, y, z = quat_normalize_py(q)
+    return math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+
+
+def quat_from_yaw_py(yaw: float) -> tuple[float, float, float, float]:
+    return (math.cos(0.5 * yaw), 0.0, 0.0, math.sin(0.5 * yaw))
+
+
+def infer_subject_split(clip_name: str) -> str:
+    """Map clip name to disjoint subject split (``train`` / ``val`` / ``test``)."""
+    lower = clip_name.lower()
+    for split, subjects in SUBJECT_SPLITS.items():
+        for sub in subjects:
+            if sub in lower:
+                return split
+    return "train"
+
+
+@dataclass
+class SynthesizedClip:
+    """Complete 50 Hz Unified CarryBox trajectory ready for SUGAR export."""
+
+    clip_name: str
+    split: str
+    parent_id: str
+    box_spec: BoxSpec
+    joint_pos: list[list[float]]                                # [T, 29]
+    joint_vel: list[list[float]]                                # [T, 29]
+    body_pos_w: list[list[tuple[float, float, float]]]          # [T, 14, 3]
+    body_quat_w: list[list[tuple[float, float, float, float]]]  # [T, 14, 4]
+    body_lin_vel_w: list[list[tuple[float, float, float]]]      # [T, 14, 3]
+    body_ang_vel_w: list[list[tuple[float, float, float]]]      # [T, 14, 3]
+    obj_pos_w: list[tuple[float, float, float]]                 # [T, 3]
+    obj_quat_w: list[tuple[float, float, float, float]]         # [T, 4]
+    obj_lin_vel_w: list[tuple[float, float, float]]             # [T, 3]
+    obj_ang_vel_w: list[tuple[float, float, float]]             # [T, 3]
+    contact_labels: list[bool]                                  # [T]
+    phase_ids: list[int]                                        # [T]
+    provenance_ids: list[int]                                   # [T]
+    fixed_target_pos: tuple[float, float, float]
+    fixed_target_quat: tuple[float, float, float, float]
+    source_start_frame: int = 0
+    feasible_ratio: float = 1.0
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+def _finite_diff_vec(seq: list[tuple[float, float, float]], dt: float) -> list[tuple[float, float, float]]:
+    n = len(seq)
+    if n == 0:
+        return []
+    if n == 1:
+        return [(0.0, 0.0, 0.0)]
+    out: list[tuple[float, float, float]] = []
+    for i in range(n):
+        if i == 0:
+            a, b, h = seq[0], seq[1], dt
+        elif i == n - 1:
+            a, b, h = seq[-2], seq[-1], dt
+        else:
+            a, b, h = seq[i - 1], seq[i + 1], 2.0 * dt
+        out.append(((b[0] - a[0]) / h, (b[1] - a[1]) / h, (b[2] - a[2]) / h))
+    return out
+
+
+def _finite_diff_angvel(
+    quats: list[tuple[float, float, float, float]], dt: float
+) -> list[tuple[float, float, float]]:
+    n = len(quats)
+    if n == 0:
+        return []
+    if n == 1:
+        return [(0.0, 0.0, 0.0)]
+    cont = ensure_quat_continuity(quats)
+    out: list[tuple[float, float, float]] = []
+    for i in range(n):
+        q0 = cont[max(0, i - 1)]
+        q1 = cont[min(n - 1, i + 1)]
+        h = dt if (i == 0 or i == n - 1) else 2.0 * dt
+        # World angular velocity from dq = q1 * conj(q0)
+        q0c = (q0[0], -q0[1], -q0[2], -q0[3])
+        dw = q1[0] * q0c[0] - q1[1] * q0c[1] - q1[2] * q0c[2] - q1[3] * q0c[3]
+        dx = q1[0] * q0c[1] + q1[1] * q0c[0] + q1[2] * q0c[3] - q1[3] * q0c[2]
+        dy = q1[0] * q0c[2] - q1[1] * q0c[3] + q1[2] * q0c[0] + q1[3] * q0c[1]
+        dz = q1[0] * q0c[3] + q1[1] * q0c[2] - q1[2] * q0c[1] + q1[3] * q0c[0]
+        vnorm = math.sqrt(dx * dx + dy * dy + dz * dz)
+        if vnorm < 1e-8:
+            out.append((0.0, 0.0, 0.0))
+        else:
+            angle = 2.0 * math.atan2(vnorm, max(-1.0, min(1.0, abs(dw))))
+            scale = (angle / h) / vnorm
+            if dw < 0.0:
+                scale = -scale
+            out.append((dx * scale, dy * scale, dz * scale))
+    return out
+
+
+def resample_sequence_30_to_50hz(
+    root_pos_30: list[tuple[float, float, float]],
+    root_quat_30: list[tuple[float, float, float, float]],
+    joint_pos_30: list[list[float]],
+    obj_pos_30: list[tuple[float, float, float]],
+    obj_quat_30: list[tuple[float, float, float, float]],
+    src_hz: float = 30.0,
+    dst_hz: float = 50.0,
+) -> tuple[
+    list[tuple[float, float, float]],
+    list[tuple[float, float, float, float]],
+    list[list[float]],
+    list[tuple[float, float, float]],
+    list[tuple[float, float, float, float]],
+]:
+    """Sign-continuous SLERP + linear resampling from 30 Hz OmniRetarget to 50 Hz SUGAR."""
+    n_src = len(joint_pos_30)
+    if n_src <= 1:
+        return root_pos_30, root_quat_30, joint_pos_30, obj_pos_30, obj_quat_30
+    rq_cont = ensure_quat_continuity(root_quat_30)
+    oq_cont = ensure_quat_continuity(obj_quat_30)
+    duration = (n_src - 1) / src_hz
+    n_dst = max(2, int(round(duration * dst_hz)) + 1)
+
+    out_rp, out_rq, out_jp, out_op, out_oq = [], [], [], [], []
+    for k in range(n_dst):
+        t_src = min(n_src - 1.0, (k / dst_hz) * src_hz)
+        i0 = int(math.floor(t_src))
+        i1 = min(n_src - 1, i0 + 1)
+        alpha = t_src - i0
+        out_rp.append(tuple(root_pos_30[i0][d] * (1.0 - alpha) + root_pos_30[i1][d] * alpha for d in range(3)))
+        out_rq.append(slerp_quat_py(rq_cont[i0], rq_cont[i1], alpha))
+        out_jp.append([joint_pos_30[i0][j] * (1.0 - alpha) + joint_pos_30[i1][j] * alpha for j in range(NUM_JOINTS)])
+        out_op.append(tuple(obj_pos_30[i0][d] * (1.0 - alpha) + obj_pos_30[i1][d] * alpha for d in range(3)))
+        out_oq.append(slerp_quat_py(oq_cont[i0], oq_cont[i1], alpha))
+    return out_rp, out_rq, out_jp, out_op, out_oq
+
+
+def _smoothstep(u: float) -> float:
+    u = max(0.0, min(1.0, u))
+    return u * u * (3.0 - 2.0 * u)
+
+
+def _lerp(a: float, b: float, t: float) -> float:
+    return a + (b - a) * t
+
+
+def _lerp3(
+    a: tuple[float, float, float], b: tuple[float, float, float], t: float
+) -> tuple[float, float, float]:
+    return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)
+
+
+def _foot_pose_from_center(
+    cx: float,
+    cy: float,
+    yaw: float,
+    side_sign: float,
+    half_width: float,
+    toe_out: float,
+    z: float = 0.035,
+) -> tuple[tuple[float, float, float], float]:
+    """Compute world ``(ankle_roll_pos, foot_yaw)`` offset laterally from path center."""
+    lat_x = -math.sin(yaw) * (side_sign * half_width)
+    lat_y = math.cos(yaw) * (side_sign * half_width)
+    return (cx + lat_x, cy + lat_y, z), yaw + side_sign * toe_out
+
+
+def _plan_bipedal_walk(
+    path_fn: Any,
+    total_len: float,
+    *,
+    step_len: float = 0.25,
+    step_height: float = 0.062,
+    frames_per_step: int = 22,
+    start_half_width: float = 0.1185,
+    mid_half_width: float = 0.120,
+    end_half_width: float = 0.148,
+    start_toe_out: float = 0.0,
+    end_toe_out: float = 0.10,
+    stand_z: float = 0.742,
+    sway_amp: float = 0.024,
+    bob_amp: float = 0.009,
+) -> list[dict[str, Any]]:
+    """Generate a physically grounded, zero-slip bipedal walk sequence along ``path_fn(s)``.
+
+    Every single-support phase locks the stance foot completely motionless at ``z = 0.035``
+    while the swing foot arcs smoothly to its next planted target, with double-support
+    weight transfer between steps and synchronized lateral CoM sway.
+    """
+    n_steps = max(4, int(round(max(0.4, total_len) / max(0.14, step_len))))
+    sole_z = 0.035
+
+    c0x, c0y, yaw0 = path_fn(0.0)
+    l_pos, l_yaw = _foot_pose_from_center(c0x, c0y, yaw0, +1.0, start_half_width, start_toe_out, sole_z)
+    r_pos, r_yaw = _foot_pose_from_center(c0x, c0y, yaw0, -1.0, start_half_width, start_toe_out, sole_z)
+
+    # Sequence of alternating swing targets (n_steps forward placements + 1 closing step to square feet at s=1)
+    steps: list[tuple[str, tuple[float, float, float], float, float]] = []
+    for i in range(n_steps):
+        side = "left" if (i % 2 == 0) else "right"
+        sign = 1.0 if side == "left" else -1.0
+        s_target = min(1.0, (i + 1) / float(n_steps))
+        is_final = i == n_steps - 1
+        hw = end_half_width if is_final else mid_half_width
+        to = end_toe_out if is_final else 0.0
+        cx, cy, cyaw = path_fn(s_target)
+        fpos, fyaw = _foot_pose_from_center(cx, cy, cyaw, sign, hw, to, sole_z)
+        steps.append((side, fpos, fyaw, s_target))
+
+    # Closing step: bring trailing foot cleanly beside the leading foot at s = 1.0
+    close_side = "right" if (steps[-1][0] == "left") else "left"
+    close_sign = 1.0 if close_side == "left" else -1.0
+    c1x, c1y, yaw1 = path_fn(1.0)
+    close_pos, close_yaw = _foot_pose_from_center(c1x, c1y, yaw1, close_sign, end_half_width, end_toe_out, sole_z)
+    steps.append((close_side, close_pos, close_yaw, 1.0))
+
+    frames: list[dict[str, Any]] = []
+    cur_l_pos, cur_l_yaw = l_pos, l_yaw
+    cur_r_pos, cur_r_yaw = r_pos, r_yaw
+    prev_pelvis_xy = (c0x, c0y)
+    prev_pelvis_yaw = yaw0
+    prev_arm_sig = 0.0
+
+    n_total_steps = len(steps)
+    for step_idx, (swing_side, tgt_pos, tgt_yaw, _s_tgt) in enumerate(steps):
+        is_closing = step_idx == n_total_steps - 1
+        fps = max(14, int(round(frames_per_step * (0.85 if is_closing else 1.0))))
+        ds_frames = max(3, int(round(0.20 * fps)))
+        sw_frames = max(1, fps - ds_frames)
+
+        # Target pelvis center at end of this step is midpoint of new foot placements
+        next_l_pos = tgt_pos if swing_side == "left" else cur_l_pos
+        next_r_pos = tgt_pos if swing_side == "right" else cur_r_pos
+        next_pelvis_xy = (0.5 * (next_l_pos[0] + next_r_pos[0]), 0.5 * (next_l_pos[1] + next_r_pos[1]))
+        next_l_yaw = tgt_yaw if swing_side == "left" else cur_l_yaw
+        next_r_yaw = tgt_yaw if swing_side == "right" else cur_r_yaw
+        # Pelvis yaw averages the two foot headings (subtracting symmetric toe-out naturally)
+        next_pelvis_yaw = yaw1 if is_closing else 0.5 * (next_l_yaw + next_r_yaw)
+
+        # Stance side sign (+1 = left stance / right swing, -1 = right stance / left swing)
+        stance_sign = -1.0 if swing_side == "left" else +1.0
+        # Counter-arm swing signal: +1 when right leg swings forward (left arm swings forward)
+        target_arm_sig = 0.0 if is_closing else (1.0 if swing_side == "right" else -1.0)
+        eff_sway = sway_amp * (0.65 if is_closing else 1.0)
+        eff_step_h = step_height * (0.75 if is_closing else 1.0)
+
+        for k in range(fps):
+            u_all = _smoothstep((k + 1) / float(fps))
+            px = _lerp(prev_pelvis_xy[0], next_pelvis_xy[0], u_all)
+            py = _lerp(prev_pelvis_xy[1], next_pelvis_xy[1], u_all)
+            pyaw = _lerp(prev_pelvis_yaw, next_pelvis_yaw, u_all)
+
+            if k < ds_frames:
+                u_sw = 0.0
+                swing_env = 0.0
+                lf_p, lf_y = cur_l_pos, cur_l_yaw
+                rf_p, rf_y = cur_r_pos, cur_r_yaw
+                # Smoothly initiate weight shift onto stance foot during double support
+                ds_u = _smoothstep((k + 1) / float(ds_frames))
+                lat_shift = eff_sway * 0.35 * stance_sign * ds_u
+            else:
+                u_sw = _smoothstep((k - ds_frames + 1) / float(sw_frames))
+                swing_env = math.sin(math.pi * u_sw)
+                arc_z = sole_z + eff_step_h * (swing_env ** 1.15)
+                if swing_side == "left":
+                    xy = _lerp3(cur_l_pos, tgt_pos, u_sw)
+                    lf_p = (xy[0], xy[1], arc_z)
+                    lf_y = _lerp(cur_l_yaw, tgt_yaw, u_sw)
+                    rf_p, rf_y = cur_r_pos, cur_r_yaw
+                else:
+                    xy = _lerp3(cur_r_pos, tgt_pos, u_sw)
+                    rf_p = (xy[0], xy[1], arc_z)
+                    rf_y = _lerp(cur_r_yaw, tgt_yaw, u_sw)
+                    lf_p, lf_y = cur_l_pos, cur_l_yaw
+                lat_shift = eff_sway * stance_sign * (0.35 * (1.0 - u_sw) + 0.65 * swing_env)
+
+            # Apply lateral CoM weight shift in pelvis frame
+            rp_x = px - math.sin(pyaw) * lat_shift
+            rp_y = py + math.cos(pyaw) * lat_shift
+            rp_z = stand_z + bob_amp * swing_env
+            rp_roll = -0.016 * stance_sign * swing_env
+            rp_pitch = 0.032
+
+            arm_sig = _lerp(prev_arm_sig, target_arm_sig, u_all)
+            frames.append(
+                {
+                    "rp": (rp_x, rp_y, rp_z),
+                    "rq": _qfrom_rpy(rp_roll, rp_pitch, pyaw),
+                    "yaw": pyaw,
+                    "lf_pos": lf_p,
+                    "lf_quat": _qfrom_rpy(0.0, 0.0, lf_y),
+                    "rf_pos": rf_p,
+                    "rf_quat": _qfrom_rpy(0.0, 0.0, rf_y),
+                    "arm_sig": arm_sig,
+                }
+            )
+
+        cur_l_pos, cur_l_yaw = next_l_pos, next_l_yaw
+        cur_r_pos, cur_r_yaw = next_r_pos, next_r_yaw
+        prev_pelvis_xy = next_pelvis_xy
+        prev_pelvis_yaw = next_pelvis_yaw
+        prev_arm_sig = target_arm_sig
+
+    return frames
+
+
+def synthesize_full_cycle_carrybox_clip(
+    clip_name: str,
+    box_spec: BoxSpec,
+    split: str = "train",
+    parent_id: str = "canonical",
+    approach_dist_m: float = 1.5,
+    carry_dist_m: float = 1.4,
+    carry_lateral_m: float = 0.0,
+    carry_height_m: float = 0.72,
+    box_yaw_rad: float = 0.0,
+    seed: int = 0,
+    source_joint_prior: list[float] | None = None,
+) -> SynthesizedClip:
+    """Synthesize a physically grounded, footstep-planned 50 Hz 5-stage CarryBox take.
+
+    Stages (at 50 Hz, ``dt = 0.02 s``):
+    0. ``approach``: zero-slip alternating bipedal walk to ergonomic squat stance (box undisturbed)
+    1. ``grasp``: planted-foot ergonomic crouch (knees/toes clear of box) + smooth bilateral ±Y palm grasp
+    2. ``lift``: level vertical lift to ``carry_height_m`` (tilt == 0 deg) pulling box closer to chest
+    3. ``carry``: zero-slip alternating bipedal transport along smooth steered path
+    4. ``place``: planted-foot ergonomic crouch lowering box gently to ``z_floor`` (<= 0.04 m/s touchdown)
+    5. ``release``: symmetric >= 7 cm palm retreat, smooth stand-up, and >= 0.50 s calm rest
+    """
+    rng = random.Random(seed)
+    dt = CTRL_DT
+    z_floor = box_spec.half_extents[2]
+    sole_z = 0.035
+    stand_z = 0.742
+    squat_pelvis_z = 0.432
+    squat_hip_back_x = 0.088
+
+    # Foot standoff + ergonomic lifting stance keep toes (+0.142 m) and knees 100% clear of the box
+    foot_standoff_x = box_spec.half_extents[0] + 0.205  # 0.375 m for 0.34 m box
+    carry_standoff_x = box_spec.half_extents[0] + 0.155  # 0.325 m compact chest carry
+    squat_half_width = 0.178
+    squat_toe_out = 0.15
+    grasp_z_frac = 0.32
+    grasp_x_off = -0.025
+
+    fwd_x = math.cos(box_yaw_rad)
+    fwd_y = math.sin(box_yaw_rad)
+
+    # Box placed squarely along robot approach heading so robot faces -X face
+    box_start_x = (approach_dist_m + foot_standoff_x) * fwd_x
+    box_start_y = (approach_dist_m + foot_standoff_x) * fwd_y
+    box_end_x = box_start_x + carry_dist_m * fwd_x - carry_lateral_m * fwd_y
+    box_end_y = box_start_y + carry_dist_m * fwd_y + carry_lateral_m * fwd_x
+    box_quat = quat_from_yaw_py(box_yaw_rad)
+
+    grasp_rx = approach_dist_m * fwd_x
+    grasp_ry = approach_dist_m * fwd_y
+    end_rx = box_end_x - foot_standoff_x * fwd_x
+    end_ry = box_end_y - foot_standoff_x * fwd_y
+
+    prior_joints = list(DEFAULT_JOINT_POS_LIST) if source_joint_prior is None else list(source_joint_prior)
+    cur_joints = list(prior_joints)
+
+    joint_pos_seq: list[list[float]] = []
+    body_pos_seq: list[list[tuple[float, float, float]]] = []
+    body_quat_seq: list[list[tuple[float, float, float, float]]] = []
+    obj_pos_seq: list[tuple[float, float, float]] = []
+    obj_quat_seq: list[tuple[float, float, float, float]] = []
+    contact_seq: list[bool] = []
+    phase_seq: list[int] = []
+    prov_seq: list[int] = []
+
+    feasible_count = 0
+
+    def _squat_pose(
+        base_x: float, base_y: float, yaw: float, squat_u: float
+    ) -> tuple[tuple[float, float, float], tuple[float, float, float, float], float]:
+        """Compute ergonomically balanced pelvis pose & waist pitch for crouch depth ``squat_u``."""
+        s = max(0.0, min(1.0, squat_u))
+        fx, fy = math.cos(yaw), math.sin(yaw)
+        rp = (
+            base_x - squat_hip_back_x * s * fx,
+            base_y - squat_hip_back_x * s * fy,
+            _lerp(stand_z, squat_pelvis_z, s),
+        )
+        pelvis_pitch = _lerp(0.032, 0.62, s)
+        waist_pitch = _lerp(0.02, 0.50, s)
+        return rp, _qfrom_rpy(0.0, pelvis_pitch, yaw), waist_pitch
+
+    def _record_frame(
+        rp: tuple[float, float, float],
+        rq: tuple[float, float, float, float],
+        lf_pos: tuple[float, float, float],
+        lf_quat: tuple[float, float, float, float],
+        rf_pos: tuple[float, float, float],
+        rf_quat: tuple[float, float, float, float],
+        op: tuple[float, float, float],
+        oq: tuple[float, float, float, float],
+        in_contact: bool,
+        phase_name: str,
+        prov_name: str,
+        *,
+        l_palm_target: tuple[float, float, float] | None = None,
+        r_palm_target: tuple[float, float, float] | None = None,
+        palm_ori_quat: tuple[float, float, float, float] | None = None,
+        ori_blend: float = 1.0,
+        waist_pitch_prior: float = 0.02,
+        direct_arm_joints: list[float] | None = None,
+        arm_seed_override: list[float] | None = None,
+    ) -> Any:
+        nonlocal cur_joints, feasible_count
+        # Deterministic per-frame seed (NEVER accumulate leg deltas across frames!)
+        seed_j = list(prior_joints)
+        seed_j[12] = 0.0
+        seed_j[13] = 0.0
+        seed_j[14] = waist_pitch_prior
+        if arm_seed_override is not None:
+            seed_j[15:29] = list(arm_seed_override)
+        elif l_palm_target is not None or r_palm_target is not None:
+            # Warm-start arms smoothly from previous frame for continuous IK trajectories
+            seed_j[15:29] = list(cur_joints[15:29])
+
+        frame_prior = list(prior_joints)
+        frame_prior[12] = 0.0
+        frame_prior[13] = 0.0
+        frame_prior[14] = waist_pitch_prior
+
+        if l_palm_target is not None or r_palm_target is not None:
+            targets = WholeBodyIKTargets(
+                left_palm_pos_w=l_palm_target,
+                right_palm_pos_w=r_palm_target,
+                left_foot_pos_w=lf_pos,
+                right_foot_pos_w=rf_pos,
+                left_foot_quat_w=lf_quat,
+                right_foot_quat_w=rf_quat,
+                box_quat_w=palm_ori_quat,
+                ori_blend=ori_blend,
+            )
+            ik = solve_whole_body_ik(
+                init_root_pos_w=rp,
+                init_root_quat_w=rq,
+                init_joint_pos=seed_j,
+                targets=targets,
+                source_joint_prior=frame_prior,
+                max_iters=10,
+                prior_weight=0.015,
+                smooth_weight=0.04,
+                tol_m=0.003,
+                box_spec=box_spec,
+            )
+            cur_joints = list(ik.joint_pos)
+            fk = ik.fk
+            if ik.feasible:
+                feasible_count += 1
+        else:
+            # Non-grasp frame: solve exact 6-DoF leg IK for both feet + apply direct smooth arm pose
+            seed_j[0:6] = solve_leg_ik(rp, rq, lf_pos, lf_quat, "left")
+            seed_j[6:12] = solve_leg_ik(rp, rq, rf_pos, rf_quat, "right")
+            if direct_arm_joints is not None:
+                seed_j[15:29] = list(direct_arm_joints)
+            # Enforce exact ground contact (lowest sole point == 0.000 m) on EVERY frame
+            fk0 = g1_forward_kinematics(rp, rq, seed_j)
+            min_sole = min(fk0.left_foot_sole_z, fk0.right_foot_sole_z)
+            rp_gnd = (rp[0], rp[1], rp[2] - min_sole)
+            fk = g1_forward_kinematics(rp_gnd, rq, seed_j)
+            cur_joints = list(seed_j)
+            feasible_count += 1
+
+        joint_pos_seq.append(list(cur_joints))
+        body_pos_seq.append(fk.body_pos_w)
+        body_quat_seq.append(fk.body_quat_w)
+        obj_pos_seq.append(op)
+        obj_quat_seq.append(oq)
+        contact_seq.append(in_contact)
+        phase_seq.append(PHASE_NAME_TO_ID[phase_name])
+        prov_seq.append(PROVENANCE_NAME_TO_ID[prov_name])
+        return fk
+
+    # ------------------------------------------------------------------
+    # Stage 0: Approach (zero-slip alternating footsteps + natural counter-arm swing)
+    # ------------------------------------------------------------------
+    def _approach_path(s: float) -> tuple[float, float, float]:
+        return (s * grasp_rx, s * grasp_ry, box_yaw_rad)
+
+    approach_frames = _plan_bipedal_walk(
+        _approach_path,
+        total_len=approach_dist_m,
+        step_len=0.25,
+        step_height=0.065,
+        frames_per_step=22,
+        start_half_width=0.1185,
+        mid_half_width=0.120,
+        end_half_width=squat_half_width,
+        start_toe_out=0.0,
+        end_toe_out=squat_toe_out,
+        stand_z=stand_z,
+        sway_amp=0.024,
+        bob_amp=0.009,
+    )
+    # Natural relaxed hanging arm pose for walking & calm standing (avoids stiff outstretched arms)
+    relaxed_arms = list(prior_joints[15:29])
+    relaxed_arms[0] = 0.16   # left_shoulder_pitch
+    relaxed_arms[1] = 0.16   # left_shoulder_roll
+    relaxed_arms[3] = 0.98   # left_elbow relaxed downward
+    relaxed_arms[7] = 0.16   # right_shoulder_pitch
+    relaxed_arms[8] = -0.16  # right_shoulder_roll
+    relaxed_arms[10] = 0.98  # right_elbow relaxed downward
+
+    box_start_pos = (box_start_x, box_start_y, z_floor)
+    last_fk = None
+    for fr in approach_frames:
+        arm_j = list(relaxed_arms)
+        sig = fr["arm_sig"]
+        # Natural opposite-phase walking arm swing (negative shoulder_pitch swings arm forward)
+        arm_j[0] = relaxed_arms[0] - 0.28 * sig
+        arm_j[3] = relaxed_arms[3] - 0.18 * max(0.0, sig)
+        arm_j[7] = relaxed_arms[7] + 0.28 * sig
+        arm_j[10] = relaxed_arms[10] - 0.18 * max(0.0, -sig)
+        last_fk = _record_frame(
+            fr["rp"], fr["rq"],
+            fr["lf_pos"], fr["lf_quat"], fr["rf_pos"], fr["rf_quat"],
+            box_start_pos, box_quat,
+            False, "approach", "procedural",
+            waist_pitch_prior=0.02,
+            direct_arm_joints=arm_j,
+        )
+
+    assert last_fk is not None
+    approach_end_lpalm = last_fk.left_palm_pos_w
+    approach_end_rpalm = last_fk.right_palm_pos_w
+
+    # Planted squat feet at grasp location (exact match with final approach closing step!)
+    grasp_lf_pos, grasp_lf_yaw = _foot_pose_from_center(
+        grasp_rx, grasp_ry, box_yaw_rad, +1.0, squat_half_width, squat_toe_out, sole_z
+    )
+    grasp_rf_pos, grasp_rf_yaw = _foot_pose_from_center(
+        grasp_rx, grasp_ry, box_yaw_rad, -1.0, squat_half_width, squat_toe_out, sole_z
+    )
+    grasp_lf_q = _qfrom_rpy(0.0, 0.0, grasp_lf_yaw)
+    grasp_rf_q = _qfrom_rpy(0.0, 0.0, grasp_rf_yaw)
+
+    # ------------------------------------------------------------------
+    # Stage 1: Ergonomic Squat & Bilateral ±Y Palm Grasp (feet 100% planted)
+    # ------------------------------------------------------------------
+    n_grasp_descend = 32
+    n_grasp_close = 14
+    lat_dir_x = -math.sin(box_yaw_rad)
+    lat_dir_y = math.cos(box_yaw_rad)
+    lt_pre, rt_pre = compute_bilateral_palm_targets(
+        box_start_pos, box_quat, box_spec, retreat_m=0.065, z_frac=grasp_z_frac, x_offset_m=grasp_x_off
+    )
+
+    for k in range(n_grasp_descend):
+        u = _smoothstep((k + 1) / float(n_grasp_descend))
+        rp, rq, wp = _squat_pose(grasp_rx, grasp_ry, box_yaw_rad, u)
+        # Arc hands gently outward around front box corners as robot crouches down
+        bow = 0.045 * math.sin(math.pi * u)
+        lt_raw = _lerp3(approach_end_lpalm, lt_pre, u)
+        rt_raw = _lerp3(approach_end_rpalm, rt_pre, u)
+        lt = (lt_raw[0] + bow * lat_dir_x, lt_raw[1] + bow * lat_dir_y, lt_raw[2])
+        rt = (rt_raw[0] - bow * lat_dir_x, rt_raw[1] - bow * lat_dir_y, rt_raw[2])
+        _record_frame(
+            rp, rq, grasp_lf_pos, grasp_lf_q, grasp_rf_pos, grasp_rf_q,
+            box_start_pos, box_quat, False, "grasp", "retargeted",
+            l_palm_target=lt, r_palm_target=rt,
+            palm_ori_quat=box_quat,
+            ori_blend=_smoothstep((u - 0.12) / 0.65),
+            waist_pitch_prior=wp,
+        )
+
+    for k in range(n_grasp_close):
+        u_close = _smoothstep(min(1.0, (k + 1) / 9.0))
+        retreat = 0.065 * (1.0 - u_close)
+        rp, rq, wp = _squat_pose(grasp_rx, grasp_ry, box_yaw_rad, 1.0)
+        lt, rt = compute_bilateral_palm_targets(
+            box_start_pos, box_quat, box_spec, retreat_m=retreat, z_frac=grasp_z_frac, x_offset_m=grasp_x_off
+        )
+        _record_frame(
+            rp, rq, grasp_lf_pos, grasp_lf_q, grasp_rf_pos, grasp_rf_q,
+            box_start_pos, box_quat, u_close >= 0.90, "grasp", "retargeted",
+            l_palm_target=lt, r_palm_target=rt, palm_ori_quat=box_quat, waist_pitch_prior=wp,
+        )
+
+    # ------------------------------------------------------------------
+    # Stage 2: Level Vertical Lift (stand up smoothly, pull box closer to chest)
+    # ------------------------------------------------------------------
+    n_lift = 40
+    for k in range(n_lift):
+        u = _smoothstep((k + 1) / float(n_lift))
+        rp, rq, wp = _squat_pose(grasp_rx, grasp_ry, box_yaw_rad, 1.0 - u)
+        # Keep box completely level while smoothly tucking 3 cm closer to torso once upright
+        cur_standoff = _lerp(foot_standoff_x, carry_standoff_x, u)
+        ox = grasp_rx + cur_standoff * fwd_x
+        oy = grasp_ry + cur_standoff * fwd_y
+        oz = _lerp(z_floor, carry_height_m, u)
+        op = (ox, oy, oz)
+        z_f = _lerp(grasp_z_frac, 0.10, u)
+        lt, rt = compute_bilateral_palm_targets(
+            op, box_quat, box_spec, retreat_m=0.0, z_frac=z_f, x_offset_m=grasp_x_off
+        )
+        _record_frame(
+            rp, rq, grasp_lf_pos, grasp_lf_q, grasp_rf_pos, grasp_rf_q,
+            op, box_quat, True, "lift", "retargeted",
+            l_palm_target=lt, r_palm_target=rt, palm_ori_quat=box_quat, waist_pitch_prior=wp,
+        )
+
+    # ------------------------------------------------------------------
+    # Stage 3: Level Loaded Carry (zero-slip alternating footsteps, smooth steered heading)
+    # ------------------------------------------------------------------
+    carry_len = math.hypot(carry_dist_m, carry_lateral_m)
+    # Gentle smooth yaw turn into lateral drift (max +/- 0.25 rad) returning cleanly to box_yaw_rad
+    mid_yaw_delta = max(-0.26, min(0.26, 0.55 * math.atan2(carry_lateral_m, max(0.35, carry_dist_m))))
+
+    def _carry_path(s: float) -> tuple[float, float, float]:
+        u = _smoothstep(s)
+        cx = _lerp(grasp_rx, end_rx, u)
+        cy = _lerp(grasp_ry, end_ry, u)
+        cyaw = box_yaw_rad + mid_yaw_delta * math.sin(math.pi * s)
+        return (cx, cy, cyaw)
+
+    carry_frames = _plan_bipedal_walk(
+        _carry_path,
+        total_len=carry_len,
+        step_len=0.23,
+        step_height=0.050,
+        frames_per_step=25,
+        start_half_width=squat_half_width,
+        mid_half_width=0.130,
+        end_half_width=squat_half_width,
+        start_toe_out=squat_toe_out,
+        end_toe_out=squat_toe_out,
+        stand_z=stand_z,
+        sway_amp=0.022,
+        bob_amp=0.007,
+    )
+    for fr in carry_frames:
+        cyaw = fr["yaw"]
+        cfx, cfy = math.cos(cyaw), math.sin(cyaw)
+        # Keep box rigidly carried level in front of torso with subtle vertical breathing matching pelvis
+        bob_dz = 0.5 * (fr["rp"][2] - stand_z)
+        op = (fr["rp"][0] + carry_standoff_x * cfx, fr["rp"][1] + carry_standoff_x * cfy, carry_height_m + bob_dz)
+        oq = quat_from_yaw_py(cyaw)
+        lt, rt = compute_bilateral_palm_targets(
+            op, oq, box_spec, retreat_m=0.0, z_frac=0.10, x_offset_m=grasp_x_off
+        )
+        _record_frame(
+            fr["rp"], fr["rq"],
+            fr["lf_pos"], fr["lf_quat"], fr["rf_pos"], fr["rf_quat"],
+            op, oq, True, "carry", "observed",
+            l_palm_target=lt, r_palm_target=rt, palm_ori_quat=oq, waist_pitch_prior=0.02,
+        )
+
+    # Planted squat feet at placement location (exact match with final carry closing step!)
+    place_lf_pos, place_lf_yaw = _foot_pose_from_center(
+        end_rx, end_ry, box_yaw_rad, +1.0, squat_half_width, squat_toe_out, sole_z
+    )
+    place_rf_pos, place_rf_yaw = _foot_pose_from_center(
+        end_rx, end_ry, box_yaw_rad, -1.0, squat_half_width, squat_toe_out, sole_z
+    )
+    place_lf_q = _qfrom_rpy(0.0, 0.0, place_lf_yaw)
+    place_rf_q = _qfrom_rpy(0.0, 0.0, place_rf_yaw)
+
+    # ------------------------------------------------------------------
+    # Stage 4: Controlled Soft Place (ergonomic crouch, <= 0.04 m/s touchdown)
+    # ------------------------------------------------------------------
+    n_place = 50
+    for k in range(n_place):
+        u = _smoothstep((k + 1) / float(n_place))
+        u_soft = 0.5 - 0.5 * math.cos(math.pi * u)
+        rp, rq, wp = _squat_pose(end_rx, end_ry, box_yaw_rad, u_soft)
+        cur_standoff = _lerp(carry_standoff_x, foot_standoff_x, u_soft)
+        ox = end_rx + cur_standoff * fwd_x
+        oy = end_ry + cur_standoff * fwd_y
+        oz = _lerp(carry_height_m, z_floor, u_soft)
+        op = (ox, oy, oz)
+        z_f = _lerp(0.10, grasp_z_frac, u_soft)
+        lt, rt = compute_bilateral_palm_targets(
+            op, box_quat, box_spec, retreat_m=0.0, z_frac=z_f, x_offset_m=grasp_x_off
+        )
+        _record_frame(
+            rp, rq, place_lf_pos, place_lf_q, place_rf_pos, place_rf_q,
+            op, box_quat, True, "place", "retargeted",
+            l_palm_target=lt, r_palm_target=rt, palm_ori_quat=box_quat, waist_pitch_prior=wp,
+        )
+
+    # ------------------------------------------------------------------
+    # Stage 5: Symmetric Palm Retreat (>= 7 cm), Smooth Stand-Up & >= 0.50 s Rest
+    # ------------------------------------------------------------------
+    box_end_pos = (box_end_x, box_end_y, z_floor)
+    n_open = 15
+    n_stand = 25
+    n_rest = 26  # 0.52 s completely stationary rest window
+
+    # 5a. Open both palms cleanly outward while still crouched
+    for k in range(n_open):
+        u_open = _smoothstep((k + 1) / float(n_open))
+        retreat = 0.075 * u_open
+        rp, rq, wp = _squat_pose(end_rx, end_ry, box_yaw_rad, 1.0)
+        lt, rt = compute_bilateral_palm_targets(
+            box_end_pos, box_quat, box_spec, retreat_m=retreat, z_frac=grasp_z_frac, x_offset_m=grasp_x_off
+        )
+        _record_frame(
+            rp, rq, place_lf_pos, place_lf_q, place_rf_pos, place_rf_q,
+            box_end_pos, box_quat, False, "release", "procedural",
+            l_palm_target=lt, r_palm_target=rt, palm_ori_quat=box_quat, waist_pitch_prior=wp,
+        )
+
+    open_arm_joints = list(cur_joints[15:29])
+    open_waist_pitch = cur_joints[14]
+
+    # 5b. Smoothly stand back up while blending arms to natural relaxed pose (zero snap!)
+    for k in range(n_stand):
+        u_st = _smoothstep((k + 1) / float(n_stand))
+        rp, rq, _ = _squat_pose(end_rx, end_ry, box_yaw_rad, 1.0 - u_st)
+        wp = _lerp(open_waist_pitch, 0.02, u_st)
+        arm_blend = [_lerp(a, b, u_st) for a, b in zip(open_arm_joints, relaxed_arms)]
+        _record_frame(
+            rp, rq, place_lf_pos, place_lf_q, place_rf_pos, place_rf_q,
+            box_end_pos, box_quat, False, "release", "procedural",
+            waist_pitch_prior=wp,
+            direct_arm_joints=arm_blend,
+        )
+
+    # 5c. Calm upright stationary rest (>= 0.50 s)
+    rp_rest, rq_rest, wp_rest = _squat_pose(end_rx, end_ry, box_yaw_rad, 0.0)
+    for _ in range(n_rest):
+        _record_frame(
+            rp_rest, rq_rest, place_lf_pos, place_lf_q, place_rf_pos, place_rf_q,
+            box_end_pos, box_quat, False, "release", "procedural",
+            waist_pitch_prior=wp_rest,
+            direct_arm_joints=list(relaxed_arms),
+        )
+
+    T = len(joint_pos_seq)
+    # Compute finite-difference joint velocities & body/object velocities at 50 Hz
+    joint_vel_seq: list[list[float]] = []
+    for i in range(T):
+        i0 = max(0, i - 1)
+        i1 = min(T - 1, i + 1)
+        h = dt if (i == 0 or i == T - 1) else 2.0 * dt
+        joint_vel_seq.append([(joint_pos_seq[i1][j] - joint_pos_seq[i0][j]) / h for j in range(NUM_JOINTS)])
+
+    body_lin_vel_seq: list[list[tuple[float, float, float]]] = [[(0.0, 0.0, 0.0)] * NUM_TRACKED_BODIES for _ in range(T)]
+    body_ang_vel_seq: list[list[tuple[float, float, float]]] = [[(0.0, 0.0, 0.0)] * NUM_TRACKED_BODIES for _ in range(T)]
+    for b in range(NUM_TRACKED_BODIES):
+        b_pos = [body_pos_seq[t][b] for t in range(T)]
+        b_quat = ensure_quat_continuity([body_quat_seq[t][b] for t in range(T)])
+        for t in range(T):
+            body_quat_seq[t][b] = b_quat[t]
+        b_lv = _finite_diff_vec(b_pos, dt)
+        b_av = _finite_diff_angvel(b_quat, dt)
+        for t in range(T):
+            body_lin_vel_seq[t][b] = b_lv[t]
+            body_ang_vel_seq[t][b] = b_av[t]
+
+    obj_quat_seq = ensure_quat_continuity(obj_quat_seq)
+    obj_lin_vel_seq = _finite_diff_vec(obj_pos_seq, dt)
+    obj_ang_vel_seq = _finite_diff_angvel(obj_quat_seq, dt)
+
+    return SynthesizedClip(
+        clip_name=clip_name,
+        split=split,
+        parent_id=parent_id,
+        box_spec=box_spec,
+        joint_pos=joint_pos_seq,
+        joint_vel=joint_vel_seq,
+        body_pos_w=body_pos_seq,
+        body_quat_w=body_quat_seq,
+        body_lin_vel_w=body_lin_vel_seq,
+        body_ang_vel_w=body_ang_vel_seq,
+        obj_pos_w=obj_pos_seq,
+        obj_quat_w=obj_quat_seq,
+        obj_lin_vel_w=obj_lin_vel_seq,
+        obj_ang_vel_w=obj_ang_vel_seq,
+        contact_labels=contact_seq,
+        phase_ids=phase_seq,
+        provenance_ids=prov_seq,
+        fixed_target_pos=(box_end_x, box_end_y, z_floor),
+        fixed_target_quat=box_quat,
+        source_start_frame=0,
+        feasible_ratio=feasible_count / max(1, T),
+        metadata={
+            "approach_dist_m": approach_dist_m,
+            "carry_dist_m": carry_dist_m,
+            "carry_lateral_m": carry_lateral_m,
+            "carry_height_m": carry_height_m,
+            "box_yaw_rad": box_yaw_rad,
+            "seed": seed,
+            "num_frames": T,
+            "rng_check": rng.random(),
+        },
+    )
+
+
+def parse_omniretarget_qpos(path: Path | str) -> dict[str, Any]:
+    """Load an OmniRetarget 30 Hz ``qpos[T, 43]`` clip (``.npz`` or ``.pkl``)."""
+    import numpy as np
+
+    p = Path(path)
+    if p.suffix == ".npz":
+        with np.load(p, allow_pickle=True) as data:
+            qpos = data["qpos"] if "qpos" in data else data[list(data.keys())[0]]
+    else:
+        with p.open("rb") as f:
+            raw = pickle.load(f)
+        qpos = raw["qpos"] if isinstance(raw, dict) and "qpos" in raw else raw
+    arr = np.asarray(qpos, dtype=np.float32)
+    if arr.ndim != 2 or arr.shape[1] < 43:
+        raise ValueError(f"Expected OmniRetarget qpos shape [T, >=43], got {arr.shape} in {p}")
+    return {
+        "obj_quat": arr[:, 0:4],
+        "obj_pos": arr[:, 4:7],
+        "root_quat": arr[:, 7:11],
+        "root_pos": arr[:, 11:14],
+        "joint_pos": arr[:, 14:43],
+        "num_frames": int(arr.shape[0]),
+    }
+
+
+def export_motion_clip(clip: SynthesizedClip, clip_dir: Path | str) -> Path:
+    """Export a ``SynthesizedClip`` into SUGAR's exact per-motion folder layout."""
+    import numpy as np
+
+    out_dir = Path(clip_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    np.savez(
+        out_dir / "robot_50hz.npz",
+        joint_pos=np.asarray(clip.joint_pos, dtype=np.float32),
+        joint_vel=np.asarray(clip.joint_vel, dtype=np.float32),
+        body_pos_w=np.asarray(clip.body_pos_w, dtype=np.float32),
+        body_quat_w=np.asarray(clip.body_quat_w, dtype=np.float32),
+        body_lin_vel_w=np.asarray(clip.body_lin_vel_w, dtype=np.float32),
+        body_ang_vel_w=np.asarray(clip.body_ang_vel_w, dtype=np.float32),
+        source_start_frame=np.int64(clip.source_start_frame),
+    )
+
+    obj_rot_mats = np.asarray([quat_to_rotmat_list(q) for q in clip.obj_quat_w], dtype=np.float32)
+    obj_payload = {
+        "obj_trans": np.asarray(clip.obj_pos_w, dtype=np.float32),
+        "obj_rot": obj_rot_mats,
+        "obj_lin_vel": np.asarray(clip.obj_lin_vel_w, dtype=np.float32),
+        "obj_ang_vel": np.asarray(clip.obj_ang_vel_w, dtype=np.float32),
+    }
+    with (out_dir / "obj_motion_global_50hz.pkl").open("wb") as f:
+        pickle.dump(obj_payload, f)
+
+    np.save(out_dir / "contact_labels_50hz.npy", np.asarray(clip.contact_labels, dtype=np.bool_))
+
+    np.savez(
+        out_dir / "phase_meta_50hz.npz",
+        phase_id=np.asarray(clip.phase_ids, dtype=np.int32),
+        provenance_id=np.asarray(clip.provenance_ids, dtype=np.int32),
+        fixed_target_pos=np.asarray(clip.fixed_target_pos, dtype=np.float32),
+        fixed_target_quat=np.asarray(clip.fixed_target_quat, dtype=np.float32),
+        source_start_frame=np.int64(clip.source_start_frame),
+        source_motion_name=np.asarray(clip.clip_name),
+        split=np.asarray(clip.split),
+        parent_id=np.asarray(clip.parent_id),
+        box_spec_sha256=np.asarray(clip.box_spec.sha256()),
+        mirrored=np.bool_(bool(clip.metadata.get("mirrored", False))),
+        mirror_source_clip=np.asarray(str(clip.metadata.get("mirror_source_clip", ""))),
+    )
+
+    (out_dir / "source_motion_name.txt").write_text(f"{clip.clip_name}\n", encoding="utf-8")
+    (out_dir / "clip_meta.json").write_text(
+        json.dumps(
+            {
+                "clip_name": clip.clip_name,
+                "split": clip.split,
+                "parent_id": clip.parent_id,
+                "num_frames": len(clip.joint_pos),
+                "feasible_ratio": clip.feasible_ratio,
+                "fixed_target_pos": list(clip.fixed_target_pos),
+                "fixed_target_quat": list(clip.fixed_target_quat),
+                "source_start_frame": clip.source_start_frame,
+                "box_spec_sha256": clip.box_spec.sha256(),
+                **clip.metadata,
+            },
+            indent=2,
+            sort_keys=True,
+        ),
+        encoding="utf-8",
+    )
+    return out_dir

@@ -1,0 +1,103 @@
+# C++
+**/cmake-build*/
+**/build*/
+**/*.so
+**/*.log*
+
+# Omniverse
+**/*.dmp
+**/.thumbs
+
+# No USD files allowed in the repo
+# **/*.usd
+**/*.usda
+**/*.usdc
+**/*.usdz
+
+# Python
+.DS_Store
+**/*.egg-info/
+**/__pycache__/
+**/.pytest_cache/
+**/*.pyc
+**/*.pb
+
+# Docker/Singularity
+**/*.sif
+docker/cluster/exports/
+docker/.container.cfg
+
+# IDE
+**/.idea/
+**/.vscode/
+# Don't ignore the top-level .vscode directory as it is
+# used to configure VS Code settings
+!.vscode
+
+# Outputs
+**/output/*
+**/outputs/*
+**/videos/*
+**/wandb/*
+**/.neptune/*
+docker/artifacts/
+*.tmp
+
+# Doc Outputs
+**/docs/_build/*
+**/generated/*
+
+# Isaac-Sim packman
+_isaac_sim*
+_repo
+_build
+.lastformat
+
+# RL-Games
+**/runs/*
+**/logs/*
+**/recordings/*
+
+# Pre-Trained Checkpoints
+/.pretrained_checkpoints/
+
+# Teleop Recorded Dataset
+datasets
+
+# Deploy
+# *.pt
+*.obj
+*.mtl
+*.STL
+**/env.yaml
+
+# Mimic
+# *.npz
+
+# Virtual environments & local verification bundles
+.venv*
+verify_bundles/
+**/*.usd
+
+# Selective allowances for calibrated Unified CarryBox specs & G1 URDF (Plan §4)
+descriptions/*
+!descriptions/robots/
+descriptions/robots/*
+!descriptions/robots/g1/
+descriptions/robots/g1/*
+!descriptions/robots/g1/g1_29dof_rev_1_0_with_rubber_hand.urdf
+!descriptions/robots/g1/g1_29dof_rev_1_0.xml
+
+data/*
+!data/CarryBoxUnified/
+data/CarryBoxUnified/*
+!data/CarryBoxUnified/*.json
+!data/CarryBoxUnified/v3/
+data/CarryBoxUnified/v3/*
+!data/CarryBoxUnified/v3/*.json
+!data/CarryBoxUnified/v4/
+data/CarryBoxUnified/v4/*
+!data/CarryBoxUnified/v4/*.json
+
+outputs
+demo_ckpts
