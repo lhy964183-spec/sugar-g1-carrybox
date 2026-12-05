@@ -49,9 +49,9 @@ def main() -> None:
     parser.add_argument("--max-frames", type=int, default=None, help="Optional frame limit.")
     parser.add_argument(
         "--quality",
-        choices=["high", "balanced", "fast"],
-        default="high",
-        help="Graphics quality preset: high (shadow+reflection), balanced (reflection only, ~2x faster), fast (~3x faster).",
+        choices=["balanced", "high", "fast"],
+        default="balanced",
+        help="Graphics quality preset: balanced (default, glossy reflection + smooth LOD, ~60 FPS), high (+ real-time shadows), fast (120+ FPS).",
     )
     args = parser.parse_args()
 

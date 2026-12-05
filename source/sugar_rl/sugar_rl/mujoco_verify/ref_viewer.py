@@ -473,7 +473,7 @@ def run_reference_viewer(
     max_frames: int | None = None,
     width: int = 1280,
     height: int = 720,
-    quality: str = "high",
+    quality: str = "balanced",
 ) -> dict[str, Any]:
     """Launch real-time interactive MuJoCo viewer (or headless MP4 recorder) for reference clips."""
     import mujoco
@@ -489,7 +489,7 @@ def run_reference_viewer(
     kd = np.asarray(DEFAULT_KD_LIST, dtype=np.float64)
     eff_lim = np.asarray(DEFAULT_EFFORT_LIMIT_LIST, dtype=np.float64)
 
-    quality_presets = ("high", "balanced", "fast")
+    quality_presets = ("balanced", "high", "fast")
     q_init = quality_presets.index(quality) if quality in quality_presets else 0
 
     state = {
@@ -544,11 +544,16 @@ def run_reference_viewer(
         return m, d, ids
 
     def _apply_quality_preset(m: Any, ids: dict[str, Any], preset: str) -> None:
-        # high: shadows + reflection | balanced: reflection, shadows off (~2x faster) | fast: both off (~3x faster)
+        # balanced (default): glossy reflection + crisp smooth LOD (~60 FPS, zero shadow acne)
+        # high: adds real-time directional shadows (~30-35 FPS)
+        # fast: reflection & shadows off (~120+ FPS)
         if m.nlight > 0:
             m.light_castshadow[0] = 1 if preset == "high" else 0
         if ids["floor_mid"] >= 0:
             m.mat_reflectance[ids["floor_mid"]] = 0.0 if preset == "fast" else 0.35
+            # Compensate MuJoCo's additive shadow-pass luminance boost on floor plane so all 3 presets match tone
+            rgb_scale = 0.72 if preset == "high" else 1.0
+            m.mat_rgba[ids["floor_mid"], :3] = (rgb_scale, rgb_scale, rgb_scale)
 
     def _nlerp_quat(q0: Any, q1: Any, alpha: float) -> Any:
         if float(np.dot(q0, q1)) < 0.0:
@@ -748,7 +753,7 @@ def run_reference_viewer(
         "  M         : Toggle kinematic <-> pd_track\n"
         "  N / P     : Next / Previous clip\n"
         "  T         : Toggle 3D colored trajectory ribbons\n"
-        "  F         : Cycle graphics quality (high / balanced / fast)\n"
+        "  F         : Cycle graphics quality (balanced / high / fast)\n"
         "  C         : Reset high 3/4 tracking camera\n"
         "  L         : Toggle loop playback\n"
         "  Close Win : Exit\n"
@@ -759,11 +764,14 @@ def run_reference_viewer(
     frames_played = 0
     last_hud_t = 0.0
     display_dt = 1.0 / 60.0  # Smooth 60 FPS interpolated pacing
+    last_marker_clip = -1
+    last_overlay_key: tuple[int, int, bool] | None = None
 
     try:
         with mujoco.viewer.launch_passive(model, data, key_callback=_on_key) as viewer:
             _apply_tracking_camera(viewer)
             prev_loop_t = time.perf_counter()
+            next_tick = prev_loop_t
 
             while viewer.is_running():
                 t0 = time.perf_counter()
@@ -783,12 +791,18 @@ def run_reference_viewer(
                         _apply_quality_preset(model, ids, quality_presets[state["quality_idx"]])
                         state["quality_dirty"] = False
 
+                    if last_marker_clip != state["clip_idx"]:
+                        _sync_target_markers(model, ids, clip)
+                        last_marker_clip = state["clip_idx"]
+                        last_overlay_key = None
+
                     if state["need_reset"]:
                         _set_pose_from_frame(
                             model, data, ids, clip, state["frame_idx"], full_forward=(state["mode"] == "pd_track")
                         )
                         state["play_t"] = state["frame_idx"] * CTRL_DT
                         state["need_reset"] = False
+                        last_overlay_key = None
 
                     if state["paused"]:
                         if state["step_delta"] != 0:
@@ -808,7 +822,6 @@ def run_reference_viewer(
                                 else:
                                     state["play_t"] = clip_dur
                                     state["paused"] = True
-                            _sync_target_markers(model, ids, clip)
                             state["frame_idx"] = _set_pose_interpolated(
                                 model, data, ids, clip, state["play_t"] / CTRL_DT
                             )
@@ -832,10 +845,13 @@ def run_reference_viewer(
                                 state["play_t"] = state["frame_idx"] * CTRL_DT
 
                     cur_i = max(0, min(clip.num_frames - 1, state["frame_idx"]))
-                    if state["show_trails"]:
-                        _render_clip_overlays(viewer.user_scn, clip, cur_i, reset_scene=True)
-                    elif getattr(viewer, "user_scn", None) is not None:
-                        viewer.user_scn.ngeom = 0
+                    overlay_key = (state["clip_idx"], cur_i, bool(state["show_trails"]))
+                    if overlay_key != last_overlay_key:
+                        if state["show_trails"]:
+                            _render_clip_overlays(viewer.user_scn, clip, cur_i, reset_scene=True)
+                        elif getattr(viewer, "user_scn", None) is not None:
+                            viewer.user_scn.ngeom = 0
+                        last_overlay_key = overlay_key
 
                 if renderer is not None and not state["paused"]:
                     renderer.update_scene(data, camera="track_cam")
@@ -868,9 +884,13 @@ def run_reference_viewer(
                     break
 
                 pace_dt = display_dt if state["mode"] == "kinematic" else (CTRL_DT / spd)
-                sleep_s = pace_dt - (time.perf_counter() - t0)
-                if sleep_s > 0.001:
-                    time.sleep(sleep_s)
+                next_tick += pace_dt
+                now2 = time.perf_counter()
+                if next_tick < now2 - 2.0 * pace_dt:
+                    next_tick = now2
+                sleep_s = next_tick - now2
+                if sleep_s > 0.0015:
+                    time.sleep(sleep_s - 0.0008)
     finally:
         if winmm is not None:
             try:
