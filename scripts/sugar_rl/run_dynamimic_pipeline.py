@@ -43,12 +43,12 @@ def main() -> None:
     parser.add_argument("--drive-dir", type=str, default=None, help="Optional persistent Google Drive mirror directory.")
     parser.add_argument("--bundle-dir", type=str, default=None, help="Optional offline MuJoCo verification bundle output.")
     parser.add_argument("--stages", type=str, default="refiner,tracker,generator")
-    parser.add_argument("--num_envs", "--num-envs", dest="num_envs", type=int, default=8)
-    parser.add_argument("--budget", type=int, default=1000)
-    parser.add_argument("--interval", type=int, default=100)
-    parser.add_argument("--epochs", type=int, default=1000)
+    parser.add_argument("--num_envs", "--num-envs", dest="num_envs", type=int, default=128)
+    parser.add_argument("--budget", type=int, default=4000)
+    parser.add_argument("--interval", type=int, default=200)
+    parser.add_argument("--epochs", type=int, default=800)
     parser.add_argument("--generator-interval", type=int, default=100)
-    parser.add_argument("--wm-updates", type=int, default=8)
+    parser.add_argument("--wm-updates", type=int, default=12)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--record-videos", action="store_true")
@@ -142,15 +142,20 @@ def main() -> None:
             metrics["stages"]["generator"] = {"wall_clock_s": 0.0, "mode": "offline_placeholder"}
         else:
             train_zarr = dataset_dir / "il_dataset_train"
+            if not train_zarr.exists():
+                cand_il = work_dir / "rollout_datasets" / "tracker" / "il_dataset"
+                if cand_il.exists():
+                    train_zarr = cand_il
             val_zarr = dataset_dir / "il_dataset_val"
             cmd = [
-                py, str(repo_root / "source/sugar_il/train.py"),
-                "--config-name=train_generator",
+                py, str(repo_root / "scripts/sugar_il/train.py"),
+                "--config-name", "train_generator_workspace.yaml",
                 "task=CarryBoxUnified",
+                "use_target=True",
                 f"dataset_path={train_zarr}",
-                f"training.num_epochs={args.epochs}",
+                f"num_epochs={args.epochs}",
                 f"training.checkpoint_every={args.generator_interval}",
-                f"hydra.run.dir={generator_dir}",
+                f"log_path={generator_dir}",
             ]
             if val_zarr.exists():
                 cmd.append(f"task.val_dataset_paths=[{val_zarr}]")

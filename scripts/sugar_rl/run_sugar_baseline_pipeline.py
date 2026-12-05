@@ -40,8 +40,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run paired SUGAR baseline pipeline on CarryBoxUnified.")
     parser.add_argument("--dataset-dir", type=str, default="data/CarryBoxUnified")
     parser.add_argument("--work-dir", type=str, required=True)
-    parser.add_argument("--num_envs", "--num-envs", dest="num_envs", type=int, default=8)
-    parser.add_argument("--max-iterations", type=int, default=1000)
+    parser.add_argument("--num_envs", "--num-envs", dest="num_envs", type=int, default=4096)
+    parser.add_argument("--max-iterations", type=int, default=20000)
     parser.add_argument("--epochs", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--stages", type=str, default="refiner,tracker,generator")
@@ -57,6 +57,14 @@ def main() -> None:
     py = sys.executable
 
     motion_dir = (dataset_dir / "train") if (dataset_dir / "train").is_dir() else dataset_dir
+    refiner_log_dir = work_dir / "stage1_refiner"
+    tracker_log_dir = work_dir / "stage2_tracker"
+    generator_log_dir = work_dir / "stage3_generator"
+    refiner_ckpt = refiner_log_dir / f"model_{max(0, args.max_iterations - 1)}.pt"
+    il_dataset_dir = work_dir / "rollout_datasets" / "tracker" / "il_dataset"
+    if not il_dataset_dir.exists() and (dataset_dir / "il_dataset_train").exists():
+        il_dataset_dir = dataset_dir / "il_dataset_train"
+
     stage_cmds: dict[str, list[str]] = {
         "refiner": [
             py, str(repo_root / "scripts/sugar_rl/train.py"),
@@ -64,25 +72,30 @@ def main() -> None:
             "--num_envs", str(args.num_envs),
             "--max_iterations", str(args.max_iterations),
             "--seed", str(args.seed),
+            "--log_dir", str(refiner_log_dir),
+            "--motion_folder", str(motion_dir),
             "--headless",
-            f"env.commands.motion.motion_folder={motion_dir}",
         ],
         "tracker": [
-            py, str(repo_root / "scripts/sugar_rl/train_bcppo.py"),
+            py, str(repo_root / "scripts/sugar_rl/train.py"),
             "--task", "Sugar-G129dof-CarryBoxUnified-Tracker",
             "--num_envs", str(args.num_envs),
             "--max_iterations", str(args.max_iterations),
             "--seed", str(args.seed),
+            "--log_dir", str(tracker_log_dir),
+            "--motion_folder", str(motion_dir),
+            "--teacher_motion_folder", str(motion_dir),
+            "--teacher_ckpt", str(refiner_ckpt),
             "--headless",
-            f"env.commands.motion.motion_folder={motion_dir}",
         ],
         "generator": [
-            py, str(repo_root / "source/sugar_il/train.py"),
-            "--config-name=train_generator",
+            py, str(repo_root / "scripts/sugar_il/train.py"),
+            "--config-name", "train_generator_workspace.yaml",
             "task=CarryBoxUnified",
-            f"dataset_path={dataset_dir / 'il_dataset_train'}",
-            f"training.num_epochs={args.epochs}",
-            f"hydra.run.dir={work_dir / 'stage3_generator'}",
+            "use_target=True",
+            f"dataset_path={il_dataset_dir}",
+            f"num_epochs={args.epochs}",
+            f"log_path={generator_log_dir}",
         ],
     }
 
