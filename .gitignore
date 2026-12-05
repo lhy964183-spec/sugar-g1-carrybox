@@ -90,14 +90,7 @@ descriptions/robots/g1/*
 
 data/*
 !data/CarryBoxUnified/
-data/CarryBoxUnified/*
-!data/CarryBoxUnified/*.json
-!data/CarryBoxUnified/v3/
-data/CarryBoxUnified/v3/*
-!data/CarryBoxUnified/v3/*.json
-!data/CarryBoxUnified/v4/
-data/CarryBoxUnified/v4/*
-!data/CarryBoxUnified/v4/*.json
+!data/CarryBoxUnified/**
 
 outputs
 demo_ckpts

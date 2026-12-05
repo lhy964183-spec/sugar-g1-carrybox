@@ -1,0 +1,29 @@
+{
+  "approach_dist_m": 1.301,
+  "box_face_flip": false,
+  "box_spec_sha256": "7b1890506c3e50d9ee82881aebdf6530a0f90566bf0c49d0ecf8f27a8701e5e8",
+  "box_yaw_rad": -0.013,
+  "carry_dist_m": 1.431,
+  "carry_height_m": 0.726,
+  "carry_lateral_m": 0.123,
+  "clip_name": "data_138",
+  "feasible_ratio": 1.0,
+  "fixed_target_pos": [
+    3.108336417159319,
+    0.08259974431659427,
+    0.14
+  ],
+  "fixed_target_quat": [
+    0.9999788750743775,
+    0.0,
+    0.0,
+    -0.006499954229263357
+  ],
+  "mirrored": false,
+  "num_frames": 502,
+  "parent_id": "sub10_clip_011",
+  "rng_check": 0.8014437455100187,
+  "seed": 2923,
+  "source_start_frame": 0,
+  "split": "val"
+}
