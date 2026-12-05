@@ -341,7 +341,8 @@ class DynaMimicTrainer:
             from torch.utils.tensorboard import SummaryWriter
 
             self._tb_writer = SummaryWriter(log_dir=str(self.tb_dir))
-        except Exception:
+        except Exception as exc:
+            print(f"[DynaMimic] Warning: TensorBoard SummaryWriter unavailable ({exc}); logging to training.jsonl only.")
             self._tb_writer = None
 
     def _load_frozen_teacher(self, teacher_ckpt: str | Path) -> None:
