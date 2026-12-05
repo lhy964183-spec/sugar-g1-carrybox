@@ -77,9 +77,8 @@ def _compose_official_g1_scene_xml(
     root = tree.getroot()
     root.attrib["model"] = "sugar_g1_29dof_carrybox_unified"
 
-    # 1. Compiler: prefer lightweight LOD visual meshes (10x fewer triangles, smooth 60 FPS) when available
-    lod_dir = g1_xml_path.parent / "meshes_lod"
-    meshes_dir = (lod_dir if lod_dir.is_dir() else (g1_xml_path.parent / "meshes")).resolve().as_posix()
+    # 1. Compiler: use official smooth Unitree G1 STL meshes (duplicate collision geoms hidden in group="3")
+    meshes_dir = (g1_xml_path.parent / "meshes").resolve().as_posix()
     compiler = root.find("compiler")
     if compiler is None:
         compiler = ET.SubElement(root, "compiler")
@@ -107,14 +106,21 @@ def _compose_official_g1_scene_xml(
         for el in list(root.findall(tag)):
             root.remove(el)
 
+    # Tight scene statistic prevents infinite/large floor from inflating znear or shadow frustum
+    ET.SubElement(root, "statistic", {"center": "0.5 0.0 0.7", "extent": "1.6"})
+
     visual = ET.SubElement(root, "visual")
-    ET.SubElement(visual, "global", {"offwidth": "1280", "offheight": "720", "azimuth": "135", "elevation": "-42"})
+    ET.SubElement(visual, "global", {"offwidth": "1280", "offheight": "720", "azimuth": "124", "elevation": "-41"})
     ET.SubElement(visual, "quality", {"shadowsize": "2048"})
-    ET.SubElement(visual, "map", {"fogstart": "4.2", "fogend": "12.5", "znear": "0.02"})
+    ET.SubElement(
+        visual,
+        "map",
+        {"fogstart": "4.5", "fogend": "14.5", "znear": "0.02", "zfar": "50.0", "shadowclip": "4.0"},
+    )
     ET.SubElement(
         visual,
         "headlight",
-        {"ambient": "0.30 0.30 0.30", "diffuse": "0.58 0.58 0.58", "specular": "0.32 0.32 0.32"},
+        {"ambient": "0.32 0.32 0.32", "diffuse": "0.56 0.56 0.56", "specular": "0.28 0.28 0.28"},
     )
     ET.SubElement(visual, "rgba", {"haze": "0.14 0.22 0.30 1"})
 
@@ -279,15 +285,15 @@ def _compose_official_g1_scene_xml(
                     },
                 )
 
-    # Add studio overhead key light + soft fill, elevated overview camera, glossy reflective floor, target ring & box
+    # Add studio overhead key light (steep angle avoids grazing shadow-acne on box sides) + soft fill
     ET.SubElement(
         main_wb,
         "light",
         {
-            "pos": "1.6 -1.4 4.8",
-            "dir": "-0.32 0.26 -1.0",
-            "diffuse": "0.72 0.72 0.72",
-            "specular": "0.35 0.35 0.35",
+            "pos": "0.8 -0.6 5.0",
+            "dir": "-0.12 0.10 -1.0",
+            "diffuse": "0.70 0.70 0.70",
+            "specular": "0.30 0.30 0.30",
             "directional": "true",
             "castshadow": "true",
         },
@@ -298,7 +304,7 @@ def _compose_official_g1_scene_xml(
         {
             "pos": "-2.2 2.2 3.8",
             "dir": "0.40 -0.40 -1.0",
-            "diffuse": "0.22 0.26 0.30",
+            "diffuse": "0.24 0.28 0.32",
             "specular": "0.08 0.08 0.08",
             "directional": "true",
             "castshadow": "false",
@@ -319,7 +325,7 @@ def _compose_official_g1_scene_xml(
         {
             "name": "ground",
             "type": "plane",
-            "size": "30 30 0.1",
+            "size": "0 0 0.05",
             "material": "floor_mat",
             "friction": "1.0 0.005 0.0001",
             "contype": "1",
