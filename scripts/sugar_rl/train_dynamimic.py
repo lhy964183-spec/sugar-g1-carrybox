@@ -104,15 +104,27 @@ def _create_isaaclab_env(args: argparse.Namespace):
     os.environ.setdefault("OMNI_KIT_ACCEPT_EULA", "YES")
     os.environ.setdefault("ACCEPT_EULA", "Y")
     os.environ.setdefault("PRIVACY_CONSENT", "Y")
-    if not os.environ.get("VK_DRIVER_FILES") and os.path.isfile("/etc/vulkan/icd.d/nvidia_icd.json"):
-        os.environ["VK_DRIVER_FILES"] = "/etc/vulkan/icd.d/nvidia_icd.json"
+    if not os.environ.get("VK_DRIVER_FILES") or not os.environ.get("VK_ICD_FILENAMES"):
+        for icd in ("/etc/vulkan/icd.d/nvidia_icd.json", "/usr/share/vulkan/icd.d/nvidia_icd.json"):
+            if os.path.isfile(icd):
+                os.environ.setdefault("VK_DRIVER_FILES", icd)
+                os.environ.setdefault("VK_ICD_FILENAMES", icd)
+                break
 
+    print(f"[DynaMimic:{args.stage}] [1/4] Launching Isaac Sim AppLauncher (headless={args.headless})...", flush=True)
     from isaaclab.app import AppLauncher
 
-    launcher = AppLauncher(headless=True if args.headless else False, enable_cameras=False)
+    # Disable strict RTX driver-version rejection (fixes ERROR_INCOMPATIBLE_DRIVER on Colab CUDA 13.0 / 580+ drivers)
+    launcher = AppLauncher(
+        headless=True if args.headless else False,
+        enable_cameras=False,
+        kit_args="--/rtx/verifyDriverVersion/enabled=false",
+    )
     app = launcher.app
 
+    print(f"[DynaMimic:{args.stage}] [2/4] Building IsaacLab env & importing G1 URDF (num_envs={args.num_envs})...", flush=True)
     import gymnasium as gym
+    import isaaclab.sim as sim_utils
     import sugar_rl.tasks  # noqa: F401  registers Sugar-G129dof-CarryBoxUnified-*
 
     task_id = args.task or (
@@ -125,12 +137,25 @@ def _create_isaaclab_env(args: argparse.Namespace):
     cfg_cls = getattr(importlib.import_module(mod_name), cls_name)
     cfg = cfg_cls()
     cfg.scene.num_envs = int(args.num_envs)
+    # In headless training (no cameras), strip remote NVIDIA Nucleus MDL ground shaders & sensor debug_vis markers
+    # to avoid slow S3/Nucleus fetches and rtx.neuraylib / libGLU.so.1 stalls on headless cloud/Colab containers.
+    if args.headless:
+        if hasattr(cfg.scene, "terrain") and getattr(cfg.scene.terrain, "visual_material", None) is not None:
+            cfg.scene.terrain.visual_material = sim_utils.PreviewSurfaceCfg(
+                diffuse_color=(0.35, 0.38, 0.42),
+                roughness=0.7,
+            )
+        for attr_name in vars(cfg.scene):
+            sub_cfg = getattr(cfg.scene, attr_name, None)
+            if sub_cfg is not None and hasattr(sub_cfg, "debug_vis") and getattr(sub_cfg, "debug_vis", False):
+                sub_cfg.debug_vis = False
     # Scale PhysX rigid patch buffer to num_envs so T4 (16GB) / L4 (24GB) avoid unnecessary VRAM pre-allocation
     if hasattr(cfg, "sim") and hasattr(cfg.sim, "physx") and hasattr(cfg.sim.physx, "gpu_max_rigid_patch_count"):
         cfg.sim.physx.gpu_max_rigid_patch_count = max(2**15, min(10 * 2**15, int(args.num_envs) * 128))
     if args.motion_dir:
         cfg.commands.motion.motion_folder = args.motion_dir
     env = gym.make(task_id, cfg=cfg)
+    print(f"[DynaMimic:{args.stage}] [3/4] IsaacLab env created ({task_id}); calling env.reset()...", flush=True)
     return app, env
 
 
@@ -235,6 +260,7 @@ def main() -> None:
     t_start = time.monotonic()
     last_action = torch.zeros(args.num_envs, NUM_JOINTS, device=device)
     last_true_substeps = 0
+    print(f"[DynaMimic:{args.stage}] [4/4] Training loop started (iter {trainer.iteration}/{args.budget}, num_envs={args.num_envs})...", flush=True)
     try:
         while trainer.iteration < args.budget:
             iter_t0 = time.monotonic()
@@ -390,7 +416,16 @@ def main() -> None:
                 print(
                     f"[DynaMimic:{args.stage}] iter={trainer.iteration}/{args.budget} "
                     f"env_steps={trainer.total_env_steps} wm_loss={wm_metrics.get('wm_total', 0.0):.4f} "
-                    f"ckpt={paths['play'].name}"
+                    f"ckpt={paths['play'].name}",
+                    flush=True,
+                )
+            elif trainer.iteration == 1 or trainer.iteration % 10 == 0:
+                print(
+                    f"[DynaMimic:{args.stage}] iter={trainer.iteration}/{args.budget} "
+                    f"env_steps={trainer.total_env_steps} wm_loss={wm_metrics.get('wm_total', 0.0):.4f} "
+                    f"critic={critic_metrics.get('critic_loss', 0.0):.4f} "
+                    f"actor={bptt_metrics.get('actor_loss', 0.0):.4f}",
+                    flush=True,
                 )
 
         export_info = trainer.export_stage_artifacts(Path(args.log_dir) / "exported")
