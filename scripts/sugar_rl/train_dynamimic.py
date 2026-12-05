@@ -98,6 +98,11 @@ def _parse_args() -> argparse.Namespace:
 
 
 def _create_isaaclab_env(args: argparse.Namespace):
+    import os
+
+    os.environ.setdefault("OMNI_KIT_ACCEPT_EULA", "YES")
+    os.environ.setdefault("ACCEPT_EULA", "Y")
+    os.environ.setdefault("PRIVACY_CONSENT", "Y")
     from isaaclab.app import AppLauncher
 
     launcher = AppLauncher(headless=True if args.headless else False)
