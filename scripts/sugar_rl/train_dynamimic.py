@@ -103,9 +103,12 @@ def _create_isaaclab_env(args: argparse.Namespace):
     os.environ.setdefault("OMNI_KIT_ACCEPT_EULA", "YES")
     os.environ.setdefault("ACCEPT_EULA", "Y")
     os.environ.setdefault("PRIVACY_CONSENT", "Y")
+    if not os.environ.get("VK_DRIVER_FILES") and os.path.isfile("/etc/vulkan/icd.d/nvidia_icd.json"):
+        os.environ["VK_DRIVER_FILES"] = "/etc/vulkan/icd.d/nvidia_icd.json"
+
     from isaaclab.app import AppLauncher
 
-    launcher = AppLauncher(headless=True if args.headless else False)
+    launcher = AppLauncher(headless=True if args.headless else False, enable_cameras=False)
     app = launcher.app
 
     import gymnasium as gym
@@ -121,6 +124,9 @@ def _create_isaaclab_env(args: argparse.Namespace):
     cfg_cls = getattr(importlib.import_module(mod_name), cls_name)
     cfg = cfg_cls()
     cfg.scene.num_envs = int(args.num_envs)
+    # Scale PhysX rigid patch buffer to num_envs so T4 (16GB) / L4 (24GB) avoid unnecessary VRAM pre-allocation
+    if hasattr(cfg, "sim") and hasattr(cfg.sim, "physx") and hasattr(cfg.sim.physx, "gpu_max_rigid_patch_count"):
+        cfg.sim.physx.gpu_max_rigid_patch_count = max(2**15, min(10 * 2**15, int(args.num_envs) * 128))
     if args.motion_dir:
         cfg.commands.motion.motion_folder = args.motion_dir
     env = gym.make(task_id, cfg=cfg)

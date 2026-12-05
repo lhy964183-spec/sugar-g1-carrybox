@@ -88,10 +88,15 @@ class TrainGeneratorWorkspace(BaseWorkspace):
             project_dir=self.output_dir,
             logging_dir=os.path.join(self.output_dir,"tb")
         )
+        # Auto-select BF16 on Ampere/Ada/Blackwell (A100/L4/G4) and FP16 on Turing (T4, sm_75)
+        if torch.cuda.is_available():
+            mixed_precision = "bf16" if torch.cuda.is_bf16_supported() else "fp16"
+        else:
+            mixed_precision = "no"
         accelerator = Accelerator(
             log_with='tensorboard', # wandb
             project_config=project_config,
-            mixed_precision='bf16',  # Enable BF16 mixed precision training
+            mixed_precision=mixed_precision,
             device_placement=True
         )
 
