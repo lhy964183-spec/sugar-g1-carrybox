@@ -469,11 +469,14 @@ class DynaMimicTrainer:
         B = init_state.shape[0]
         batch_ctx = ctx if ctx is not None else PhysicsContext.from_box_spec(B, self.box_spec, self.device)
 
-        # Select horizon from dominant phase in batch
-        dom_phase_idx = int(torch.mode(phase_ids.reshape(-1)).values.item())
+        # Select horizon from dominant starting phase in batch (supports both [B] and [B, H] phase_ids)
+        phase_start = phase_ids[:, 0] if phase_ids.ndim >= 2 else phase_ids
+        dom_phase_idx = int(torch.mode(phase_start.reshape(-1)).values.item())
         dom_phase_name = PHASE_NAMES[max(0, min(len(PHASE_NAMES) - 1, dom_phase_idx))]
         H = int(self.cfg.horizon_by_phase.get(dom_phase_name, 8))
         H = min(H, int(ref_obj_pos_seq.shape[1]))
+        if phase_ids.ndim >= 2:
+            H = min(H, int(phase_ids.shape[1]))
 
         # Freeze world model & target critic during actor BPTT
         for p in self.world_model.parameters():
@@ -518,14 +521,17 @@ class DynaMimicTrainer:
             wm_out = self.world_model.step_control(state, action, batch_ctx)
             next_state = wm_out["next_state"]
             ref_state_t = next_state.detach().clone()
-            ref_state_t[:, 7:36] = future_ref.joint_pos[:, 0]
+            # Align joint & phase reference with next_state at t_0 + t + 1
+            next_j_idx = 1 if future_ref.joint_pos.shape[1] > 1 else 0
+            ref_state_t[:, 7:36] = future_ref.joint_pos[:, next_j_idx]
             ref_state_t[:, 71:74] = ref_obj_pos_seq[:, t]
             ref_state_t[:, 74:78] = ref_obj_quat_seq[:, t]
+            phase_t = phase_ids[:, t] if phase_ids.ndim >= 2 else phase_ids
             rew_dict = compute_carrybox_phase_rewards(
                 state=next_state,
                 ref_state=ref_state_t,
                 contact_forces=wm_out["substep_forces"][:, -1],
-                phase_id=phase_ids,
+                phase_id=phase_t,
                 box_spec=self.box_spec,
             )
             imagined_return = imagined_return + discount * rew_dict["total"]
@@ -533,8 +539,11 @@ class DynaMimicTrainer:
             state = next_state
             prev_action = action
 
-        # Bootstrap terminal imagined state with frozen target critic
-        final_future_ref: RefinerFutureRef = ref_future_fn(H - 1)
+        # Bootstrap terminal imagined state (t_0 + H) with frozen target critic
+        try:
+            final_future_ref: RefinerFutureRef = ref_future_fn(H)
+        except IndexError:
+            final_future_ref = ref_future_fn(H - 1)
         final_priv_obs = self.obs_rebuilder.rebuild(state=state, future_ref=final_future_ref, last_action=prev_action)
         v_term = self.target_critic(final_priv_obs).squeeze(-1)
         imagined_return = imagined_return + discount * v_term

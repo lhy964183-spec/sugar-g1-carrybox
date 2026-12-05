@@ -23,6 +23,8 @@ import torch
 from sugar_rl.dynamimic.dynamics import (
     DynaMimicWorldModel,
     PhysicsContext,
+    compute_joint_contact_torques,
+    g1_29dof_fk,
     smooth_zero_distance_gate,
 )
 from sugar_rl.dynamimic.names import (
@@ -143,6 +145,32 @@ def run_physics_suite(
         "all_finite": all_fin,
         "max_robot_quat_norm_err": rq_err,
         "max_obj_quat_norm_err": oq_err,
+    }
+
+    # 7. Exact G1 29-DoF FK + analytic J^T f reaction torque on arm/waist joints
+    s_jtf = _make_base_state(box_z=0.75, device=device)
+    s_jtf[:, 7:36].requires_grad_(False)
+    fk_res = g1_29dof_fk(s_jtf[:, 0:3], s_jtf[:, 3:7], s_jtf[:, 7:36])
+    # Apply 10 N inward clamping + 5 N upward lifting force from palms ON box
+    test_f = torch.zeros(2, 5, 3, device=device)
+    test_f[:, 2, :] = torch.tensor([0.0, -10.0, 5.0], device=device)  # left palm pushes -Y, lifts +Z
+    test_f[:, 3, :] = torch.tensor([0.0, 10.0, 5.0], device=device)   # right palm pushes +Y, lifts +Z
+    tau_jtf = compute_joint_contact_torques(fk_res, test_f)
+    arm_tau_norm = float(tau_jtf[:, 15:29].abs().max().item())
+    waist_tau_norm = float(tau_jtf[:, 12:15].abs().max().item())
+    leg_tau_zero = float(tau_jtf[:, 0:12].abs().max().item())
+    # Symmetric left/right forces produce non-zero arm & waist reaction torques, zero leg torques
+    jtf_ok = (
+        bool(torch.isfinite(tau_jtf).all().item())
+        and arm_tau_norm > 0.1
+        and waist_tau_norm > 0.1
+        and leg_tau_zero < 1e-6
+    )
+    results["exact_fk_and_jt_f_reaction"] = {
+        "passed": jtf_ok,
+        "max_arm_reaction_nm": arm_tau_norm,
+        "max_waist_reaction_nm": waist_tau_norm,
+        "max_leg_leakage_nm": leg_tau_zero,
     }
 
     all_passed = all(v["passed"] for v in results.values())

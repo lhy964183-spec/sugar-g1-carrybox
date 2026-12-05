@@ -16,11 +16,15 @@ Implements Sections 5.1, 6.2, and 6.5 of ``dynamimic_g1_carrybox_optimization_de
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
+import pickle
 from typing import Any
 
 import torch
 
+from sugar_rl.dynamimic.dynamics import quat_apply_inv, quat_normalize
 from sugar_rl.dynamimic.names import (
+    ANCHOR_BODY_NAME,
     COUPLED_STATE_DIM,
     DEFAULT_ACTION_SCALE_LIST,
     DEFAULT_ARMATURE_LIST,
@@ -29,10 +33,13 @@ from sugar_rl.dynamimic.names import (
     DEFAULT_KD_LIST,
     DEFAULT_KP_LIST,
     DEFAULT_VELOCITY_LIMIT_LIST,
+    FUTURE_FRAMES,
     NUM_CONTACT_PAIRS,
     NUM_JOINTS,
     SUBSTEPS_PER_CTRL,
+    TRACKED_BODY_NAMES,
 )
+from sugar_rl.dynamimic.obs_rebuild import RefinerFutureRef
 
 
 @dataclass
@@ -128,10 +135,63 @@ class SubstepContactCollector:
         self.device = env.device
         self._substep_forces: list[torch.Tensor] = []
         self._substep_valid: list[torch.Tensor] = []
+        self._collecting: bool = False
+        self._orig_scene_update: Any = None
+        self._pre_reset_state: torch.Tensor | None = None
+        self.last_true_substep_count: int = 0
+
+    def attach_to_env(self) -> None:
+        """Hook ``env.scene.update`` so every 5 ms PhysX decimation substep is captured at 200 Hz.
+
+        Also captures the strictly pre-reset coupled state immediately after the 4th physics
+        substep (before Isaac Lab's end-of-step auto-reset runs), preventing post-reset state
+        teleportation from polluting ``TransitionBuffer``.
+        """
+        if self._orig_scene_update is not None:
+            return
+        scene = getattr(self.env, "scene", None)
+        if scene is None or not hasattr(scene, "update"):
+            return
+        orig_update = scene.update
+        self._orig_scene_update = orig_update
+
+        def _hooked_scene_update(*args: Any, **kwargs: Any) -> Any:
+            ret = orig_update(*args, **kwargs)
+            if self._collecting and len(self._substep_forces) < SUBSTEPS_PER_CTRL:
+                self.record_substep()
+                if len(self._substep_forces) == SUBSTEPS_PER_CTRL:
+                    try:
+                        self._pre_reset_state = extract_coupled_state_from_env(self.env).detach().clone()
+                    except Exception:
+                        self._pre_reset_state = None
+            return ret
+
+        scene.update = _hooked_scene_update
+
+    def detach(self) -> None:
+        """Restore original ``env.scene.update`` cleanly."""
+        if self._orig_scene_update is not None:
+            scene = getattr(self.env, "scene", None)
+            if scene is not None:
+                scene.update = self._orig_scene_update
+            self._orig_scene_update = None
+        self._collecting = False
 
     def reset_control_step(self) -> None:
         self._substep_forces.clear()
         self._substep_valid.clear()
+        self._pre_reset_state = None
+
+    def begin_control_step(self) -> None:
+        """Arm 200 Hz substep collection immediately before calling ``env.step(action)``."""
+        self.reset_control_step()
+        self._collecting = True
+
+    def consume_pre_reset_state(self, fallback_state: torch.Tensor) -> torch.Tensor:
+        """Return strictly pre-reset coupled state captured at substep 4 (or fallback if unavailable)."""
+        st = self._pre_reset_state
+        self._pre_reset_state = None
+        return st if st is not None else fallback_state
 
     def _read_sensor_force(self, sensor_name: str, body_substr: str | None = None) -> tuple[torch.Tensor, bool]:
         scene = self.env.scene
@@ -171,7 +231,9 @@ class SubstepContactCollector:
         return forces, valid
 
     def finalize_control_step(self) -> tuple[torch.Tensor, torch.Tensor]:
-        """Return ``(forces[E, 4, 5, 3], valid[E, 4, 5])`` for the completed 20 ms control step."""
+        """Return ``(forces[E, 4, 5, 3], valid[E, 4, 5])`` for the completed 200 Hz control step."""
+        self._collecting = False
+        self.last_true_substep_count = min(SUBSTEPS_PER_CTRL, len(self._substep_forces))
         if not self._substep_forces:
             f, v = self.record_substep()
             self._substep_forces = [f for _ in range(SUBSTEPS_PER_CTRL)]
@@ -179,10 +241,303 @@ class SubstepContactCollector:
         while len(self._substep_forces) < SUBSTEPS_PER_CTRL:
             self._substep_forces.append(self._substep_forces[-1])
             self._substep_valid.append(self._substep_valid[-1])
-        forces = torch.stack(self._substep_forces[-SUBSTEPS_PER_CTRL:], dim=1)
-        valid = torch.stack(self._substep_valid[-SUBSTEPS_PER_CTRL:], dim=1)
-        self.reset_control_step()
+        # Strictly slice the FIRST 4 pre-reset substeps (never any post-reset 5th update)
+        forces = torch.stack(self._substep_forces[:SUBSTEPS_PER_CTRL], dim=1)
+        valid = torch.stack(self._substep_valid[:SUBSTEPS_PER_CTRL], dim=1)
+        self._substep_forces.clear()
+        self._substep_valid.clear()
         return forces, valid
+
+
+def _rotmat_np_to_quat_wxyz(rot: Any) -> Any:
+    """Vectorized ``(T, 3, 3)`` rotation matrices -> ``(T, 4)`` unit quaternions ``(w, x, y, z)``."""
+    import numpy as np
+
+    R = np.asarray(rot, dtype=np.float64)
+    T = R.shape[0]
+    q = np.zeros((T, 4), dtype=np.float64)
+    for i in range(T):
+        m = R[i]
+        tr = m[0, 0] + m[1, 1] + m[2, 2]
+        if tr > 0.0:
+            s = float(np.sqrt(tr + 1.0)) * 2.0
+            q[i] = [0.25 * s, (m[2, 1] - m[1, 2]) / s, (m[0, 2] - m[2, 0]) / s, (m[1, 0] - m[0, 1]) / s]
+        elif m[0, 0] > m[1, 1] and m[0, 0] > m[2, 2]:
+            s = float(np.sqrt(1.0 + m[0, 0] - m[1, 1] - m[2, 2])) * 2.0
+            q[i] = [(m[2, 1] - m[1, 2]) / s, 0.25 * s, (m[0, 1] + m[1, 0]) / s, (m[0, 2] + m[2, 0]) / s]
+        elif m[1, 1] > m[2, 2]:
+            s = float(np.sqrt(1.0 + m[1, 1] - m[0, 0] - m[2, 2])) * 2.0
+            q[i] = [(m[0, 2] - m[2, 0]) / s, (m[0, 1] + m[1, 0]) / s, 0.25 * s, (m[1, 2] + m[2, 1]) / s]
+        else:
+            s = float(np.sqrt(1.0 + m[2, 2] - m[0, 0] - m[1, 1])) * 2.0
+            q[i] = [(m[1, 0] - m[0, 1]) / s, (m[0, 2] + m[2, 0]) / s, (m[1, 2] + m[2, 1]) / s, 0.25 * s]
+    q /= np.maximum(np.linalg.norm(q, axis=-1, keepdims=True), 1e-8)
+    return q.astype(np.float32)
+
+
+class ReferenceTrajectoryBank:
+    """GPU-resident 50 Hz reference clip bank supplying exact future sequences during DynaMimic BPTT.
+
+    Works identically in live Isaac Lab (``from_isaaclab_command``) and offline PyTorch smoke
+    (``from_motion_dir``), with zero ``isaaclab``/``omni`` imports.
+    All world positions are stored in env-local world coordinates (matching ``extract_coupled_state_from_env``).
+    """
+
+    def __init__(
+        self,
+        joint_pos: torch.Tensor,          # (M, T, 29)
+        joint_vel: torch.Tensor,          # (M, T, 29)
+        anchor_pos_w: torch.Tensor,       # (M, T, 3)
+        anchor_quat_w: torch.Tensor,      # (M, T, 4)
+        root_lin_vel_b: torch.Tensor,     # (M, T, 3)
+        root_ang_vel_b: torch.Tensor,     # (M, T, 3)
+        obj_pos_w: torch.Tensor,          # (M, T, 3)
+        obj_quat_w: torch.Tensor,         # (M, T, 4)
+        obj_lin_vel_w: torch.Tensor,      # (M, T, 3)
+        obj_ang_vel_w: torch.Tensor,      # (M, T, 3)
+        contact_label: torch.Tensor,      # (M, T) float32
+        phase_id: torch.Tensor,           # (M, T) int64
+        lengths: torch.Tensor,            # (M,) int64
+    ) -> None:
+        self.device = joint_pos.device
+        self.num_motions = int(joint_pos.shape[0])
+        self.max_time_steps = int(joint_pos.shape[1])
+        self.joint_pos = joint_pos
+        self.joint_vel = joint_vel
+        self.anchor_pos_w = anchor_pos_w
+        self.anchor_quat_w = quat_normalize(anchor_quat_w)
+        self.root_lin_vel_b = root_lin_vel_b
+        self.root_ang_vel_b = root_ang_vel_b
+        self.obj_pos_w = obj_pos_w
+        self.obj_quat_w = quat_normalize(obj_quat_w)
+        self.obj_lin_vel_w = obj_lin_vel_w
+        self.obj_ang_vel_w = obj_ang_vel_w
+        self.contact_label = contact_label.float()
+        self.phase_id = phase_id.long()
+        self.lengths = lengths.long().clamp(min=1, max=self.max_time_steps)
+
+    @classmethod
+    def from_isaaclab_command(cls, cmd_term: Any, device: torch.device | str | None = None) -> "ReferenceTrajectoryBank":
+        """Build directly from live Isaac Lab ``MotionCommand`` tensors (zero disk I/O)."""
+        m = cmd_term.motion
+        dev = torch.device(device) if device is not None else m.joint_pos.device
+        anchor_idx = int(getattr(cmd_term, "motion_anchor_body_index", TRACKED_BODY_NAMES.index(ANCHOR_BODY_NAME)))
+
+        b_pos = m.body_pos_w.to(dev)          # (M, T, B_sel, 3)
+        b_quat = m.body_quat_w.to(dev)        # (M, T, B_sel, 4)
+        b_lin = m.body_lin_vel_w.to(dev)      # (M, T, B_sel, 3)
+        b_ang = m.body_ang_vel_w.to(dev)      # (M, T, B_sel, 3)
+
+        root_q = quat_normalize(b_quat[:, :, 0, :])
+        root_lin_b = quat_apply_inv(root_q, b_lin[:, :, 0, :])
+        root_ang_b = quat_apply_inv(root_q, b_ang[:, :, 0, :])
+
+        return cls(
+            joint_pos=m.joint_pos.to(dev).float(),
+            joint_vel=m.joint_vel.to(dev).float(),
+            anchor_pos_w=b_pos[:, :, anchor_idx, :].float(),
+            anchor_quat_w=b_quat[:, :, anchor_idx, :].float(),
+            root_lin_vel_b=root_lin_b.float(),
+            root_ang_vel_b=root_ang_b.float(),
+            obj_pos_w=m.obj_pos.to(dev).float(),
+            obj_quat_w=m.obj_quat.to(dev).float(),
+            obj_lin_vel_w=m.obj_lin_vel.to(dev).float(),
+            obj_ang_vel_w=m.obj_ang_vel.to(dev).float(),
+            contact_label=m.contact_label.to(dev).float(),
+            phase_id=m.phase_id.to(dev).long(),
+            lengths=m.time_step_total_permotion.to(dev).long(),
+        )
+
+    @classmethod
+    def from_motion_dir(
+        cls,
+        motion_dir: str | Path,
+        device: torch.device | str = "cpu",
+        max_clips: int | None = None,
+    ) -> "ReferenceTrajectoryBank | None":
+        """Load ``data_*`` reference clips directly from disk (pure NumPy/PyTorch)."""
+        import numpy as np
+
+        root = Path(motion_dir)
+        if not root.is_dir():
+            return None
+        clips = sorted(p for p in root.glob("data_*") if (p / "robot_50hz.npz").is_file())
+        if not clips:
+            return None
+        if max_clips is not None:
+            clips = clips[: int(max_clips)]
+
+        dev = torch.device(device)
+        anchor_idx = TRACKED_BODY_NAMES.index(ANCHOR_BODY_NAME)
+        loaded = []
+        lengths_list: list[int] = []
+        for cdir in clips:
+            with np.load(cdir / "robot_50hz.npz", allow_pickle=True) as f:
+                r_data = {k: f[k] for k in ("joint_pos", "joint_vel", "body_pos_w", "body_quat_w", "body_lin_vel_w", "body_ang_vel_w")}
+            with (cdir / "obj_motion_global_50hz.pkl").open("rb") as f:
+                o_data = pickle.load(f)
+            c_lbl = np.load(cdir / "contact_labels_50hz.npy")
+            t_len = min(
+                r_data["joint_pos"].shape[0],
+                len(o_data["obj_trans"]),
+                len(o_data["obj_rot"]),
+                len(o_data["obj_lin_vel"]),
+                len(o_data["obj_ang_vel"]),
+                len(c_lbl),
+            )
+            pm_path = cdir / "phase_meta_50hz.npz"
+            p_id = np.zeros(t_len, dtype=np.int64)
+            if pm_path.is_file():
+                with np.load(pm_path, allow_pickle=True) as pm:
+                    if "phase_id" in pm:
+                        raw_p = np.asarray(pm["phase_id"], dtype=np.int64)
+                        n_p = min(t_len, len(raw_p))
+                        p_id[:n_p] = raw_p[:n_p]
+                        if 0 < n_p < t_len:
+                            p_id[n_p:] = p_id[n_p - 1]
+            loaded.append((r_data, o_data, c_lbl, p_id))
+            lengths_list.append(int(t_len))
+
+        M = len(loaded)
+        T_max = max(lengths_list)
+        joint_pos = torch.zeros((M, T_max, NUM_JOINTS), dtype=torch.float32, device=dev)
+        joint_vel = torch.zeros((M, T_max, NUM_JOINTS), dtype=torch.float32, device=dev)
+        anchor_pos = torch.zeros((M, T_max, 3), dtype=torch.float32, device=dev)
+        anchor_quat = torch.zeros((M, T_max, 4), dtype=torch.float32, device=dev)
+        anchor_quat[..., 0] = 1.0
+        root_lin_b = torch.zeros((M, T_max, 3), dtype=torch.float32, device=dev)
+        root_ang_b = torch.zeros((M, T_max, 3), dtype=torch.float32, device=dev)
+        obj_pos = torch.zeros((M, T_max, 3), dtype=torch.float32, device=dev)
+        obj_quat = torch.zeros((M, T_max, 4), dtype=torch.float32, device=dev)
+        obj_quat[..., 0] = 1.0
+        obj_lin = torch.zeros((M, T_max, 3), dtype=torch.float32, device=dev)
+        obj_ang = torch.zeros((M, T_max, 3), dtype=torch.float32, device=dev)
+        contact = torch.zeros((M, T_max), dtype=torch.float32, device=dev)
+        phase_id = torch.zeros((M, T_max), dtype=torch.int64, device=dev)
+
+        for i, (r_data, o_data, c_lbl, p_id) in enumerate(loaded):
+            t = lengths_list[i]
+            joint_pos[i, :t] = torch.as_tensor(r_data["joint_pos"][:t, :NUM_JOINTS], dtype=torch.float32, device=dev)
+            joint_vel[i, :t] = torch.as_tensor(r_data["joint_vel"][:t, :NUM_JOINTS], dtype=torch.float32, device=dev)
+            bp = torch.as_tensor(r_data["body_pos_w"][:t], dtype=torch.float32, device=dev)
+            bq = torch.as_tensor(r_data["body_quat_w"][:t], dtype=torch.float32, device=dev)
+            blv = torch.as_tensor(r_data["body_lin_vel_w"][:t], dtype=torch.float32, device=dev)
+            bav = torch.as_tensor(r_data["body_ang_vel_w"][:t], dtype=torch.float32, device=dev)
+            a_idx = anchor_idx if bp.shape[1] > anchor_idx else 0
+            anchor_pos[i, :t] = bp[:, a_idx, :]
+            anchor_quat[i, :t] = bq[:, a_idx, :]
+            rq = quat_normalize(bq[:, 0, :])
+            root_lin_b[i, :t] = quat_apply_inv(rq, blv[:, 0, :])
+            root_ang_b[i, :t] = quat_apply_inv(rq, bav[:, 0, :])
+
+            obj_pos[i, :t] = torch.as_tensor(np.asarray(o_data["obj_trans"])[:t], dtype=torch.float32, device=dev)
+            obj_quat[i, :t] = torch.as_tensor(_rotmat_np_to_quat_wxyz(np.asarray(o_data["obj_rot"])[:t]), dtype=torch.float32, device=dev)
+            obj_lin[i, :t] = torch.as_tensor(np.asarray(o_data["obj_lin_vel"])[:t], dtype=torch.float32, device=dev)
+            obj_ang[i, :t] = torch.as_tensor(np.asarray(o_data["obj_ang_vel"])[:t], dtype=torch.float32, device=dev)
+            contact[i, :t] = torch.as_tensor(np.asarray(c_lbl[:t], dtype=np.float32), device=dev)
+            phase_id[i, :t] = torch.as_tensor(p_id[:t], dtype=torch.int64, device=dev)
+
+            if 0 < t < T_max:
+                joint_pos[i, t:] = joint_pos[i, t - 1]
+                anchor_pos[i, t:] = anchor_pos[i, t - 1]
+                anchor_quat[i, t:] = anchor_quat[i, t - 1]
+                obj_pos[i, t:] = obj_pos[i, t - 1]
+                obj_quat[i, t:] = obj_quat[i, t - 1]
+                contact[i, t:] = contact[i, t - 1]
+                phase_id[i, t:] = phase_id[i, t - 1]
+
+        return cls(
+            joint_pos=joint_pos,
+            joint_vel=joint_vel,
+            anchor_pos_w=anchor_pos,
+            anchor_quat_w=anchor_quat,
+            root_lin_vel_b=root_lin_b,
+            root_ang_vel_b=root_ang_b,
+            obj_pos_w=obj_pos,
+            obj_quat_w=obj_quat,
+            obj_lin_vel_w=obj_lin,
+            obj_ang_vel_w=obj_ang,
+            contact_label=contact,
+            phase_id=phase_id,
+            lengths=torch.tensor(lengths_list, dtype=torch.int64, device=dev),
+        )
+
+    def _clamped_indices(self, motion_ids: torch.Tensor, timesteps: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        mids = motion_ids.to(self.device).long().clamp(min=0, max=self.num_motions - 1)
+        max_t = self.lengths[mids] - 1
+        while max_t.ndim < timesteps.ndim:
+            max_t = max_t.unsqueeze(-1)
+        ts = timesteps.to(self.device).long().clamp(min=0)
+        ts = torch.minimum(ts, max_t)
+        while mids.ndim < ts.ndim:
+            mids = mids.unsqueeze(-1)
+        mids = mids.expand_as(ts)
+        return mids, ts
+
+    def get_future_ref(
+        self,
+        motion_ids: torch.Tensor,
+        time_steps: torch.Tensor,
+        future_frames: int = FUTURE_FRAMES,
+    ) -> RefinerFutureRef:
+        """Return exact ``(B, future_frames, ...)`` reference tensors starting at ``time_steps``."""
+        offsets = torch.arange(future_frames, dtype=torch.long, device=self.device).unsqueeze(0)
+        ts_grid = time_steps.to(self.device).long().unsqueeze(-1) + offsets
+        mids, ts = self._clamped_indices(motion_ids, ts_grid)
+        return RefinerFutureRef(
+            joint_pos=self.joint_pos[mids, ts],
+            joint_vel=self.joint_vel[mids, ts],
+            anchor_pos_w=self.anchor_pos_w[mids, ts],
+            anchor_quat_w=self.anchor_quat_w[mids, ts],
+            obj_pos_w=self.obj_pos_w[mids, ts],
+            obj_quat_w=self.obj_quat_w[mids, ts],
+            obj_lin_vel_w=self.obj_lin_vel_w[mids, ts],
+            obj_ang_vel_w=self.obj_ang_vel_w[mids, ts],
+        )
+
+    def get_obj_sequence(
+        self,
+        motion_ids: torch.Tensor,
+        start_steps: torch.Tensor,
+        horizon: int,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Return exact target box ``(pos[B,H,3], quat[B,H,4])`` for next_state at ``start_steps + 1 .. + H``."""
+        offsets = torch.arange(1, horizon + 1, dtype=torch.long, device=self.device).unsqueeze(0)
+        ts_grid = start_steps.to(self.device).long().unsqueeze(-1) + offsets
+        mids, ts = self._clamped_indices(motion_ids, ts_grid)
+        return self.obj_pos_w[mids, ts], self.obj_quat_w[mids, ts]
+
+    def get_phase_sequence(
+        self,
+        motion_ids: torch.Tensor,
+        start_steps: torch.Tensor,
+        horizon: int,
+    ) -> torch.Tensor:
+        """Return exact per-step phase IDs ``[B, H]`` for next_state at ``start_steps + 1 .. + H``."""
+        offsets = torch.arange(1, horizon + 1, dtype=torch.long, device=self.device).unsqueeze(0)
+        ts_grid = start_steps.to(self.device).long().unsqueeze(-1) + offsets
+        mids, ts = self._clamped_indices(motion_ids, ts_grid)
+        return self.phase_id[mids, ts]
+
+    def get_tracker_command_sequence(
+        self,
+        motion_ids: torch.Tensor,
+        start_steps: torch.Tensor,
+        horizon: int,
+    ) -> torch.Tensor:
+        """Return exact 36-dim Tracker command ``[B, H, 36]`` at ``start_steps .. start_steps + H - 1``."""
+        offsets = torch.arange(horizon, dtype=torch.long, device=self.device).unsqueeze(0)
+        ts_grid = start_steps.to(self.device).long().unsqueeze(-1) + offsets
+        mids, ts = self._clamped_indices(motion_ids, ts_grid)
+        return torch.cat(
+            [
+                self.joint_pos[mids, ts],
+                self.root_lin_vel_b[mids, ts],
+                self.root_ang_vel_b[mids, ts],
+                self.contact_label[mids, ts].unsqueeze(-1),
+            ],
+            dim=-1,
+        )
 
 
 class TransitionBuffer:
@@ -227,6 +582,8 @@ class TransitionBuffer:
         self.push_flag = torch.zeros(T, E, dtype=torch.bool, device=self.device)
         self.episode_id = torch.zeros(T, E, dtype=torch.int64, device=self.device)
         self.phase_id = torch.zeros(T, E, dtype=torch.int64, device=self.device)
+        self.motion_id = torch.zeros(T, E, dtype=torch.int64, device=self.device)
+        self.time_step = torch.zeros(T, E, dtype=torch.int64, device=self.device)
         self.forces = torch.zeros(T, E, SUBSTEPS_PER_CTRL, NUM_CONTACT_PAIRS, 3, dtype=torch.float32, device=self.device)
         self.force_valid = torch.zeros(T, E, SUBSTEPS_PER_CTRL, NUM_CONTACT_PAIRS, dtype=torch.bool, device=self.device)
 
@@ -244,6 +601,8 @@ class TransitionBuffer:
         forces: torch.Tensor | None = None,
         force_valid: torch.Tensor | None = None,
         phase_id: torch.Tensor | None = None,
+        motion_id: torch.Tensor | None = None,
+        time_step: torch.Tensor | None = None,
     ) -> None:
         """Append one vectorized step across all ``num_envs`` (using pre-reset terminal states)."""
         idx = self.ptr
@@ -278,6 +637,16 @@ class TransitionBuffer:
             self.phase_id[idx].copy_(phase_id.detach().to(dtype=torch.int64, device=self.device))
         else:
             self.phase_id[idx].zero_()
+
+        if motion_id is not None:
+            self.motion_id[idx].copy_(motion_id.detach().to(dtype=torch.int64, device=self.device))
+        else:
+            self.motion_id[idx].zero_()
+
+        if time_step is not None:
+            self.time_step[idx].copy_(time_step.detach().to(dtype=torch.int64, device=self.device))
+        else:
+            self.time_step[idx].zero_()
 
         # Advance episode IDs for any env that ended this step so the NEXT step cannot bridge episodes
         done_envs = (term_b | trunc_b).nonzero(as_tuple=False).squeeze(-1)
@@ -356,6 +725,8 @@ class TransitionBuffer:
             "forces": self.forces[t_idx, e_idx].to(dev),
             "force_valid": self.force_valid[t_idx, e_idx].to(dev),
             "phase_id": self.phase_id[t_idx, e_idx].to(dev),
+            "motion_id": self.motion_id[t_idx, e_idx].to(dev),
+            "time_step": self.time_step[t_idx, e_idx].to(dev),
         }
 
     def sample_transitions(

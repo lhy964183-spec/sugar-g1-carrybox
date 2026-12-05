@@ -36,6 +36,7 @@ from sugar_rl.dynamimic.names import (
 )
 from sugar_rl.dynamimic.obs_rebuild import RefinerFutureRef
 from sugar_rl.dynamimic.runtime import (
+    ReferenceTrajectoryBank,
     SubstepContactCollector,
     TransitionBuffer,
     extract_coupled_state_from_env,
@@ -172,9 +173,21 @@ def main() -> None:
     app = None
     env = None
     contact_collector = None
+    ref_bank: ReferenceTrajectoryBank | None = None
     if not args.offline_sim:
         app, env = _create_isaaclab_env(args)
         contact_collector = SubstepContactCollector(env.unwrapped)
+        contact_collector.attach_to_env()
+        try:
+            cmd_term0 = env.unwrapped.command_manager.get_term("motion")
+            ref_bank = ReferenceTrajectoryBank.from_isaaclab_command(cmd_term0, device=device)
+            print(f"[DynaMimic] Loaded live ReferenceTrajectoryBank ({ref_bank.num_motions} clips, max_T={ref_bank.max_time_steps}) + 200 Hz substep hook.")
+        except Exception as exc:
+            print(f"[DynaMimic] Warning: Could not build live ReferenceTrajectoryBank ({exc}); falling back to static ref.")
+    elif args.motion_dir:
+        ref_bank = ReferenceTrajectoryBank.from_motion_dir(args.motion_dir, device=device)
+        if ref_bank is not None:
+            print(f"[DynaMimic] Loaded offline ReferenceTrajectoryBank ({ref_bank.num_motions} clips, max_T={ref_bank.max_time_steps}).")
 
     buffer = TransitionBuffer(
         capacity=max(256, args.steps_per_iter * 16),
@@ -189,6 +202,9 @@ def main() -> None:
         else None
     )
 
+    off_motion_ids = torch.zeros(args.num_envs, dtype=torch.long, device=device)
+    off_time_steps = torch.zeros(args.num_envs, dtype=torch.long, device=device)
+
     # Initial reset
     if env is not None:
         obs_dict, _ = env.reset()
@@ -198,16 +214,27 @@ def main() -> None:
     else:
         cur_state = _make_initial_states(args.num_envs, box_spec, device)
         last_act = torch.zeros(args.num_envs, NUM_JOINTS, device=device)
-        dummy_ref = _build_dummy_future_ref(args.num_envs, device, box_spec)
-        cur_priv_obs = trainer.obs_rebuilder.rebuild(cur_state, dummy_ref, last_act)
-        if tracker_builder is not None:
+        if ref_bank is not None:
+            off_motion_ids = torch.arange(args.num_envs, dtype=torch.long, device=device) % ref_bank.num_motions
+            off_time_steps = torch.zeros(args.num_envs, dtype=torch.long, device=device)
+            init_ref = ref_bank.get_future_ref(off_motion_ids, off_time_steps)
+            cur_state[:, 7:36] = init_ref.joint_pos[:, 0]
+            cur_state[:, 71:74] = init_ref.obj_pos_w[:, 0]
+            cur_state[:, 74:78] = init_ref.obj_quat_w[:, 0]
+            cur_priv_obs = trainer.obs_rebuilder.rebuild(cur_state, init_ref, last_act)
+            cmd0 = ref_bank.get_tracker_command_sequence(off_motion_ids, off_time_steps, 1)[:, 0]
+        else:
+            dummy_ref = _build_dummy_future_ref(args.num_envs, device, box_spec)
+            cur_priv_obs = trainer.obs_rebuilder.rebuild(cur_state, dummy_ref, last_act)
             cmd0 = torch.zeros(args.num_envs, GENERATOR_CMD_DIM, device=device)
+        if tracker_builder is not None:
             cur_actor_obs = tracker_builder.reset_from_state(cur_state, cmd0, last_act, enable_noise=True)
         else:
             cur_actor_obs = cur_priv_obs
 
     t_start = time.monotonic()
     last_action = torch.zeros(args.num_envs, NUM_JOINTS, device=device)
+    last_true_substeps = 0
     try:
         while trainer.iteration < args.budget:
             iter_t0 = time.monotonic()
@@ -216,26 +243,59 @@ def main() -> None:
                 with torch.no_grad():
                     action, _, _ = trainer.policy.act_reparameterized(cur_actor_obs)
                 if env is not None:
+                    cmd_term = env.unwrapped.command_manager.get_term("motion")
+                    step_motion_id = (
+                        cmd_term.motion_id.detach().to(device).long()
+                        if hasattr(cmd_term, "motion_id")
+                        else torch.zeros(args.num_envs, dtype=torch.long, device=device)
+                    )
+                    step_time_step = (
+                        cmd_term.time_steps.detach().to(device).long()
+                        if hasattr(cmd_term, "time_steps")
+                        else torch.zeros(args.num_envs, dtype=torch.long, device=device)
+                    )
+                    phase_id = (
+                        cmd_term.phase_id.detach().to(device).long()
+                        if hasattr(cmd_term, "phase_id")
+                        else torch.zeros(args.num_envs, dtype=torch.long, device=device)
+                    )
+                    if contact_collector is not None:
+                        contact_collector.begin_control_step()
                     obs_next_dict, rew, term, trunc, extras = env.step(action)
-                    next_state = extract_coupled_state_from_env(env.unwrapped)
+                    post_step_state = extract_coupled_state_from_env(env.unwrapped)
+                    if contact_collector is not None:
+                        forces, f_valid = contact_collector.finalize_control_step()
+                        last_true_substeps = contact_collector.last_true_substep_count
+                        next_state_buf = contact_collector.consume_pre_reset_state(post_step_state)
+                    else:
+                        forces, f_valid = None, None
+                        next_state_buf = post_step_state
                     next_priv_obs = (
                         obs_next_dict["critic"].to(device)
                         if isinstance(obs_next_dict, dict) and "critic" in obs_next_dict
                         else obs_next_dict["policy"].to(device)
                     )
                     next_actor_obs = obs_next_dict["policy"].to(device) if isinstance(obs_next_dict, dict) else obs_next_dict.to(device)
-                    forces, f_valid = contact_collector.finalize_control_step() if contact_collector is not None else (None, None)
-                    cmd_term = env.unwrapped.command_manager.get_term("motion")
-                    phase_id = cmd_term.phase_id.to(device) if hasattr(cmd_term, "phase_id") else torch.zeros(args.num_envs, dtype=torch.long, device=device)
                 else:
+                    step_motion_id = off_motion_ids.clone()
+                    step_time_step = off_time_steps.clone()
                     with torch.no_grad():
                         wm_out = trainer.world_model.step_control(cur_state, action, ctx)
-                        next_state = wm_out["next_state"]
-                    dummy_ref = _build_dummy_future_ref(args.num_envs, device, box_spec)
-                    next_priv_obs = trainer.obs_rebuilder.rebuild(next_state, dummy_ref, action)
-                    if tracker_builder is not None:
+                        post_step_state = wm_out["next_state"]
+                    next_state_buf = post_step_state
+                    if ref_bank is not None:
+                        phase_id = ref_bank.get_phase_sequence(step_motion_id, step_time_step, 1)[:, 0]
+                        off_time_steps = (off_time_steps + 1) % ref_bank.lengths[off_motion_ids].clamp(min=2)
+                        step_ref = ref_bank.get_future_ref(off_motion_ids, off_time_steps)
+                        next_priv_obs = trainer.obs_rebuilder.rebuild(post_step_state, step_ref, action)
+                        cmd = ref_bank.get_tracker_command_sequence(off_motion_ids, off_time_steps, 1)[:, 0]
+                    else:
+                        dummy_ref = _build_dummy_future_ref(args.num_envs, device, box_spec)
+                        next_priv_obs = trainer.obs_rebuilder.rebuild(post_step_state, dummy_ref, action)
                         cmd = torch.zeros(args.num_envs, GENERATOR_CMD_DIM, device=device)
-                        next_actor_obs = tracker_builder.step(next_state, cmd, action, enable_noise=True)
+                        phase_id = torch.full((args.num_envs,), 2, dtype=torch.long, device=device)
+                    if tracker_builder is not None:
+                        next_actor_obs = tracker_builder.step(post_step_state, cmd, action, enable_noise=True)
                     else:
                         next_actor_obs = next_priv_obs
                     rew = torch.zeros(args.num_envs, device=device)
@@ -243,12 +303,11 @@ def main() -> None:
                     trunc = torch.zeros(args.num_envs, dtype=torch.bool, device=device)
                     forces = wm_out["substep_forces"]
                     f_valid = torch.ones(args.num_envs, 4, 5, dtype=torch.bool, device=device)
-                    phase_id = torch.full((args.num_envs,), 2, dtype=torch.long, device=device)
 
                 buffer.add_step(
                     state=cur_state,
                     action=action,
-                    next_state=next_state,
+                    next_state=next_state_buf,
                     obs=cur_priv_obs,
                     next_obs=next_priv_obs,
                     reward=rew.to(device),
@@ -257,8 +316,10 @@ def main() -> None:
                     forces=forces,
                     force_valid=f_valid,
                     phase_id=phase_id,
+                    motion_id=step_motion_id,
+                    time_step=step_time_step,
                 )
-                cur_state = next_state
+                cur_state = post_step_state
                 cur_priv_obs = next_priv_obs
                 cur_actor_obs = next_actor_obs
                 last_action = action
@@ -270,30 +331,44 @@ def main() -> None:
             # 3. Critic TD update (time truncation bootstraps, true term does not)
             critic_metrics = trainer.update_critic(buffer)
 
-            # 4. Frozen-WM short-horizon differentiable BPTT actor update
+            # 4. Frozen-WM short-horizon differentiable BPTT actor update with REAL future reference trajectories
             sample_b = buffer.sample_transitions(min(cfg.bptt_batch_size, args.num_envs * 4), device=device)
             bptt_metrics: dict[str, float] = {}
             if sample_b is not None:
                 bsz = sample_b["state"].shape[0]
                 max_h = max(horizon_map.values())
-                ref_pos_seq = sample_b["state"][:, 71:74].unsqueeze(1).expand(bsz, max_h, 3).clone()
-                ref_quat_seq = sample_b["state"][:, 74:78].unsqueeze(1).expand(bsz, max_h, 4).clone()
-                dummy_f = _build_dummy_future_ref(bsz, device, box_spec)
+                b_mid = sample_b["motion_id"]
+                b_ts = sample_b["time_step"]
+
+                if ref_bank is not None:
+                    ref_pos_seq, ref_quat_seq = ref_bank.get_obj_sequence(b_mid, b_ts, max_h)
+                    bptt_phase_ids = ref_bank.get_phase_sequence(b_mid, b_ts, max_h)
+                    ref_future_fn = lambda t: ref_bank.get_future_ref(b_mid, b_ts + t)
+                else:
+                    ref_pos_seq = sample_b["state"][:, 71:74].unsqueeze(1).expand(bsz, max_h, 3).clone()
+                    ref_quat_seq = sample_b["state"][:, 74:78].unsqueeze(1).expand(bsz, max_h, 4).clone()
+                    bptt_phase_ids = sample_b["phase_id"]
+                    dummy_f = _build_dummy_future_ref(bsz, device, box_spec)
+                    ref_future_fn = lambda _t: dummy_f
+
                 t_builder_bptt = None
                 t_hist_bptt = None
                 cmd_seq = None
                 if args.stage == "tracker":
                     t_builder_bptt = TrackerObsBuilder(num_envs=bsz, device=device, noise_cfg=TrackerNoiseCfg.clean())
-                    cmd_seq = torch.zeros(bsz, max_h, GENERATOR_CMD_DIM, device=device)
+                    if ref_bank is not None:
+                        cmd_seq = ref_bank.get_tracker_command_sequence(b_mid, b_ts, max_h)
+                    else:
+                        cmd_seq = torch.zeros(bsz, max_h, GENERATOR_CMD_DIM, device=device)
                     t_builder_bptt.reset_from_state(sample_b["state"], cmd_seq[:, 0], sample_b["action"], enable_noise=False)
                     t_hist_bptt = t_builder_bptt.get_history_snapshot()
 
                 bptt_metrics = trainer.update_actor_bptt(
                     init_state=sample_b["state"],
-                    phase_ids=sample_b["phase_id"],
+                    phase_ids=bptt_phase_ids,
                     ref_obj_pos_seq=ref_pos_seq,
                     ref_obj_quat_seq=ref_quat_seq,
-                    ref_future_fn=lambda _t: dummy_f,
+                    ref_future_fn=ref_future_fn,
                     last_action=sample_b["action"],
                     tracker_obs_builder=t_builder_bptt,
                     tracker_history=t_hist_bptt,
@@ -304,6 +379,8 @@ def main() -> None:
             trainer.wall_clock_s += time.monotonic() - iter_t0
 
             metrics = {**wm_metrics, **critic_metrics, **bptt_metrics}
+            if contact_collector is not None:
+                metrics["true_substeps_captured"] = float(last_true_substeps)
             if args.diagnostic:
                 metrics["policy_std_mean"] = float(trainer.policy.std.detach().mean().item())
             trainer.log_metrics(metrics)
@@ -325,6 +402,8 @@ def main() -> None:
             f"{time.monotonic() - t_start:.1f}s -> {args.log_dir}"
         )
     finally:
+        if contact_collector is not None:
+            contact_collector.detach()
         trainer.close()
         if env is not None:
             env.close()

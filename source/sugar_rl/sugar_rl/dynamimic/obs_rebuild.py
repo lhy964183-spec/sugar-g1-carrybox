@@ -35,6 +35,7 @@ import torch
 import torch.nn as nn
 
 from sugar_rl.dynamimic.dynamics import (
+    g1_29dof_fk,
     quat_apply,
     quat_apply_inv,
     quat_conj,
@@ -154,89 +155,16 @@ def differentiable_g1_tracked_fk(
     root_quat_w: torch.Tensor,
     joint_pos: torch.Tensor,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """Differentiable 14-body G1 forward kinematics from root pose + 29 SDK joints.
+    """Exact differentiable 14-body G1 forward kinematics from root pose + 29 SDK joints.
 
-    Used during imagined world-model BPTT rollouts when PhysX/MuJoCo body transforms
-    are not queried. Link offsets match the Unitree G1 29-DoF URDF kinematic tree.
+    Delegates to ``dynamics.g1_29dof_fk`` (exact Unitree G1 29-DoF XML/URDF offsets and
+    static body quaternions, verified against MuJoCo ``mj_kinematics`` to < 1e-5 m).
 
     Returns:
         ``(body_pos_w[B, 14, 3], body_quat_w[B, 14, 4])`` ordered by ``TRACKED_BODY_NAMES``.
     """
-    B = root_pos_w.shape[0]
-    device = root_pos_w.device
-    dtype = root_pos_w.dtype
-    q = joint_pos
-    rq = quat_normalize(root_quat_w)
-
-    def _vec(x: float, y: float, z: float) -> torch.Tensor:
-        return torch.tensor([x, y, z], device=device, dtype=dtype).expand(B, 3)
-
-    def _compose(p_parent: torch.Tensor, q_parent: torch.Tensor, offset: torch.Tensor, q_local: torch.Tensor):
-        p_child = p_parent + quat_apply(q_parent, offset)
-        q_child = quat_mul(q_parent, q_local)
-        return p_child, q_child
-
-    # 0: pelvis
-    p_pelvis, q_pelvis = root_pos_w, rq
-
-    # Left leg: hip_pitch(0), hip_roll(1), hip_yaw(2), knee(3), ankle_pitch(4), ankle_roll(5)
-    p_lhp, q_lhp = _compose(p_pelvis, q_pelvis, _vec(0.0, 0.06445, -0.1027), _axis_angle_quat(1, q[:, 0]))
-    p_lhr, q_lhr = _compose(p_lhp, q_lhp, _vec(0.0, 0.052, -0.0305), _axis_angle_quat(0, q[:, 1]))
-    p_lhy, q_lhy = _compose(p_lhr, q_lhr, _vec(0.025, 0.0, -0.124), _axis_angle_quat(2, q[:, 2]))
-    p_lk, q_lk = _compose(p_lhy, q_lhy, _vec(-0.078, 0.0, -0.177), _axis_angle_quat(1, q[:, 3]))
-    p_lap, q_lap = _compose(p_lk, q_lk, _vec(0.0, 0.0, -0.300), _axis_angle_quat(1, q[:, 4]))
-    p_lar, q_lar = _compose(p_lap, q_lap, _vec(0.0, 0.0, -0.0175), _axis_angle_quat(0, q[:, 5]))
-
-    # Right leg: hip_pitch(6), hip_roll(7), hip_yaw(8), knee(9), ankle_pitch(10), ankle_roll(11)
-    p_rhp, q_rhp = _compose(p_pelvis, q_pelvis, _vec(0.0, -0.06445, -0.1027), _axis_angle_quat(1, q[:, 6]))
-    p_rhr, q_rhr = _compose(p_rhp, q_rhp, _vec(0.0, -0.052, -0.0305), _axis_angle_quat(0, q[:, 7]))
-    p_rhy, q_rhy = _compose(p_rhr, q_rhr, _vec(0.025, 0.0, -0.124), _axis_angle_quat(2, q[:, 8]))
-    p_rk, q_rk = _compose(p_rhy, q_rhy, _vec(-0.078, 0.0, -0.177), _axis_angle_quat(1, q[:, 9]))
-    p_rap, q_rap = _compose(p_rk, q_rk, _vec(0.0, 0.0, -0.300), _axis_angle_quat(1, q[:, 10]))
-    p_rar, q_rar = _compose(p_rap, q_rap, _vec(0.0, 0.0, -0.0175), _axis_angle_quat(0, q[:, 11]))
-
-    # Waist -> torso_link: waist_yaw(12), waist_roll(13), waist_pitch(14)
-    p_wy, q_wy = _compose(p_pelvis, q_pelvis, _vec(0.0, 0.0, 0.0), _axis_angle_quat(2, q[:, 12]))
-    p_wr, q_wr = _compose(p_wy, q_wy, _vec(-0.00396, 0.0, 0.044), _axis_angle_quat(0, q[:, 13]))
-    p_torso, q_torso = _compose(p_wr, q_wr, _vec(0.0, 0.0, 0.0), _axis_angle_quat(1, q[:, 14]))
-
-    # Left arm: shoulder_pitch(15), shoulder_roll(16), shoulder_yaw(17), elbow(18), wrist_roll(19), wrist_pitch(20), wrist_yaw(21)
-    p_lsp, q_lsp = _compose(p_torso, q_torso, _vec(0.00395, 0.10022, 0.24778), _axis_angle_quat(1, q[:, 15]))
-    p_lsr, q_lsr = _compose(p_lsp, q_lsp, _vec(0.0, 0.038, -0.01383), _axis_angle_quat(0, q[:, 16]))
-    p_lsy, q_lsy = _compose(p_lsr, q_lsr, _vec(0.0, 0.00624, -0.1032), _axis_angle_quat(2, q[:, 17]))
-    p_le, q_le = _compose(p_lsy, q_lsy, _vec(0.01578, 0.0, -0.08052), _axis_angle_quat(1, q[:, 18]))
-    p_lwr, q_lwr = _compose(p_le, q_le, _vec(0.100, 0.00189, -0.010), _axis_angle_quat(0, q[:, 19]))
-    p_lwp, q_lwp = _compose(p_lwr, q_lwr, _vec(0.038, 0.0, 0.0), _axis_angle_quat(1, q[:, 20]))
-    p_lwy, q_lwy = _compose(p_lwp, q_lwp, _vec(0.046, 0.0, 0.0), _axis_angle_quat(2, q[:, 21]))
-
-    # Right arm: shoulder_pitch(22), shoulder_roll(23), shoulder_yaw(24), elbow(25), wrist_roll(26), wrist_pitch(27), wrist_yaw(28)
-    p_rsp, q_rsp = _compose(p_torso, q_torso, _vec(0.00395, -0.10022, 0.24778), _axis_angle_quat(1, q[:, 22]))
-    p_rsr, q_rsr = _compose(p_rsp, q_rsp, _vec(0.0, -0.038, -0.01383), _axis_angle_quat(0, q[:, 23]))
-    p_rsy, q_rsy = _compose(p_rsr, q_rsr, _vec(0.0, -0.00624, -0.1032), _axis_angle_quat(2, q[:, 24]))
-    p_re, q_re = _compose(p_rsy, q_rsy, _vec(0.01578, 0.0, -0.08052), _axis_angle_quat(1, q[:, 25]))
-    p_rwr, q_rwr = _compose(p_re, q_re, _vec(0.100, -0.00189, -0.010), _axis_angle_quat(0, q[:, 26]))
-    p_rwp, q_rwp = _compose(p_rwr, q_rwr, _vec(0.038, 0.0, 0.0), _axis_angle_quat(1, q[:, 27]))
-    p_rwy, q_rwy = _compose(p_rwp, q_rwp, _vec(0.046, 0.0, 0.0), _axis_angle_quat(2, q[:, 28]))
-
-    body_pos = torch.stack(
-        [
-            p_pelvis, p_lhr, p_lk, p_lar,
-            p_rhr, p_rk, p_rar, p_torso,
-            p_lsr, p_le, p_lwy,
-            p_rsr, p_re, p_rwy,
-        ],
-        dim=1,
-    )
-    body_quat = torch.stack(
-        [
-            q_pelvis, q_lhr, q_lk, q_lar,
-            q_rhr, q_rk, q_rar, q_torso,
-            q_lsr, q_le, q_lwy,
-            q_rsr, q_re, q_rwy,
-        ],
-        dim=1,
-    )
-    return body_pos, quat_normalize(body_quat)
+    fk = g1_29dof_fk(root_pos_w, root_quat_w, joint_pos)
+    return fk.tracked_pos_w, fk.tracked_quat_w
 
 
 class ObsRebuilder(nn.Module):
