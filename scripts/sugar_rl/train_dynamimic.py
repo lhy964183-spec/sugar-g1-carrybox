@@ -35,6 +35,7 @@ from sugar_rl.dynamimic.names import (
     TRACKER_OBS_DIM,
 )
 from sugar_rl.dynamimic.obs_rebuild import RefinerFutureRef
+from sugar_rl.dynamimic.qualification import compute_carrybox_phase_rewards
 from sugar_rl.dynamimic.runtime import (
     ReferenceTrajectoryBank,
     SubstepContactCollector,
@@ -45,6 +46,7 @@ from sugar_rl.dynamimic.tracker_obs import TrackerNoiseCfg, TrackerObsBuilder
 from sugar_rl.dynamimic.training import (
     DynaMimicStageConfig,
     DynaMimicTrainer,
+    RolloutMetricsTracker,
     parse_horizon_by_phase,
 )
 
@@ -260,14 +262,24 @@ def main() -> None:
     t_start = time.monotonic()
     last_action = torch.zeros(args.num_envs, NUM_JOINTS, device=device)
     last_true_substeps = 0
+    rollout_tracker = RolloutMetricsTracker(num_envs=args.num_envs, box_spec=box_spec, device=device)
     print(f"[DynaMimic:{args.stage}] [4/4] Training loop started (iter {trainer.iteration}/{args.budget}, num_envs={args.num_envs})...", flush=True)
     try:
         while trainer.iteration < args.budget:
             iter_t0 = time.monotonic()
+            rollout_tracker.begin_iteration()
             # 1. Collect real (or offline WM) control steps
             for _ in range(args.steps_per_iter):
                 with torch.no_grad():
                     action, _, _ = trainer.policy.act_reparameterized(cur_actor_obs)
+                clip_length = None
+                cmd_metrics = None
+                extras_log = None
+                step_ref_obj_pos = None
+                step_ref_obj_quat = None
+                step_ref_joint_pos = None
+                step_ref_joint_vel = None
+                step_ref_anchor_pos = None
                 if env is not None:
                     cmd_term = env.unwrapped.command_manager.get_term("motion")
                     step_motion_id = (
@@ -285,6 +297,10 @@ def main() -> None:
                         if hasattr(cmd_term, "phase_id")
                         else torch.zeros(args.num_envs, dtype=torch.long, device=device)
                     )
+                    if hasattr(cmd_term, "motion") and hasattr(cmd_term.motion, "time_step_total_permotion"):
+                        clip_length = cmd_term.motion.time_step_total_permotion[step_motion_id].detach().to(device).long()
+                    elif ref_bank is not None:
+                        clip_length = ref_bank.lengths[step_motion_id]
                     if contact_collector is not None:
                         contact_collector.begin_control_step()
                     obs_next_dict, rew, term, trunc, extras = env.step(action)
@@ -296,6 +312,15 @@ def main() -> None:
                     else:
                         forces, f_valid = None, None
                         next_state_buf = post_step_state
+                    cmd_metrics = getattr(cmd_term, "metrics", None)
+                    extras_log = extras.get("log") if isinstance(extras, dict) else None
+                    if ref_bank is not None:
+                        step_fref = ref_bank.get_future_ref(step_motion_id, step_time_step)
+                        step_ref_obj_pos = step_fref.obj_pos_w[:, 0]
+                        step_ref_obj_quat = step_fref.obj_quat_w[:, 0]
+                        step_ref_joint_pos = step_fref.joint_pos[:, 0]
+                        step_ref_joint_vel = step_fref.joint_vel[:, 0]
+                        step_ref_anchor_pos = step_fref.anchor_pos_w[:, 0]
                     next_priv_obs = (
                         obs_next_dict["critic"].to(device)
                         if isinstance(obs_next_dict, dict) and "critic" in obs_next_dict
@@ -309,26 +334,87 @@ def main() -> None:
                         wm_out = trainer.world_model.step_control(cur_state, action, ctx)
                         post_step_state = wm_out["next_state"]
                     next_state_buf = post_step_state
+                    forces = wm_out["substep_forces"]
+                    f_valid = torch.ones(args.num_envs, 4, 5, dtype=torch.bool, device=device)
                     if ref_bank is not None:
+                        clip_length = ref_bank.lengths[step_motion_id].clamp(min=2)
                         phase_id = ref_bank.get_phase_sequence(step_motion_id, step_time_step, 1)[:, 0]
-                        off_time_steps = (off_time_steps + 1) % ref_bank.lengths[off_motion_ids].clamp(min=2)
+                        next_ts_raw = step_time_step + 1
+                        trunc = next_ts_raw >= clip_length
+                        step_fref = ref_bank.get_future_ref(step_motion_id, next_ts_raw.clamp(max=clip_length - 1))
+                        step_ref_obj_pos = step_fref.obj_pos_w[:, 0]
+                        step_ref_obj_quat = step_fref.obj_quat_w[:, 0]
+                        step_ref_joint_pos = step_fref.joint_pos[:, 0]
+                        step_ref_joint_vel = step_fref.joint_vel[:, 0]
+                        step_ref_anchor_pos = step_fref.anchor_pos_w[:, 0]
+
+                        ref_state_step = next_state_buf.detach().clone()
+                        ref_state_step[:, 7:36] = step_ref_joint_pos
+                        ref_state_step[:, 71:74] = step_ref_obj_pos
+                        ref_state_step[:, 74:78] = step_ref_obj_quat
+                        with torch.no_grad():
+                            rew = compute_carrybox_phase_rewards(
+                                state=next_state_buf,
+                                ref_state=ref_state_step,
+                                contact_forces=forces[:, -1],
+                                phase_id=phase_id,
+                                box_spec=box_spec,
+                            )["total"]
+                        obj_err = torch.norm(next_state_buf[:, 71:74] - step_ref_obj_pos, dim=-1)
+                        term = (obj_err > 0.35) | (next_state_buf[:, 2] < 0.35)
+                        done_off = term | trunc
+
+                        off_time_steps = torch.where(done_off, torch.zeros_like(off_time_steps), next_ts_raw)
+                        if bool(done_off.any().item()):
+                            done_idx = torch.nonzero(done_off, as_tuple=False).reshape(-1)
+                            off_motion_ids[done_idx] = (off_motion_ids[done_idx] + 1) % ref_bank.num_motions
+                            rst_ref = ref_bank.get_future_ref(off_motion_ids[done_idx], off_time_steps[done_idx])
+                            post_step_state = post_step_state.clone()
+                            post_step_state[done_idx] = _make_initial_states(done_idx.numel(), box_spec, device)
+                            post_step_state[done_idx, 7:36] = rst_ref.joint_pos[:, 0]
+                            post_step_state[done_idx, 71:74] = rst_ref.obj_pos_w[:, 0]
+                            post_step_state[done_idx, 74:78] = rst_ref.obj_quat_w[:, 0]
+
                         step_ref = ref_bank.get_future_ref(off_motion_ids, off_time_steps)
                         next_priv_obs = trainer.obs_rebuilder.rebuild(post_step_state, step_ref, action)
                         cmd = ref_bank.get_tracker_command_sequence(off_motion_ids, off_time_steps, 1)[:, 0]
                     else:
                         dummy_ref = _build_dummy_future_ref(args.num_envs, device, box_spec)
+                        step_ref_obj_pos = dummy_ref.obj_pos_w[:, 0]
+                        step_ref_obj_quat = dummy_ref.obj_quat_w[:, 0]
+                        step_ref_joint_pos = dummy_ref.joint_pos[:, 0]
+                        step_ref_joint_vel = dummy_ref.joint_vel[:, 0]
+                        step_ref_anchor_pos = dummy_ref.anchor_pos_w[:, 0]
                         next_priv_obs = trainer.obs_rebuilder.rebuild(post_step_state, dummy_ref, action)
                         cmd = torch.zeros(args.num_envs, GENERATOR_CMD_DIM, device=device)
                         phase_id = torch.full((args.num_envs,), 2, dtype=torch.long, device=device)
+                        rew = torch.zeros(args.num_envs, device=device)
+                        term = torch.zeros(args.num_envs, dtype=torch.bool, device=device)
+                        trunc = torch.zeros(args.num_envs, dtype=torch.bool, device=device)
                     if tracker_builder is not None:
                         next_actor_obs = tracker_builder.step(post_step_state, cmd, action, enable_noise=True)
                     else:
                         next_actor_obs = next_priv_obs
-                    rew = torch.zeros(args.num_envs, device=device)
-                    term = torch.zeros(args.num_envs, dtype=torch.bool, device=device)
-                    trunc = torch.zeros(args.num_envs, dtype=torch.bool, device=device)
-                    forces = wm_out["substep_forces"]
-                    f_valid = torch.ones(args.num_envs, 4, 5, dtype=torch.bool, device=device)
+
+                rollout_tracker.record_step(
+                    state=next_state_buf,
+                    action=action,
+                    prev_action=last_action,
+                    reward=rew,
+                    terminated=term,
+                    truncated=trunc,
+                    phase_id=phase_id,
+                    time_step=step_time_step,
+                    clip_length=clip_length,
+                    forces=forces,
+                    ref_obj_pos=step_ref_obj_pos,
+                    ref_obj_quat=step_ref_obj_quat,
+                    ref_joint_pos=step_ref_joint_pos,
+                    ref_joint_vel=step_ref_joint_vel,
+                    ref_anchor_pos=step_ref_anchor_pos,
+                    cmd_metrics=cmd_metrics,
+                    extras_log=extras_log,
+                )
 
                 buffer.add_step(
                     state=cur_state,
@@ -402,27 +488,47 @@ def main() -> None:
                 )
 
             trainer.iteration += 1
-            trainer.wall_clock_s += time.monotonic() - iter_t0
+            iter_dt = time.monotonic() - iter_t0
+            trainer.wall_clock_s += iter_dt
 
-            metrics = {**wm_metrics, **critic_metrics, **bptt_metrics}
+            rollout_metrics = rollout_tracker.summarize()
+            std_det = trainer.policy.std.detach()
+            metrics = {
+                **wm_metrics,
+                **critic_metrics,
+                **bptt_metrics,
+                **rollout_metrics,
+                "Policy/action_std_mean": float(std_det.mean().item()),
+                "Policy/action_std_min": float(std_det.min().item()),
+                "Policy/action_std_max": float(std_det.max().item()),
+                "Perf/iter_time_s": float(iter_dt),
+                "Perf/env_fps": float((args.steps_per_iter * args.num_envs) / max(iter_dt, 1e-6)),
+            }
             if contact_collector is not None:
                 metrics["true_substeps_captured"] = float(last_true_substeps)
             if args.diagnostic:
-                metrics["policy_std_mean"] = float(trainer.policy.std.detach().mean().item())
+                metrics["policy_std_mean"] = float(std_det.mean().item())
             trainer.log_metrics(metrics)
 
+            succ_pct = 100.0 * metrics.get("Task/success_rate", 0.0)
+            obj_err_m = metrics.get("Tracking/obj_pos_err_m", float("nan"))
+            j_err_rad = metrics.get("Tracking/joint_pos_err_rad", float("nan"))
+            ep_ret = metrics.get("Episode/mean_return", float("nan"))
             if trainer.iteration % args.interval == 0 or trainer.iteration >= args.budget:
                 paths = trainer.save_checkpoint()
                 print(
                     f"[DynaMimic:{args.stage}] iter={trainer.iteration}/{args.budget} "
-                    f"env_steps={trainer.total_env_steps} wm_loss={wm_metrics.get('wm_total', 0.0):.4f} "
-                    f"ckpt={paths['play'].name}",
+                    f"env_steps={trainer.total_env_steps} succ={succ_pct:.1f}% "
+                    f"obj_err={obj_err_m:.3f}m j_err={j_err_rad:.3f}rad ep_ret={ep_ret:.2f} "
+                    f"wm_loss={wm_metrics.get('wm_total', 0.0):.4f} ckpt={paths['play'].name}",
                     flush=True,
                 )
             elif trainer.iteration == 1 or trainer.iteration % 10 == 0:
                 print(
                     f"[DynaMimic:{args.stage}] iter={trainer.iteration}/{args.budget} "
-                    f"env_steps={trainer.total_env_steps} wm_loss={wm_metrics.get('wm_total', 0.0):.4f} "
+                    f"env_steps={trainer.total_env_steps} succ={succ_pct:.1f}% "
+                    f"obj_err={obj_err_m:.3f}m j_err={j_err_rad:.3f}rad ep_ret={ep_ret:.2f} "
+                    f"wm={wm_metrics.get('wm_total', 0.0):.4f} "
                     f"critic={critic_metrics.get('critic_loss', 0.0):.4f} "
                     f"actor={bptt_metrics.get('actor_loss', 0.0):.4f}",
                     flush=True,

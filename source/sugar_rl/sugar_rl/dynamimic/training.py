@@ -24,6 +24,7 @@ Sections 5.1-5.4 of ``dynamimic_g1_carrybox_colab_mujoco_full_plan.md``:
 
 from __future__ import annotations
 
+from collections import deque
 import copy
 import hashlib
 import json
@@ -249,7 +250,336 @@ def verify_teacher_export_equivalence(
     }
 
 
-def rebuild_tensorboard_from_jsonl(jsonl_path: str | Path, tb_dir: str | Path) -> int:
+_TB_LOSS_KEYS = frozenset(
+    {"actor_loss", "critic_loss", "kl_loss", "kl_coef", "imagined_return", "bptt_horizon"}
+)
+_TB_SKIP_KEYS = frozenset({"iteration", "timestamp"})
+
+
+def format_tb_tag(key: str) -> str | None:
+    """Map flat or hierarchical metric keys into clean TensorBoard panel groups.
+
+    Preserves existing flat keys in ``training.jsonl`` for backward compatibility while
+    organizing TensorBoard scalars under collapsible sections:
+    ``Task/``, ``Tracking/``, ``Episode/``, ``Contact/``, ``Reward/``, ``Termination/``,
+    ``Loss/``, ``WorldModel/``, ``Policy/``, ``Perf/``.
+    """
+    if key in _TB_SKIP_KEYS:
+        return None
+    if "/" in key:
+        return key
+    if key.startswith("wm_"):
+        return f"WorldModel/{key}"
+    if key in _TB_LOSS_KEYS:
+        return f"Loss/{key}"
+    if key.startswith("policy_"):
+        return f"Policy/{key}"
+    if key == "true_substeps_captured":
+        return "Contact/true_substeps_captured"
+    if key == "wall_clock_s":
+        return "Perf/wall_clock_s"
+    if key == "step":
+        return "Perf/total_env_steps"
+    return f"Misc/{key}"
+
+
+def _quat_geodesic_deg(q1: torch.Tensor, q2: torch.Tensor) -> torch.Tensor:
+    """Batch quaternion geodesic angle in degrees (handles ``q`` / ``-q`` double cover)."""
+    q1n = F.normalize(q1, dim=-1, eps=1e-8)
+    q2n = F.normalize(q2, dim=-1, eps=1e-8)
+    dot = (q1n * q2n).sum(dim=-1).abs().clamp(max=1.0)
+    return 2.0 * torch.acos(dot) * (180.0 / math.pi)
+
+
+def _quat_tilt_deg(q: torch.Tensor) -> torch.Tensor:
+    """Tilt angle (deg) between local +Z axis rotated by ``q=(w,x,y,z)`` and world +Z."""
+    qn = F.normalize(q, dim=-1, eps=1e-8)
+    qx, qy = qn[..., 1], qn[..., 2]
+    cos_tilt = (1.0 - 2.0 * (qx * qx + qy * qy)).clamp(-1.0, 1.0)
+    return torch.acos(cos_tilt) * (180.0 / math.pi)
+
+
+class RolloutMetricsTracker:
+    """Aggregates task success rate, tracking errors, episode stats & contact quality.
+
+    Zero ``isaaclab`` / ``omni`` imports so the exact same metrics run identically in
+    live IsaacLab PhysX training and ``--offline-sim`` validation.
+    """
+
+    def __init__(
+        self,
+        num_envs: int,
+        box_spec: BoxSpec,
+        device: torch.device | str = "cpu",
+        window_episodes: int = 100,
+        ctrl_dt: float = 0.02,
+    ) -> None:
+        self.num_envs = int(num_envs)
+        self.box_spec = box_spec
+        self.device = torch.device(device)
+        self.ctrl_dt = float(ctrl_dt)
+        self.half_box_z = float(box_spec.half_extents[2])
+
+        self.ep_return = torch.zeros(self.num_envs, dtype=torch.float32, device=self.device)
+        self.ep_len = torch.zeros(self.num_envs, dtype=torch.float32, device=self.device)
+        self.ep_obj_err_sum = torch.zeros(self.num_envs, dtype=torch.float32, device=self.device)
+        self.ep_max_progress = torch.zeros(self.num_envs, dtype=torch.float32, device=self.device)
+
+        self.recent_success: deque[float] = deque(maxlen=window_episodes)
+        self.recent_returns: deque[float] = deque(maxlen=window_episodes)
+        self.recent_lengths: deque[float] = deque(maxlen=window_episodes)
+        self.recent_ep_obj_err: deque[float] = deque(maxlen=window_episodes)
+        self.recent_max_progress: deque[float] = deque(maxlen=window_episodes)
+        self.total_episodes: int = 0
+        self.total_successes: int = 0
+
+        self._iter_sums: dict[str, float] = {}
+        self._iter_counts: dict[str, int] = {}
+        self._iter_ep_total: int = 0
+        self._iter_ep_success: int = 0
+
+    def begin_iteration(self) -> None:
+        self._iter_sums.clear()
+        self._iter_counts.clear()
+        self._iter_ep_total = 0
+        self._iter_ep_success = 0
+
+    def _accum(self, name: str, value: float, weight: int = 1) -> None:
+        if math.isfinite(value) and weight > 0:
+            self._iter_sums[name] = self._iter_sums.get(name, 0.0) + float(value) * weight
+            self._iter_counts[name] = self._iter_counts.get(name, 0) + int(weight)
+
+    @staticmethod
+    def _to_float_mean(val: Any) -> float | None:
+        if isinstance(val, torch.Tensor):
+            if val.numel() == 0:
+                return None
+            f = float(val.detach().float().mean().item())
+            return f if math.isfinite(f) else None
+        if isinstance(val, (int, float)) and not isinstance(val, bool):
+            f = float(val)
+            return f if math.isfinite(f) else None
+        return None
+
+    @torch.no_grad()
+    def record_step(
+        self,
+        *,
+        state: torch.Tensor,
+        action: torch.Tensor,
+        prev_action: torch.Tensor,
+        reward: torch.Tensor,
+        terminated: torch.Tensor,
+        truncated: torch.Tensor,
+        phase_id: torch.Tensor,
+        time_step: torch.Tensor,
+        clip_length: torch.Tensor | None = None,
+        forces: torch.Tensor | None = None,
+        ref_obj_pos: torch.Tensor | None = None,
+        ref_obj_quat: torch.Tensor | None = None,
+        ref_joint_pos: torch.Tensor | None = None,
+        ref_joint_vel: torch.Tensor | None = None,
+        ref_anchor_pos: torch.Tensor | None = None,
+        cmd_metrics: dict[str, Any] | None = None,
+        extras_log: dict[str, Any] | None = None,
+    ) -> None:
+        st = state.detach().to(self.device).float()
+        act = action.detach().to(self.device).float()
+        prev_act = prev_action.detach().to(self.device).float()
+        rew = reward.detach().to(self.device).float().reshape(-1)
+        term = terminated.detach().to(self.device).bool().reshape(-1)
+        trunc = truncated.detach().to(self.device).bool().reshape(-1)
+        ph = phase_id.detach().to(self.device).long().reshape(-1)
+        ts = time_step.detach().to(self.device).float().reshape(-1)
+        E = st.shape[0]
+        cm = cmd_metrics or {}
+
+        # 1. Tracking errors (prefer exact IsaacLab MotionCommand metrics when present, fallback to coupled state)
+        obj_pos_err_t: torch.Tensor | None = None
+        if "error_obj_pos" in cm and isinstance(cm["error_obj_pos"], torch.Tensor):
+            obj_pos_err_t = cm["error_obj_pos"].detach().to(self.device).float().reshape(-1)
+        elif ref_obj_pos is not None:
+            obj_pos_err_t = torch.norm(st[:, 71:74] - ref_obj_pos.detach().to(self.device).float(), dim=-1)
+        if obj_pos_err_t is not None:
+            self._accum("Tracking/obj_pos_err_m", float(obj_pos_err_t.mean().item()))
+
+        if "error_obj_rot" in cm and isinstance(cm["error_obj_rot"], torch.Tensor):
+            obj_rot_deg = cm["error_obj_rot"].detach().to(self.device).float().reshape(-1) * (180.0 / math.pi)
+            self._accum("Tracking/obj_rot_err_deg", float(obj_rot_deg.mean().item()))
+        elif ref_obj_quat is not None:
+            obj_rot_deg = _quat_geodesic_deg(st[:, 74:78], ref_obj_quat.detach().to(self.device).float())
+            self._accum("Tracking/obj_rot_err_deg", float(obj_rot_deg.mean().item()))
+
+        for src_k, dst_k, scale in (
+            ("error_obj_lin_vel", "Tracking/obj_lin_vel_err_m_s", 1.0),
+            ("error_obj_ang_vel", "Tracking/obj_ang_vel_err_rad_s", 1.0),
+            ("error_anchor_pos", "Tracking/anchor_pos_err_m", 1.0),
+            ("error_anchor_rot", "Tracking/anchor_rot_err_deg", 180.0 / math.pi),
+            ("error_body_pos", "Tracking/body_pos_err_m", 1.0),
+            ("error_body_rot", "Tracking/body_rot_err_deg", 180.0 / math.pi),
+            ("error_joint_pos", "Tracking/joint_pos_err_rad", 1.0),
+            ("error_joint_vel", "Tracking/joint_vel_err_rad_s", 1.0),
+        ):
+            if src_k in cm:
+                val = self._to_float_mean(cm[src_k])
+                if val is not None:
+                    self._accum(dst_k, val * scale)
+
+        anchor_pos_err_t: torch.Tensor | None = None
+        if "error_anchor_pos" in cm and isinstance(cm["error_anchor_pos"], torch.Tensor):
+            anchor_pos_err_t = cm["error_anchor_pos"].detach().to(self.device).float().reshape(-1)
+        elif ref_anchor_pos is not None:
+            anchor_pos_err_t = torch.norm(st[:, 0:3] - ref_anchor_pos.detach().to(self.device).float(), dim=-1)
+            self._accum("Tracking/anchor_pos_err_m", float(anchor_pos_err_t.mean().item()))
+
+        joint_pos_err_t: torch.Tensor | None = None
+        if "error_joint_pos" in cm and isinstance(cm["error_joint_pos"], torch.Tensor):
+            joint_pos_err_t = cm["error_joint_pos"].detach().to(self.device).float().reshape(-1)
+        elif ref_joint_pos is not None:
+            joint_pos_err_t = torch.norm(st[:, 7:36] - ref_joint_pos.detach().to(self.device).float(), dim=-1)
+            self._accum("Tracking/joint_pos_err_rad", float(joint_pos_err_t.mean().item()))
+
+        if "error_joint_vel" not in cm and ref_joint_vel is not None:
+            jv_err = torch.norm(st[:, 42:71] - ref_joint_vel.detach().to(self.device).float(), dim=-1)
+            self._accum("Tracking/joint_vel_err_rad_s", float(jv_err.mean().item()))
+
+        # 2. Box physical stability & robot posture
+        box_tilt_deg = _quat_tilt_deg(st[:, 74:78])
+        box_clearance_m = (st[:, 73] - self.half_box_z).clamp(min=0.0)
+        pelvis_h_m = st[:, 2]
+        self._accum("Tracking/box_tilt_deg", float(box_tilt_deg.mean().item()))
+        self._accum("Tracking/box_clearance_m", float(box_clearance_m.mean().item()))
+        self._accum("Tracking/pelvis_height_m", float(pelvis_h_m.mean().item()))
+
+        # 3. Dense task quality & progress ratios
+        if clip_length is not None:
+            cl = clip_length.detach().to(self.device).float().reshape(-1).clamp(min=1.0)
+            progress = ((ts + 1.0) / cl).clamp(0.0, 1.0)
+            self._accum("Task/progress_ratio", float(progress.mean().item()))
+            self.ep_max_progress = torch.maximum(self.ep_max_progress, progress)
+
+        if obj_pos_err_t is not None:
+            strict_ok = (obj_pos_err_t < 0.08) & (box_tilt_deg < 10.0)
+            if anchor_pos_err_t is not None:
+                strict_ok = strict_ok & (anchor_pos_err_t < 0.10)
+            elif joint_pos_err_t is not None:
+                strict_ok = strict_ok & (joint_pos_err_t < 0.50)
+            self._accum("Task/strict_tracking_rate", float(strict_ok.float().mean().item()))
+
+        lift_carry_mask = (ph == 2) | (ph == 3)
+        if bool(lift_carry_mask.any().item()):
+            lc_ok = (box_clearance_m[lift_carry_mask] > 0.10) & (box_tilt_deg[lift_carry_mask] < 10.0)
+            self._accum("Task/lift_carry_quality_rate", float(lc_ok.float().mean().item()), int(lift_carry_mask.sum().item()))
+
+        # 4. Physical contact metrics across 5 contact pairs (lf_g, rf_g, lp_box, rp_box, box_g)
+        if forces is not None:
+            f_t = forces.detach().to(self.device).float()
+            # Accept either [E, 4, 5, 3] (200 Hz) or [E, 5, 3]
+            f_pair = f_t.mean(dim=1) if f_t.ndim == 4 else f_t
+            if f_pair.shape[-2] >= 5:
+                norms = torch.norm(f_pair, dim=-1)  # [E, 5]
+                lf_n, rf_n, lp_n, rp_n, bg_n = norms[:, 0], norms[:, 1], norms[:, 2], norms[:, 3], norms[:, 4]
+                self._accum("Contact/left_palm_force_n", float(lp_n.mean().item()))
+                self._accum("Contact/right_palm_force_n", float(rp_n.mean().item()))
+                self._accum("Contact/palm_force_asymmetry_n", float((lp_n - rp_n).abs().mean().item()))
+                self._accum("Contact/foot_force_total_n", float((lf_n + rf_n).mean().item()))
+                self._accum("Contact/box_ground_force_n", float(bg_n.mean().item()))
+
+                both_palms = (lp_n > 1.0) & (rp_n > 1.0)
+                any_palm = (lp_n > 1.0) | (rp_n > 1.0)
+                self._accum("Contact/any_palm_contact_rate", float(any_palm.float().mean().item()))
+                grasp_phases = (ph >= 1) & (ph <= 4)
+                if bool(grasp_phases.any().item()):
+                    self._accum(
+                        "Contact/bilateral_grasp_rate",
+                        float(both_palms[grasp_phases].float().mean().item()),
+                        int(grasp_phases.sum().item()),
+                    )
+                else:
+                    self._accum("Contact/bilateral_grasp_rate", float(both_palms.float().mean().item()))
+
+        # 5. Policy action smoothness & step reward
+        self._accum("Episode/step_reward_mean", float(rew.mean().item()))
+        self._accum("Policy/action_abs_mean", float(act.abs().mean().item()))
+        self._accum("Policy/action_rate_l2", float(torch.norm(act - prev_act, dim=-1).mean().item()))
+
+        # 6. Episode return / length / completion & success rate
+        self.ep_return = self.ep_return + rew
+        self.ep_len = self.ep_len + 1.0
+        if obj_pos_err_t is not None:
+            self.ep_obj_err_sum = self.ep_obj_err_sum + obj_pos_err_t
+
+        done = term | trunc
+        if bool(done.any().item()):
+            done_idxs = torch.nonzero(done, as_tuple=False).reshape(-1)
+            is_success = trunc & (~term)
+            for idx in done_idxs.tolist():
+                succ = 1.0 if bool(is_success[idx].item()) else 0.0
+                ret_v = float(self.ep_return[idx].item())
+                len_v = float(self.ep_len[idx].item())
+                obj_e = float(self.ep_obj_err_sum[idx].item()) / max(1.0, len_v)
+                prog_v = float(self.ep_max_progress[idx].item())
+
+                self.recent_success.append(succ)
+                self.recent_returns.append(ret_v)
+                self.recent_lengths.append(len_v)
+                self.recent_ep_obj_err.append(obj_e)
+                self.recent_max_progress.append(prog_v)
+                self.total_episodes += 1
+                self.total_successes += int(succ)
+                self._iter_ep_total += 1
+                self._iter_ep_success += int(succ)
+
+            self.ep_return[done_idxs] = 0.0
+            self.ep_len[done_idxs] = 0.0
+            self.ep_obj_err_sum[done_idxs] = 0.0
+            self.ep_max_progress[done_idxs] = 0.0
+
+        # 7. Pass through IsaacLab extras["log"] reward & termination breakdowns cleanly
+        if extras_log:
+            for k, v in extras_log.items():
+                fv = self._to_float_mean(v)
+                if fv is None:
+                    continue
+                if k.startswith("Episode_Reward/"):
+                    self._accum("Reward/" + k.split("/", 1)[1], fv)
+                elif k.startswith("Episode_Termination/"):
+                    self._accum("Termination/" + k.split("/", 1)[1], fv)
+
+    def summarize(self) -> dict[str, float]:
+        out: dict[str, float] = {}
+        for k, s in self._iter_sums.items():
+            c = self._iter_counts.get(k, 0)
+            if c > 0:
+                out[k] = s / c
+
+        if self.recent_success:
+            sr = sum(self.recent_success) / len(self.recent_success)
+            out["Task/success_rate"] = float(sr)
+            out["Task/failure_rate"] = float(1.0 - sr)
+            out["Episode/mean_return"] = float(sum(self.recent_returns) / len(self.recent_returns))
+            mean_len = float(sum(self.recent_lengths) / len(self.recent_lengths))
+            out["Episode/mean_length_steps"] = mean_len
+            out["Episode/mean_length_s"] = mean_len * self.ctrl_dt
+            out["Task/episode_mean_obj_err_m"] = float(sum(self.recent_ep_obj_err) / len(self.recent_ep_obj_err))
+            out["Task/episode_max_progress"] = float(sum(self.recent_max_progress) / len(self.recent_max_progress))
+        else:
+            out["Task/success_rate"] = 0.0
+            out["Task/failure_rate"] = 0.0
+            out["Episode/mean_return"] = float(self.ep_return.mean().item())
+            mean_len = float(self.ep_len.mean().item())
+            out["Episode/mean_length_steps"] = mean_len
+            out["Episode/mean_length_s"] = mean_len * self.ctrl_dt
+            out["Task/episode_max_progress"] = float(self.ep_max_progress.mean().item())
+
+        if self._iter_ep_total > 0:
+            out["Task/iter_success_rate"] = float(self._iter_ep_success / self._iter_ep_total)
+        out["Task/episodes_completed_total"] = float(self.total_episodes)
+        out["Episode/active_return_mean"] = float(self.ep_return.mean().item())
+        return out
+
+
+def rebuild_tensorboard_from_jsonl(jsonl_path: str | Path, tb_dir: str | Path, overwrite: bool = True) -> int:
     """Reconstruct TensorBoard event files from persistent ``training.jsonl``."""
     src = Path(jsonl_path)
     if not src.is_file():
@@ -261,6 +591,12 @@ def rebuild_tensorboard_from_jsonl(jsonl_path: str | Path, tb_dir: str | Path) -
 
     out_dir = Path(tb_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    if overwrite:
+        for old_ev in out_dir.glob("events.out.tfevents.*"):
+            try:
+                old_ev.unlink()
+            except OSError:
+                pass
     writer = SummaryWriter(log_dir=str(out_dir))
     count = 0
     with src.open("r", encoding="utf-8") as f:
@@ -269,10 +605,12 @@ def rebuild_tensorboard_from_jsonl(jsonl_path: str | Path, tb_dir: str | Path) -
             if not line:
                 continue
             row = json.loads(line)
-            step = int(row.get("step", row.get("iteration", count)))
+            step = int(row.get("iteration", row.get("step", count)))
             for k, v in row.items():
                 if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v)):
-                    writer.add_scalar(k, float(v), step)
+                    tag = format_tb_tag(k)
+                    if tag is not None:
+                        writer.add_scalar(tag, float(v), step)
             count += 1
     writer.flush()
     writer.close()
@@ -585,7 +923,9 @@ class DynaMimicTrainer:
         if self._tb_writer is not None:
             for k, v in row.items():
                 if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v)):
-                    self._tb_writer.add_scalar(k, float(v), int(self.iteration))
+                    tag = format_tb_tag(k)
+                    if tag is not None:
+                        self._tb_writer.add_scalar(tag, float(v), int(self.iteration))
             self._tb_writer.flush()
 
     def save_checkpoint(self, tag: str | None = None) -> dict[str, Path]:
