@@ -25,7 +25,10 @@ for task_spec in gym.registry.values():
 import argparse
 import os
 
-import argcomplete
+try:
+    import argcomplete
+except ImportError:
+    argcomplete = None
 
 from isaaclab.app import AppLauncher
 
@@ -65,7 +68,8 @@ parser.add_argument("--teacher_ckpt", type=str, default=None, help="Path to teac
 cli_args.add_rsl_rl_args(parser)
 # append AppLauncher cli args
 AppLauncher.add_app_launcher_args(parser)
-argcomplete.autocomplete(parser)
+if argcomplete is not None:
+    argcomplete.autocomplete(parser)
 args_cli, hydra_args = parser.parse_known_args()
 hydra_args.append("hydra.run.dir=.")
 hydra_args.append("hydra.output_subdir=null")
