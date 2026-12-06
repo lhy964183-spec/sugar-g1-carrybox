@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Paired SUGAR baseline (PPO Refiner -> BCPPO Tracker -> Generator) comparison runner.
+"""Paired SUGAR baseline 5-step pipeline (matches official ``train.sh``):
 
-Implements Design §8 & Plan §5 paired baseline comparison:
-- Runs stock SUGAR PPO/BCPPO/Generator on identical ``CarryBoxUnified`` datasets,
-  frozen scenarios, and stratified DR tables
-- Supports ``--resume`` (auto-detects latest ``model_<N>.pt`` per stage, skips
-  completed stages, and runs only the remaining iterations to reach ``--max-iterations``)
-- Dynamically resolves the latest Stage 1 Refiner checkpoint for Stage 2 ``--teacher_ckpt``
-- Writes ``baseline_metrics.json`` in the same comparison schema as ``run_dynamimic_pipeline.py``
-  and computes same-quality speedup factor when ``--compare-with`` is provided.
+1. ``refiner``         : PPO Stage 1 Refiner (``Sugar-G129dof-CarryBoxUnified-Refiner``)
+2. ``refiner_rollout`` : ``play.py`` (``Refiner-Rollout``) + ``process_refiner_rollout.py`` -> ``rl_dataset``
+3. ``tracker``         : BCPPO Stage 2 Tracker (``Sugar-G129dof-CarryBoxUnified-Tracker``) on ``rl_dataset``
+4. ``tracker_rollout`` : ``play.py`` (``Tracker-Rollout``) + ``process_tracker_rollout.py`` -> ``il_dataset``
+5. ``generator``       : Diffusion Stage 3 Generator (``scripts/sugar_il/train.py``) on ``il_dataset``
+
+Supports ``--resume`` at every stage:
+- RL stages auto-detect latest ``model_<N>.pt``, skip if already completed, and run only remaining iters.
+- Rollout stages use atomic ``.play_complete`` / ``.dataset_complete`` sentinels so interrupted rollouts
+  never produce half-baked datasets and completed rollouts are skipped cleanly on reconnect.
+- Generator enables ``checkpoint.save_last_ckpt=True`` and ``training.resume=True`` on resume.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -24,6 +28,7 @@ from typing import Any
 
 
 _MODEL_CKPT_RE = re.compile(r"^model_(\d+)\.pt$")
+_KIT_ARGS = "--kit_args=--/rtx/verifyDriverVersion/enabled=false"
 
 
 def _run_cmd(cmd: list[str], cwd: Path) -> float:
@@ -114,7 +119,7 @@ def _build_rl_stage_cmd(
         "--motion_folder",
         str(motion_dir),
         "--headless",
-        "--kit_args=--/rtx/verifyDriverVersion/enabled=false",
+        _KIT_ARGS,
     ]
     if save_interval is not None and save_interval > 0:
         cmd.extend(["--save_interval", str(save_interval)])
@@ -125,17 +130,46 @@ def _build_rl_stage_cmd(
     return cmd, meta
 
 
+def _expand_stages(requested: list[str], *, use_refiner_rollout: bool) -> list[str]:
+    """Auto-insert ``refiner_rollout`` before ``tracker`` and ``tracker_rollout`` before ``generator``."""
+    expanded: list[str] = []
+    for st in requested:
+        if st == "tracker" and use_refiner_rollout and "refiner_rollout" not in expanded:
+            expanded.append("refiner_rollout")
+        if st == "generator" and "tracker_rollout" not in expanded:
+            expanded.append("tracker_rollout")
+        if st not in expanded:
+            expanded.append(st)
+    return expanded
+
+
+def _has_rl_dataset(rl_dataset_dir: Path) -> bool:
+    return rl_dataset_dir.is_dir() and any(rl_dataset_dir.glob("data_*"))
+
+
+def _has_il_dataset(il_dataset_dir: Path) -> bool:
+    return il_dataset_dir.is_dir() and (
+        (il_dataset_dir / ".zgroup").is_file() or (il_dataset_dir / "meta" / "episode_ends").exists()
+    )
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run paired SUGAR baseline pipeline on CarryBoxUnified.")
+    parser = argparse.ArgumentParser(description="Run full 5-step SUGAR baseline pipeline on CarryBoxUnified.")
     parser.add_argument("--dataset-dir", type=str, default="data/CarryBoxUnified")
     parser.add_argument("--work-dir", type=str, required=True)
     parser.add_argument("--num_envs", "--num-envs", dest="num_envs", type=int, default=4096)
+    parser.add_argument("--rollout-envs", type=int, default=1000, help="Parallel envs for Refiner/Tracker rollout play.")
     parser.add_argument("--max-iterations", type=int, default=20000)
     parser.add_argument("--save-interval", "--interval", dest="save_interval", type=int, default=500)
     parser.add_argument("--epochs", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--stages", type=str, default="refiner,tracker,generator")
-    parser.add_argument("--resume", action="store_true", help="Resume unfinished stages from latest model_<N>.pt.")
+    parser.add_argument("--resume", action="store_true", help="Resume unfinished stages and skip completed ones.")
+    parser.add_argument(
+        "--no-refiner-rollout",
+        action="store_true",
+        help="Ablation: skip Refiner Rollout and feed raw dataset directly to Tracker.",
+    )
     parser.add_argument("--compare-with", type=str, default=None, help="Optional DynaMimic pipeline_metrics.json path.")
     parser.add_argument("--dry-run", action="store_true", help="Write command plan without launching IsaacLab.")
     args = parser.parse_args()
@@ -145,21 +179,33 @@ def main() -> None:
     work_dir.mkdir(parents=True, exist_ok=True)
     dataset_dir = Path(args.dataset_dir).resolve()
     requested = [s.strip() for s in args.stages.split(",") if s.strip()]
+    stages_plan = _expand_stages(requested, use_refiner_rollout=not args.no_refiner_rollout)
     py = sys.executable
 
     motion_dir = (dataset_dir / "train") if (dataset_dir / "train").is_dir() else dataset_dir
+    rollout_envs = min(max(1, int(args.rollout_envs)), max(64, int(args.num_envs)))
+
     refiner_log_dir = work_dir / "stage1_refiner"
     tracker_log_dir = work_dir / "stage2_tracker"
     generator_log_dir = work_dir / "stage3_generator"
+
+    refiner_rollout_dir = work_dir / "rollout_datasets" / "refiner"
+    refiner_raw_dir = refiner_rollout_dir / "raw_npz"
+    refiner_rl_dataset_dir = refiner_rollout_dir / "rl_dataset"
+
+    tracker_rollout_dir = work_dir / "rollout_datasets" / "tracker"
+    tracker_raw_dir = tracker_rollout_dir / "raw_npz"
+    tracker_il_dataset_dir = tracker_rollout_dir / "il_dataset"
 
     metrics: dict[str, Any] = {
         "pipeline": "sugar_baseline_carrybox_unified",
         "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "args": vars(args),
+        "stages_plan": stages_plan,
         "stages": {},
     }
 
-    for st in requested:
+    for st in stages_plan:
         if st == "refiner":
             cmd, meta = _build_rl_stage_cmd(
                 py=py,
@@ -199,6 +245,88 @@ def main() -> None:
                     **meta,
                 }
 
+        elif st == "refiner_rollout":
+            play_done = refiner_rollout_dir / ".play_complete"
+            ds_done = refiner_rollout_dir / ".rl_dataset_complete"
+            if args.resume and ds_done.is_file() and _has_rl_dataset(refiner_rl_dataset_dir):
+                print(
+                    f"[Baseline] Stage 1.5 refiner_rollout already completed ({refiner_rl_dataset_dir}); skipping.",
+                    flush=True,
+                )
+                metrics["stages"][st] = {
+                    "wall_clock_s": 0.0,
+                    "skipped": True,
+                    "reason": "already_completed",
+                    "rl_dataset_dir": str(refiner_rl_dataset_dir),
+                }
+                continue
+
+            refiner_ckpt, _ = _find_latest_model_ckpt(refiner_log_dir)
+            if refiner_ckpt is None:
+                if args.dry_run:
+                    refiner_ckpt = refiner_log_dir / f"model_{args.max_iterations}.pt"
+                else:
+                    raise FileNotFoundError(
+                        f"No Stage 1 Refiner checkpoint (model_*.pt) found in {refiner_log_dir} for Refiner Rollout."
+                    )
+
+            play_cmd = [
+                py,
+                str(repo_root / "scripts/sugar_rl/play.py"),
+                "--task",
+                "Sugar-G129dof-CarryBoxUnified-Refiner-Rollout",
+                "--num_envs",
+                str(rollout_envs),
+                "--checkpoint",
+                str(refiner_ckpt),
+                "--rollout_dir",
+                str(refiner_raw_dir),
+                "--motion_folder",
+                str(motion_dir),
+                "--headless",
+                _KIT_ARGS,
+            ]
+            proc_cmd = [
+                py,
+                str(repo_root / "scripts/sugar_rl/process_refiner_rollout.py"),
+                "--data_dir",
+                str(refiner_rollout_dir),
+                "--task_name",
+                "CarryBoxUnified",
+            ]
+            if args.dry_run:
+                metrics["stages"][st] = {
+                    "wall_clock_s": 0.0,
+                    "commands": [play_cmd, proc_cmd],
+                    "rl_dataset_dir": str(refiner_rl_dataset_dir),
+                    "dry_run": True,
+                }
+            else:
+                refiner_rollout_dir.mkdir(parents=True, exist_ok=True)
+                dt_play = 0.0
+                if args.resume and play_done.is_file() and (refiner_raw_dir / "trajectory_complete").is_dir():
+                    print(f"[Baseline] Reusing completed refiner raw rollout in {refiner_raw_dir}", flush=True)
+                else:
+                    if refiner_raw_dir.exists():
+                        shutil.rmtree(refiner_raw_dir)
+                    if play_done.exists():
+                        play_done.unlink()
+                    dt_play = _run_cmd(play_cmd, repo_root)
+                    play_done.write_text(f"checkpoint={refiner_ckpt}\n", encoding="utf-8")
+
+                if refiner_rl_dataset_dir.exists():
+                    shutil.rmtree(refiner_rl_dataset_dir)
+                if ds_done.exists():
+                    ds_done.unlink()
+                dt_proc = _run_cmd(proc_cmd, repo_root)
+                ds_done.write_text(f"checkpoint={refiner_ckpt}\n", encoding="utf-8")
+                metrics["stages"][st] = {
+                    "wall_clock_s": round(dt_play + dt_proc, 2),
+                    "commands": [play_cmd, proc_cmd],
+                    "rl_dataset_dir": str(refiner_rl_dataset_dir),
+                    "num_clips": len(list(refiner_rl_dataset_dir.glob("data_*"))),
+                }
+
         elif st == "tracker":
             refiner_ckpt, _ = _find_latest_model_ckpt(refiner_log_dir)
             if refiner_ckpt is None:
@@ -209,6 +337,17 @@ def main() -> None:
                         f"No Stage 1 Refiner checkpoint (model_*.pt) found in {refiner_log_dir}. "
                         "Run with --stages refiner,tracker (or complete Stage 1 first)."
                     )
+
+            if args.no_refiner_rollout:
+                tracker_motion_dir = motion_dir
+            else:
+                tracker_motion_dir = refiner_rl_dataset_dir
+                if not args.dry_run and not _has_rl_dataset(tracker_motion_dir):
+                    raise FileNotFoundError(
+                        f"Refiner rollout RL dataset not found in {tracker_motion_dir}. "
+                        "Run Stage 1.5 refiner_rollout first (or pass --no-refiner-rollout to ablate)."
+                    )
+
             cmd, meta = _build_rl_stage_cmd(
                 py=py,
                 repo_root=repo_root,
@@ -218,7 +357,7 @@ def main() -> None:
                 save_interval=args.save_interval,
                 seed=args.seed,
                 log_dir=tracker_log_dir,
-                motion_dir=motion_dir,
+                motion_dir=tracker_motion_dir,
                 resume=args.resume,
                 extra_args=[
                     "--teacher_motion_folder",
@@ -233,13 +372,19 @@ def main() -> None:
                     f"({meta['checkpoint']}); skipping.",
                     flush=True,
                 )
-                metrics["stages"][st] = {"wall_clock_s": 0.0, "teacher_ckpt": str(refiner_ckpt), **meta}
+                metrics["stages"][st] = {
+                    "wall_clock_s": 0.0,
+                    "teacher_ckpt": str(refiner_ckpt),
+                    "motion_folder": str(tracker_motion_dir),
+                    **meta,
+                }
             elif args.dry_run:
                 metrics["stages"][st] = {
                     "wall_clock_s": 0.0,
                     "command": cmd,
                     "dry_run": True,
                     "teacher_ckpt": str(refiner_ckpt),
+                    "motion_folder": str(tracker_motion_dir),
                     **meta,
                 }
             else:
@@ -250,28 +395,164 @@ def main() -> None:
                         flush=True,
                     )
                 else:
-                    print(f"[Baseline] Starting Stage 2 tracker with teacher_ckpt={refiner_ckpt}", flush=True)
+                    print(
+                        f"[Baseline] Starting Stage 2 tracker (motion={tracker_motion_dir}, teacher={refiner_ckpt})",
+                        flush=True,
+                    )
                 dt_s = _run_cmd(cmd, repo_root)
                 final_ckpt, final_iter = _find_latest_model_ckpt(tracker_log_dir)
                 metrics["stages"][st] = {
                     "wall_clock_s": round(dt_s, 2),
                     "command": cmd,
                     "teacher_ckpt": str(refiner_ckpt),
+                    "motion_folder": str(tracker_motion_dir),
                     "final_checkpoint": str(final_ckpt) if final_ckpt else None,
                     "final_iteration": final_iter,
                     **meta,
                 }
 
-        elif st == "generator":
-            il_dataset_dir = work_dir / "rollout_datasets" / "tracker" / "il_dataset"
-            if not il_dataset_dir.exists() and (dataset_dir / "il_dataset_train").exists():
-                il_dataset_dir = dataset_dir / "il_dataset_train"
-            if not args.dry_run and not il_dataset_dir.exists():
-                raise FileNotFoundError(
-                    f"Stage 3 Generator IL dataset not found at {il_dataset_dir} or {dataset_dir / 'il_dataset_train'}. "
-                    "Collect Stage 2 Tracker rollouts via scripts/sugar_rl/play.py + process_tracker_rollout.py first, "
-                    "or set --stages refiner,tracker when training RL stages only."
+        elif st == "tracker_rollout":
+            play_done = tracker_rollout_dir / ".play_complete"
+            ds_done = tracker_rollout_dir / ".il_dataset_complete"
+            if args.resume and ds_done.is_file() and _has_il_dataset(tracker_il_dataset_dir):
+                print(
+                    f"[Baseline] Stage 2.5 tracker_rollout already completed ({tracker_il_dataset_dir}); skipping.",
+                    flush=True,
                 )
+                metrics["stages"][st] = {
+                    "wall_clock_s": 0.0,
+                    "skipped": True,
+                    "reason": "already_completed",
+                    "il_dataset_dir": str(tracker_il_dataset_dir),
+                }
+                continue
+
+            tracker_ckpt, _ = _find_latest_model_ckpt(tracker_log_dir)
+            refiner_ckpt, _ = _find_latest_model_ckpt(refiner_log_dir)
+
+            # Allow standalone generator run against a prebuilt dataset_dir/il_dataset_train when no tracker ckpt exists
+            if tracker_ckpt is None and _has_il_dataset(dataset_dir / "il_dataset_train") and not args.dry_run:
+                print(
+                    f"[Baseline] Using prebuilt IL dataset at {dataset_dir / 'il_dataset_train'}; skipping tracker_rollout.",
+                    flush=True,
+                )
+                metrics["stages"][st] = {
+                    "wall_clock_s": 0.0,
+                    "skipped": True,
+                    "reason": "prebuilt_il_dataset",
+                    "il_dataset_dir": str(dataset_dir / "il_dataset_train"),
+                }
+                continue
+
+            if tracker_ckpt is None:
+                if args.dry_run:
+                    tracker_ckpt = tracker_log_dir / f"model_{args.max_iterations}.pt"
+                else:
+                    raise FileNotFoundError(
+                        f"No Stage 2 Tracker checkpoint (model_*.pt) found in {tracker_log_dir} for Tracker Rollout."
+                    )
+            if refiner_ckpt is None:
+                if args.dry_run:
+                    refiner_ckpt = refiner_log_dir / f"model_{args.max_iterations}.pt"
+                else:
+                    raise FileNotFoundError(
+                        f"No Stage 1 Refiner checkpoint (model_*.pt) found in {refiner_log_dir} for Tracker Rollout."
+                    )
+
+            tracker_motion_dir = (
+                refiner_rl_dataset_dir
+                if (not args.no_refiner_rollout and (args.dry_run or _has_rl_dataset(refiner_rl_dataset_dir)))
+                else motion_dir
+            )
+            play_cmd = [
+                py,
+                str(repo_root / "scripts/sugar_rl/play.py"),
+                "--task",
+                "Sugar-G129dof-CarryBoxUnified-Tracker-Rollout",
+                "--num_envs",
+                str(rollout_envs),
+                "--checkpoint",
+                str(tracker_ckpt),
+                "--rollout_dir",
+                str(tracker_raw_dir),
+                "--motion_folder",
+                str(tracker_motion_dir),
+                "--teacher_motion_folder",
+                str(motion_dir),
+                "--teacher_ckpt",
+                str(refiner_ckpt),
+                "--headless",
+                _KIT_ARGS,
+            ]
+            proc_cmd = [
+                py,
+                str(repo_root / "scripts/sugar_rl/process_tracker_rollout.py"),
+                "--data_dir",
+                str(tracker_rollout_dir),
+            ]
+            if args.dry_run:
+                metrics["stages"][st] = {
+                    "wall_clock_s": 0.0,
+                    "commands": [play_cmd, proc_cmd],
+                    "il_dataset_dir": str(tracker_il_dataset_dir),
+                    "dry_run": True,
+                }
+            else:
+                tracker_rollout_dir.mkdir(parents=True, exist_ok=True)
+                dt_play = 0.0
+                if args.resume and play_done.is_file() and (tracker_raw_dir / "trajectory_complete").is_dir():
+                    print(f"[Baseline] Reusing completed tracker raw rollout in {tracker_raw_dir}", flush=True)
+                else:
+                    if tracker_raw_dir.exists():
+                        shutil.rmtree(tracker_raw_dir)
+                    if play_done.exists():
+                        play_done.unlink()
+                    dt_play = _run_cmd(play_cmd, repo_root)
+                    play_done.write_text(f"checkpoint={tracker_ckpt}\n", encoding="utf-8")
+
+                if tracker_il_dataset_dir.exists():
+                    shutil.rmtree(tracker_il_dataset_dir)
+                if ds_done.exists():
+                    ds_done.unlink()
+                dt_proc = _run_cmd(proc_cmd, repo_root)
+                ds_done.write_text(f"checkpoint={tracker_ckpt}\n", encoding="utf-8")
+                metrics["stages"][st] = {
+                    "wall_clock_s": round(dt_play + dt_proc, 2),
+                    "commands": [play_cmd, proc_cmd],
+                    "il_dataset_dir": str(tracker_il_dataset_dir),
+                }
+
+        elif st == "generator":
+            il_dataset_dir = tracker_il_dataset_dir
+            if not _has_il_dataset(il_dataset_dir) and _has_il_dataset(dataset_dir / "il_dataset_train"):
+                il_dataset_dir = dataset_dir / "il_dataset_train"
+
+            # Check if generator already reached target epochs on resume
+            epoch_dir = generator_log_dir / "epoch_checkpoints"
+            done_ckpts = [
+                epoch_dir / f"epoch={ep}.ckpt"
+                for ep in (args.epochs, max(0, args.epochs - 1))
+                if (epoch_dir / f"epoch={ep}.ckpt").is_file()
+            ]
+            if args.resume and done_ckpts:
+                print(
+                    f"[Baseline] Stage 3 generator already completed ({done_ckpts[0]}); skipping.",
+                    flush=True,
+                )
+                metrics["stages"][st] = {
+                    "wall_clock_s": 0.0,
+                    "skipped": True,
+                    "reason": "already_completed",
+                    "checkpoint": str(done_ckpts[0]),
+                }
+                continue
+
+            if not args.dry_run and not _has_il_dataset(il_dataset_dir):
+                raise FileNotFoundError(
+                    f"Stage 3 Generator IL dataset not found at {il_dataset_dir}. "
+                    "Complete Stage 2 Tracker + tracker_rollout first."
+                )
+
             cmd = [
                 py,
                 str(repo_root / "scripts/sugar_il/train.py"),
@@ -282,14 +563,21 @@ def main() -> None:
                 f"dataset_path={il_dataset_dir}",
                 f"num_epochs={args.epochs}",
                 f"log_path={generator_log_dir}",
+                "checkpoint.save_last_ckpt=True",
+                "training.checkpoint_every=50",
             ]
+            if args.resume:
+                cmd.append("training.resume=True")
+
             if args.dry_run:
                 metrics["stages"][st] = {"wall_clock_s": 0.0, "command": cmd, "dry_run": True}
             else:
                 dt_s = _run_cmd(cmd, repo_root)
                 metrics["stages"][st] = {"wall_clock_s": round(dt_s, 2), "command": cmd}
         else:
-            raise ValueError(f"Unknown stage '{st}'. Expected one of: refiner, tracker, generator.")
+            raise ValueError(
+                f"Unknown stage '{st}'. Expected one of: refiner, refiner_rollout, tracker, tracker_rollout, generator."
+            )
 
     metrics["finished_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     metrics["total_wall_clock_s"] = round(

@@ -175,8 +175,9 @@ def process_data_to_rl_dataset(npz_path, data_dir, contact_label_type,
 
 
     robot_50hz = {
-        'joint_pos': data['joint_pos'],   # t,29
-        'joint_vel': data['joint_vel'],   # t,29
+        'joint_pos': data['joint_pos'],   # t,29 (IsaacLab URDF BFS / sim order)
+        'joint_vel': data['joint_vel'],   # t,29 (IsaacLab URDF BFS / sim order)
+        'joint_order': np.array('sim'),   # prevent double SDK->sim remapping in MotionLoader
         'body_pos_w': data['body_pos_w'],   # t, nb, 3
         'body_quat_w': data['body_quat_w'],  # t, nb, 4
         'body_lin_vel_w': data['body_lin_vel_w'],   # t, nb, 3

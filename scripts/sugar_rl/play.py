@@ -8,6 +8,7 @@
 """Launch Isaac Sim Simulator first."""
 
 import argparse
+import os
 from importlib.metadata import version
 
 from isaaclab.app import AppLauncher
@@ -49,7 +50,23 @@ args_cli = parser.parse_args()
 if args_cli.video:
     args_cli.enable_cameras = True
 
+# Headless cloud / Colab compatibility: accept EULA, wire Vulkan ICD, and disable strict RTX driver-version check
+os.environ.setdefault("OMNI_KIT_ACCEPT_EULA", "YES")
+os.environ.setdefault("ACCEPT_EULA", "Y")
+os.environ.setdefault("PRIVACY_CONSENT", "Y")
+if not os.environ.get("VK_DRIVER_FILES") or not os.environ.get("VK_ICD_FILENAMES"):
+    for _icd in ("/etc/vulkan/icd.d/nvidia_icd.json", "/usr/share/vulkan/icd.d/nvidia_icd.json"):
+        if os.path.isfile(_icd):
+            os.environ.setdefault("VK_DRIVER_FILES", _icd)
+            os.environ.setdefault("VK_ICD_FILENAMES", _icd)
+            break
+if getattr(args_cli, "headless", False):
+    _existing_kit_args = (getattr(args_cli, "kit_args", "") or "").strip()
+    if "verifyDriverVersion" not in _existing_kit_args:
+        args_cli.kit_args = f"{_existing_kit_args} --/rtx/verifyDriverVersion/enabled=false".strip()
+
 # launch omniverse app
+print(f"[SUGAR-RL:play] Launching Isaac Sim AppLauncher (task={args_cli.task}, headless={args_cli.headless})...", flush=True)
 app_launcher = AppLauncher(args_cli)
 simulation_app = app_launcher.app
 
@@ -68,6 +85,7 @@ from sugar_rl.utils.rsl_rl_bcppo import BCPPO
 setattr(builtins, "BCPPO", BCPPO)
 setattr(rsl_rl.algorithms, "BCPPO", BCPPO)
 
+import isaaclab.sim as sim_utils
 import isaaclab_tasks  # noqa: F401
 from isaaclab.envs import DirectMARLEnv, multi_agent_to_single_agent
 from isaaclab.utils.assets import retrieve_file_path
@@ -163,7 +181,33 @@ def main():
 
     log_dir = os.path.dirname(resume_path)
 
+    # In headless rollout without video, strip remote NVIDIA Nucleus MDL ground shaders &
+    # sensor debug_vis markers to avoid S3/Nucleus fetches and rtx.neuraylib / libGLU stalls on Colab.
+    if getattr(args_cli, "headless", False) and not getattr(args_cli, "video", False):
+        if hasattr(env_cfg, "scene"):
+            terrain_cfg = getattr(env_cfg.scene, "terrain", None)
+            if terrain_cfg is not None and getattr(terrain_cfg, "visual_material", None) is not None:
+                terrain_cfg.visual_material = sim_utils.PreviewSurfaceCfg(
+                    diffuse_color=(0.35, 0.38, 0.42),
+                    roughness=0.7,
+                )
+            for attr_name in vars(env_cfg.scene):
+                sub_cfg = getattr(env_cfg.scene, attr_name, None)
+                if sub_cfg is not None and hasattr(sub_cfg, "debug_vis") and getattr(sub_cfg, "debug_vis", False):
+                    sub_cfg.debug_vis = False
+    if (
+        hasattr(env_cfg, "sim")
+        and hasattr(env_cfg.sim, "physx")
+        and hasattr(env_cfg.sim.physx, "gpu_max_rigid_patch_count")
+        and hasattr(env_cfg, "scene")
+        and getattr(env_cfg.scene, "num_envs", None) is not None
+    ):
+        env_cfg.sim.physx.gpu_max_rigid_patch_count = max(
+            2**15, min(10 * 2**15, int(env_cfg.scene.num_envs) * 128)
+        )
+
     # create isaac environment
+    print(f"[SUGAR-RL:play] Creating IsaacLab env ({args_cli.task}, num_envs={env_cfg.scene.num_envs})...", flush=True)
     env = gym.make(args_cli.task, cfg=env_cfg, render_mode="rgb_array" if args_cli.video else None)
 
     # convert to single-agent instance if required by the RL algorithm
@@ -224,11 +268,9 @@ def main():
 
     dt = env.unwrapped.step_dt
 
-    # reset environment
-    if version("rsl-rl-lib").startswith("2.3."):
-        obs, _ = env.get_observations()
-    else:
-        obs = env.get_observations()
+    # reset environment (compatible with rsl-rl-lib 2.x tuple return and 3.x TensorDict return)
+    _obs_out = env.get_observations()
+    obs = _obs_out[0] if isinstance(_obs_out, tuple) else _obs_out
     timestep = 0
     # simulate environment
     while simulation_app.is_running():
