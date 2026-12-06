@@ -60,6 +60,30 @@ JOINT_SDK_NAMES: tuple[str, ...] = (
 )
 NUM_JOINTS: int = len(JOINT_SDK_NAMES)  # 29
 
+
+def build_joint_order_maps(sim_joint_names: Sequence[str]) -> tuple[list[int], list[int]]:
+    """Build exact inverse permutations between Unitree SDK joint order and IsaacLab/PhysX joint order.
+
+    Returns ``(sdk_to_sim_idx, sim_to_sdk_idx)`` where:
+    - ``v_sim = v_sdk[..., sdk_to_sim_idx]`` converts SDK order -> simulator order
+    - ``v_sdk = v_sim[..., sim_to_sdk_idx]`` converts simulator order -> SDK order
+    """
+    sim_list = [str(n) for n in sim_joint_names]
+    sdk_index = {name: i for i, name in enumerate(JOINT_SDK_NAMES)}
+    sim_index = {name: i for i, name in enumerate(sim_list)}
+    missing_in_sim = [n for n in JOINT_SDK_NAMES if n not in sim_index]
+    if missing_in_sim:
+        raise ValueError(f"Simulator joint list missing canonical G1 SDK joints: {missing_in_sim}")
+    if len(sim_list) < NUM_JOINTS:
+        raise ValueError(f"Expected at least {NUM_JOINTS} joints, got {len(sim_list)}")
+    sim_canonical = sim_list[:NUM_JOINTS]
+    missing_in_sdk = [n for n in sim_canonical if n not in sdk_index]
+    if missing_in_sdk:
+        raise ValueError(f"Simulator joints contain non-SDK names: {missing_in_sdk}")
+    sdk_to_sim_idx = [sdk_index[name] for name in sim_canonical]
+    sim_to_sdk_idx = [sim_index[name] for name in JOINT_SDK_NAMES]
+    return sdk_to_sim_idx, sim_to_sdk_idx
+
 # 14 tracked bodies (matches base_refiner_env_cfg.py / base_tracker_env_cfg.py)
 TRACKED_BODY_NAMES: tuple[str, ...] = (
     "pelvis",

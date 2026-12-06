@@ -37,10 +37,12 @@ from sugar_rl.dynamimic.names import (
 from sugar_rl.dynamimic.obs_rebuild import RefinerFutureRef
 from sugar_rl.dynamimic.qualification import compute_carrybox_phase_rewards
 from sugar_rl.dynamimic.runtime import (
+    ActuatorContext,
     ReferenceTrajectoryBank,
     SubstepContactCollector,
     TransitionBuffer,
     extract_coupled_state_from_env,
+    get_env_joint_maps,
 )
 from sugar_rl.dynamimic.tracker_obs import TrackerNoiseCfg, TrackerObsBuilder
 from sugar_rl.dynamimic.training import (
@@ -87,6 +89,12 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--interval", type=int, default=100, help="Checkpoint & validation interval.")
     parser.add_argument("--steps-per-iter", type=int, default=24, help="Real control steps collected per iter.")
     parser.add_argument("--wm-updates", type=int, default=8)
+    parser.add_argument(
+        "--wm-warmup-iters",
+        type=int,
+        default=-1,
+        help="Iterations to fit WM + Critic before starting Actor BPTT (-1 = auto: 0 with --wm-init else min(30, budget//10)).",
+    )
     parser.add_argument("--horizon-by-phase", type=str, default=None)
     parser.add_argument("--wm-init", type=str, default=None, help="Optional pretrained wm_dynamimic.pt path.")
     parser.add_argument("--independent-wm", action="store_true", help="Train Stage 2 WM from scratch instead of inheriting.")
@@ -170,21 +178,28 @@ def main() -> None:
     box_spec = BoxSpec.load(args.box_spec) if args.box_spec else BoxSpec.default_carrybox()
     horizon_map = parse_horizon_by_phase(args.horizon_by_phase)
 
+    wm: DynaMimicWorldModel | None = None
+    has_pretrained_wm = bool(args.wm_init and not args.independent_wm)
+    if has_pretrained_wm:
+        wm, _ = DynaMimicWorldModel.load_checkpoint(args.wm_init, device=device)
+        print(f"[DynaMimic] Loaded pretrained WM from {args.wm_init}")
+
+    if args.wm_warmup_iters >= 0:
+        wm_warmup_iters = int(args.wm_warmup_iters)
+    else:
+        wm_warmup_iters = 0 if has_pretrained_wm else min(30, max(0, int(args.budget) // 10))
+
     actor_obs_dim = REFINER_OBS_DIM if args.stage == "refiner" else TRACKER_OBS_DIM
     cfg = DynaMimicStageConfig(
         stage=args.stage,
         actor_obs_dim=actor_obs_dim,
         critic_obs_dim=REFINER_OBS_DIM,
         wm_updates=args.wm_updates,
+        wm_warmup_iters=wm_warmup_iters,
         horizon_by_phase=horizon_map,
         seed=args.seed,
         device=str(device),
     )
-
-    wm: DynaMimicWorldModel | None = None
-    if args.wm_init and not args.independent_wm:
-        wm, _ = DynaMimicWorldModel.load_checkpoint(args.wm_init, device=device)
-        print(f"[DynaMimic] Loaded pretrained WM from {args.wm_init}")
 
     trainer = DynaMimicTrainer(
         cfg=cfg,
@@ -201,8 +216,16 @@ def main() -> None:
     env = None
     contact_collector = None
     ref_bank: ReferenceTrajectoryBank | None = None
+    sdk_to_sim_idx: torch.Tensor | None = None
+    sim_to_sdk_idx: torch.Tensor | None = None
     if not args.offline_sim:
         app, env = _create_isaaclab_env(args)
+        sdk_to_sim_idx, sim_to_sdk_idx = get_env_joint_maps(env.unwrapped, device=device)
+        trainer.set_joint_order_maps(sdk_to_sim_idx, sim_to_sdk_idx)
+        if sdk_to_sim_idx is not None:
+            print("[DynaMimic] Configured IsaacLab (BFS) <-> Unitree SDK 29-DoF joint order permutation.", flush=True)
+        act_ctx = ActuatorContext.from_isaaclab_env(env.unwrapped, device=device)
+        trainer.obs_rebuilder.default_joint_pos.copy_(act_ctx.default_joint_pos.to(device))
         contact_collector = SubstepContactCollector(env.unwrapped)
         contact_collector.attach_to_env()
         try:
@@ -216,15 +239,22 @@ def main() -> None:
         if ref_bank is not None:
             print(f"[DynaMimic] Loaded offline ReferenceTrajectoryBank ({ref_bank.num_motions} clips, max_T={ref_bank.max_time_steps}).")
 
+    # Scale ring buffer capacity by num_envs (~524k transitions cap -> ~4 GB VRAM at 4096 envs, 384 steps at <=512 envs)
+    buf_capacity = min(max(256, args.steps_per_iter * 16), max(64, int(524288 // max(1, args.num_envs))))
     buffer = TransitionBuffer(
-        capacity=max(256, args.steps_per_iter * 16),
+        capacity=buf_capacity,
         num_envs=args.num_envs,
         obs_dim=REFINER_OBS_DIM,
         device=device,
     )
     ctx = PhysicsContext.from_box_spec(args.num_envs, box_spec, device)
     tracker_builder = (
-        TrackerObsBuilder(num_envs=args.num_envs, device=device, noise_cfg=TrackerNoiseCfg.train())
+        TrackerObsBuilder(
+            num_envs=args.num_envs,
+            device=device,
+            noise_cfg=TrackerNoiseCfg.train(),
+            sdk_to_sim_idx=sdk_to_sim_idx,
+        )
         if args.stage == "tracker"
         else None
     )
@@ -235,7 +265,7 @@ def main() -> None:
     # Initial reset
     if env is not None:
         obs_dict, _ = env.reset()
-        cur_state = extract_coupled_state_from_env(env.unwrapped)
+        cur_state = extract_coupled_state_from_env(env.unwrapped, sim_to_sdk_idx=sim_to_sdk_idx)
         cur_priv_obs = obs_dict["critic"].to(device) if isinstance(obs_dict, dict) and "critic" in obs_dict else obs_dict["policy"].to(device)
         cur_actor_obs = obs_dict["policy"].to(device) if isinstance(obs_dict, dict) else obs_dict.to(device)
     else:
@@ -304,7 +334,7 @@ def main() -> None:
                     if contact_collector is not None:
                         contact_collector.begin_control_step()
                     obs_next_dict, rew, term, trunc, extras = env.step(action)
-                    post_step_state = extract_coupled_state_from_env(env.unwrapped)
+                    post_step_state = extract_coupled_state_from_env(env.unwrapped, sim_to_sdk_idx=sim_to_sdk_idx)
                     if contact_collector is not None:
                         forces, f_valid = contact_collector.finalize_control_step()
                         last_true_substeps = contact_collector.last_true_substep_count
@@ -443,49 +473,71 @@ def main() -> None:
             # 3. Critic TD update (time truncation bootstraps, true term does not)
             critic_metrics = trainer.update_critic(buffer)
 
-            # 4. Frozen-WM short-horizon differentiable BPTT actor update with REAL future reference trajectories
-            sample_b = buffer.sample_transitions(min(cfg.bptt_batch_size, args.num_envs * 4), device=device)
+            # 4. Frozen-WM short-horizon differentiable BPTT actor update (skipped during WM warmup to avoid model bias)
             bptt_metrics: dict[str, float] = {}
-            if sample_b is not None:
-                bsz = sample_b["state"].shape[0]
-                max_h = max(horizon_map.values())
-                b_mid = sample_b["motion_id"]
-                b_ts = sample_b["time_step"]
+            in_wm_warmup = trainer.iteration < cfg.wm_warmup_iters
+            if in_wm_warmup:
+                bptt_metrics = {
+                    "actor_loss": 0.0,
+                    "imagined_return": 0.0,
+                    "kl_loss": 0.0,
+                    "kl_coef": float(cfg.current_kl_coef(trainer.iteration)),
+                    "bptt_horizon": 0.0,
+                    "Loss/wm_warmup_active": 1.0,
+                }
+            else:
+                if trainer.iteration == cfg.wm_warmup_iters and cfg.wm_warmup_iters > 0:
+                    print(
+                        f"[DynaMimic:{args.stage}] WM warmup complete (iter={trainer.iteration}, wm_loss={wm_metrics.get('wm_total', 0.0):.4f}) -> enabling Actor BPTT!",
+                        flush=True,
+                    )
+                sample_b = buffer.sample_transitions(min(cfg.bptt_batch_size, args.num_envs * 4), device=device)
+                if sample_b is not None:
+                    bsz = sample_b["state"].shape[0]
+                    max_h = max(horizon_map.values())
+                    b_mid = sample_b["motion_id"]
+                    b_ts = sample_b["time_step"]
 
-                if ref_bank is not None:
-                    ref_pos_seq, ref_quat_seq = ref_bank.get_obj_sequence(b_mid, b_ts, max_h)
-                    bptt_phase_ids = ref_bank.get_phase_sequence(b_mid, b_ts, max_h)
-                    ref_future_fn = lambda t: ref_bank.get_future_ref(b_mid, b_ts + t)
-                else:
-                    ref_pos_seq = sample_b["state"][:, 71:74].unsqueeze(1).expand(bsz, max_h, 3).clone()
-                    ref_quat_seq = sample_b["state"][:, 74:78].unsqueeze(1).expand(bsz, max_h, 4).clone()
-                    bptt_phase_ids = sample_b["phase_id"]
-                    dummy_f = _build_dummy_future_ref(bsz, device, box_spec)
-                    ref_future_fn = lambda _t: dummy_f
-
-                t_builder_bptt = None
-                t_hist_bptt = None
-                cmd_seq = None
-                if args.stage == "tracker":
-                    t_builder_bptt = TrackerObsBuilder(num_envs=bsz, device=device, noise_cfg=TrackerNoiseCfg.clean())
                     if ref_bank is not None:
-                        cmd_seq = ref_bank.get_tracker_command_sequence(b_mid, b_ts, max_h)
+                        ref_pos_seq, ref_quat_seq = ref_bank.get_obj_sequence(b_mid, b_ts, max_h)
+                        bptt_phase_ids = ref_bank.get_phase_sequence(b_mid, b_ts, max_h)
+                        ref_future_fn = lambda t: ref_bank.get_future_ref(b_mid, b_ts + t)
                     else:
-                        cmd_seq = torch.zeros(bsz, max_h, GENERATOR_CMD_DIM, device=device)
-                    t_builder_bptt.reset_from_state(sample_b["state"], cmd_seq[:, 0], sample_b["action"], enable_noise=False)
-                    t_hist_bptt = t_builder_bptt.get_history_snapshot()
+                        ref_pos_seq = sample_b["state"][:, 71:74].unsqueeze(1).expand(bsz, max_h, 3).clone()
+                        ref_quat_seq = sample_b["state"][:, 74:78].unsqueeze(1).expand(bsz, max_h, 4).clone()
+                        bptt_phase_ids = sample_b["phase_id"]
+                        dummy_f = _build_dummy_future_ref(bsz, device, box_spec)
+                        ref_future_fn = lambda _t: dummy_f
 
-                bptt_metrics = trainer.update_actor_bptt(
-                    init_state=sample_b["state"],
-                    phase_ids=bptt_phase_ids,
-                    ref_obj_pos_seq=ref_pos_seq,
-                    ref_obj_quat_seq=ref_quat_seq,
-                    ref_future_fn=ref_future_fn,
-                    last_action=sample_b["action"],
-                    tracker_obs_builder=t_builder_bptt,
-                    tracker_history=t_hist_bptt,
-                    command_seq=cmd_seq,
-                )
+                    t_builder_bptt = None
+                    t_hist_bptt = None
+                    cmd_seq = None
+                    if args.stage == "tracker":
+                        t_builder_bptt = TrackerObsBuilder(
+                            num_envs=bsz,
+                            device=device,
+                            noise_cfg=TrackerNoiseCfg.clean(),
+                            sdk_to_sim_idx=sdk_to_sim_idx,
+                        )
+                        if ref_bank is not None:
+                            cmd_seq = ref_bank.get_tracker_command_sequence(b_mid, b_ts, max_h)
+                        else:
+                            cmd_seq = torch.zeros(bsz, max_h, GENERATOR_CMD_DIM, device=device)
+                        t_builder_bptt.reset_from_state(sample_b["state"], cmd_seq[:, 0], sample_b["action"], enable_noise=False)
+                        t_hist_bptt = t_builder_bptt.get_history_snapshot()
+
+                    bptt_metrics = trainer.update_actor_bptt(
+                        init_state=sample_b["state"],
+                        phase_ids=bptt_phase_ids,
+                        ref_obj_pos_seq=ref_pos_seq,
+                        ref_obj_quat_seq=ref_quat_seq,
+                        ref_future_fn=ref_future_fn,
+                        last_action=sample_b["action"],
+                        tracker_obs_builder=t_builder_bptt,
+                        tracker_history=t_hist_bptt,
+                        command_seq=cmd_seq,
+                    )
+                    bptt_metrics["Loss/wm_warmup_active"] = 0.0
 
             trainer.iteration += 1
             iter_dt = time.monotonic() - iter_t0

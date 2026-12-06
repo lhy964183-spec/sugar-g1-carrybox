@@ -52,10 +52,23 @@ class MotionLoader:
                 body_indexes: Sequence[int],
                 motion_names: list[str] | None = None,
                 eval_max_time=None, 
-                device: str = "cpu"):
+                device: str = "cpu",
+                robot_joint_names: Sequence[str] | None = None):
         data_list = []
         time_step_total_permotion = []
         contact_label_list = []
+
+        # Build optional SDK -> IsaacLab/PhysX joint permutation when robot uses URDF BFS joint order
+        sdk_to_sim_idx: list[int] | None = None
+        if robot_joint_names is not None:
+            from sugar_rl.dynamimic.names import JOINT_SDK_NAMES, build_joint_order_maps
+
+            sim_names = [str(n) for n in robot_joint_names]
+            if tuple(sim_names[: len(JOINT_SDK_NAMES)]) != JOINT_SDK_NAMES:
+                try:
+                    sdk_to_sim_idx, _ = build_joint_order_maps(sim_names)
+                except ValueError:
+                    sdk_to_sim_idx = None
 
         if motion_names is not None:
             # Preserve caller-supplied ordering so student and teacher motions stay aligned by motion_id.
@@ -131,12 +144,35 @@ class MotionLoader:
 
         self.time_step_total_permotion = torch.tensor(time_step_total_permotion, dtype=torch.int64, device=device)
         self.num_motion = num_motion
+        remapped_sdk_clips = 0
 
         for i in range(num_motion):
             robot_data, object_data = data_list[i]
             t = time_step_total_permotion[i]
-            self.joint_pos[i, :t] = torch.tensor(robot_data["joint_pos"][:t], dtype=torch.float32, device=device)
-            self.joint_vel[i, :t] = torch.tensor(robot_data["joint_vel"][:t], dtype=torch.float32, device=device)
+            jp_np = np.asarray(robot_data["joint_pos"][:t], dtype=np.float32)
+            jv_np = np.asarray(robot_data["joint_vel"][:t], dtype=np.float32)
+
+            # CarryBoxUnified clips (containing clip_meta.json / phase_meta_50hz.npz or explicit joint_order='sdk')
+            # store 29-DoF joints in canonical Unitree SDK order; remap to IsaacLab's URDF BFS order so
+            # write_joint_state_to_sim & rewards align 1-to-1 with robot.data.joint_pos.
+            explicit_order = str(robot_data["joint_order"].item()).lower() if "joint_order" in robot_data else ""
+            is_sdk_clip = (
+                explicit_order == "sdk"
+                or (
+                    explicit_order not in ("sim", "isaac", "bfs")
+                    and (
+                        (motion_list[i] / "clip_meta.json").is_file()
+                        or (motion_list[i] / "phase_meta_50hz.npz").is_file()
+                    )
+                )
+            )
+            if sdk_to_sim_idx is not None and is_sdk_clip and jp_np.shape[-1] == len(sdk_to_sim_idx):
+                jp_np = jp_np[:, sdk_to_sim_idx]
+                jv_np = jv_np[:, sdk_to_sim_idx]
+                remapped_sdk_clips += 1
+
+            self.joint_pos[i, :t] = torch.tensor(jp_np, dtype=torch.float32, device=device)
+            self.joint_vel[i, :t] = torch.tensor(jv_np, dtype=torch.float32, device=device)
 
             # The rollout saved 14 used bodies, while raw motion has all 35 bodies; store pre-sliced tracked bodies.
             if robot_data["body_pos_w"].shape[1] == num_selected_bodies:
@@ -185,6 +221,12 @@ class MotionLoader:
                 self.obj_pos[i, t:] = self.obj_pos[i, t - 1]
                 self.obj_quat[i, t:] = self.obj_quat[i, t - 1]
                 self.contact_label[i, t:] = self.contact_label[i, t - 1]
+
+        if remapped_sdk_clips > 0:
+            print(
+                f"[MotionLoader] Remapped {remapped_sdk_clips}/{num_motion} SDK-ordered clips -> IsaacLab robot joint order.",
+                flush=True,
+            )
             
             
     @property
@@ -292,19 +334,22 @@ class MotionCommand(CommandTerm):
         else:
             motion_file_names = None
 
+        robot_jnames = list(getattr(self.robot, "joint_names", [])) or None
         self.motion = MotionLoader(
             self.cfg.motion_folder,
             self.body_indexes,
             motion_names=motion_file_names,
             eval_max_time=self.cfg.eval_max_time+5 if self.cfg.eval_mode else None,
-            device=self.device
+            device=self.device,
+            robot_joint_names=robot_jnames,
         )
         if self.cfg.teacher_motion_folder is not None:
             self.teacher_motion = MotionLoader(
                 self.cfg.teacher_motion_folder,
                 self.body_indexes,
                 motion_names=teacher_motion_names,
-                device=self.device
+                device=self.device,
+                robot_joint_names=robot_jnames,
             )
             assert not (
                 (self.teacher_motion.time_step_total_permotion - self.motion.time_step_total_permotion).abs() > 2.0

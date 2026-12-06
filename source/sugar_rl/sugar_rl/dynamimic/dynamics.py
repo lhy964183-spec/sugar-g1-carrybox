@@ -581,8 +581,12 @@ class DynaMimicWorldModel(nn.Module):
         dists = torch.stack([d_lf, d_rf, d_lp, d_rp, d_bg], dim=-1)  # (B, 5)
         gates = smooth_zero_distance_gate(dists, self.gate_d0, self.gate_d1)  # (B, 5)
 
-        # Normal forces: strictly non-negative & strictly zero when separated (gate == 0)
-        n_mag = gates * F.softplus(pred["normal_raw"][:, substep_idx, :]) * 60.0  # (B, 5)
+        # Normal forces: strictly non-negative & strictly zero when separated (gate == 0).
+        # Pair-aware scale: feet carry ~175 N each (35 kg G1), palms & box-ground carry ~10-30 N.
+        pair_n_scale = torch.tensor(
+            [180.0, 180.0, 25.0, 25.0, 25.0], dtype=q_r.dtype, device=q_r.device
+        ).unsqueeze(0)
+        n_mag = gates * F.softplus(pred["normal_raw"][:, substep_idx, :]) * pair_n_scale  # (B, 5)
         # Tangent forces clamped inside Coulomb friction cone ||f_t|| <= mu * N
         mu_vec = torch.cat(
             [ctx.mu_foot_ground, ctx.mu_foot_ground, ctx.mu_palm_box, ctx.mu_palm_box, ctx.mu_box_ground],
@@ -772,10 +776,10 @@ class DynaMimicWorldModel(nn.Module):
         ctx: PhysicsContext,
         target_forces: torch.Tensor | None = None,
         force_valid_mask: torch.Tensor | None = None,
-        force_loss_weight: float = 0.05,
+        force_loss_weight: float = 0.5,
         residual_reg_weight: float = 1e-4,
     ) -> dict[str, torch.Tensor]:
-        """Multi-step state + masked observable-force + residual regularization loss (Section 5.3)."""
+        """Multi-step state + normalized masked observable-force + residual regularization loss (Section 5.3)."""
         out = self.rollout_open_loop(init_state, actions, ctx)
         pred_s = out["states"]
 
@@ -791,15 +795,26 @@ class DynaMimicWorldModel(nn.Module):
 
         state_loss = l_r_pos + 2.0 * l_r_rot + l_j_pos + 0.1 * l_r_vel + 2.0 * l_b_pos + 2.0 * l_b_rot + 0.2 * l_b_vel
 
-        # Masked force supervision (never supervise missing components as 0)
+        # Pair-normalized Huber force supervision (never supervise missing components as 0).
+        # Normalizing by [100 N (feet), 20 N (palms/box)] keeps wm_force in O(0.1..2.0) balanced with state_loss
+        # instead of letting raw ~175 N foot forces (175^2 ~ 30,000) drown out state gradients.
         force_loss = torch.zeros((), dtype=state_loss.dtype, device=state_loss.device)
         if target_forces is not None:
-            diff = (out["substep_forces"] - target_forces) ** 2
+            f_scale = torch.tensor(
+                [100.0, 100.0, 20.0, 20.0, 20.0],
+                dtype=state_loss.dtype,
+                device=state_loss.device,
+            ).view(1, 1, 1, NUM_CONTACT_PAIRS, 1)
+            diff = F.smooth_l1_loss(
+                out["substep_forces"] / f_scale,
+                target_forces / f_scale,
+                reduction="none",
+            )
             if force_valid_mask is not None:
                 m = force_valid_mask.to(dtype=diff.dtype)
                 while m.ndim < diff.ndim:
                     m = m.unsqueeze(-1)
-                denom = m.sum().clamp(min=1.0)
+                denom = (m.sum() * diff.shape[-1]).clamp(min=1.0)
                 force_loss = (diff * m).sum() / denom
             else:
                 force_loss = diff.mean()

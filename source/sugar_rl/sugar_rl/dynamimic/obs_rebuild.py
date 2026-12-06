@@ -174,11 +174,21 @@ class ObsRebuilder(nn.Module):
         self,
         default_joint_pos: torch.Tensor | list[float] | None = None,
         future_frames: int = FUTURE_FRAMES,
+        sdk_to_sim_idx: torch.Tensor | list[int] | None = None,
     ) -> None:
         super().__init__()
         self.future_frames = int(future_frames)
         djp = DEFAULT_JOINT_POS_LIST if default_joint_pos is None else default_joint_pos
         self.register_buffer("default_joint_pos", torch.as_tensor(djp, dtype=torch.float32))
+        self.sdk_to_sim_idx: torch.Tensor | None = None
+        if sdk_to_sim_idx is not None:
+            self.set_sdk_to_sim_idx(sdk_to_sim_idx)
+
+    def set_sdk_to_sim_idx(self, sdk_to_sim_idx: torch.Tensor | list[int] | None) -> None:
+        if sdk_to_sim_idx is None:
+            self.sdk_to_sim_idx = None
+        else:
+            self.sdk_to_sim_idx = torch.as_tensor(sdk_to_sim_idx, dtype=torch.long, device=self.default_joint_pos.device)
 
     def rebuild_fields(
         self,
@@ -225,7 +235,11 @@ class ObsRebuilder(nn.Module):
             djp = default_joint_pos.to(device=state.device, dtype=state.dtype)
 
         # 1. joint_pos_vel_future: (B, F, 58) -> (B, F*58)
-        jpv_future = torch.cat([future_ref.joint_pos, future_ref.joint_vel], dim=-1).reshape(B, -1)
+        sim_idx = self.sdk_to_sim_idx.to(device=state.device) if self.sdk_to_sim_idx is not None else None
+        if sim_idx is not None:
+            jpv_future = torch.cat([future_ref.joint_pos[..., sim_idx], future_ref.joint_vel[..., sim_idx]], dim=-1).reshape(B, -1)
+        else:
+            jpv_future = torch.cat([future_ref.joint_pos, future_ref.joint_vel], dim=-1).reshape(B, -1)
 
         # 2 & 3. motion_anchor_pos_b_future / motion_anchor_ori_b_future (in CURRENT robot anchor frame)
         anc_pos_exp = anchor_pos_w.unsqueeze(1).expand(B, F, 3)
@@ -269,9 +283,9 @@ class ObsRebuilder(nn.Module):
         base_lin_vel_b = quat_apply_inv(root_quat_w, root_lin_vel_w)
         base_ang_vel_b = quat_apply_inv(root_quat_w, root_ang_vel_w)
 
-        # 12 & 13 & 14. joint_pos_rel / joint_vel_rel / last_action
-        joint_pos_rel = joint_pos - djp
-        joint_vel_rel = joint_vel
+        # 12 & 13 & 14. joint_pos_rel / joint_vel_rel / last_action (ordered to match policy / IsaacLab)
+        joint_pos_rel = (joint_pos - djp)[..., sim_idx] if sim_idx is not None else (joint_pos - djp)
+        joint_vel_rel = joint_vel[..., sim_idx] if sim_idx is not None else joint_vel
         actions = last_action
 
         # 15 & 16 & 17 & 18. Current object pose & velocities in CURRENT robot anchor frame

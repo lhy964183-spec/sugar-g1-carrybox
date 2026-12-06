@@ -173,6 +173,8 @@ class DynaMimicStageConfig:
     kl_decay_steps: int = 500
     horizon_by_phase: dict[str, int] = field(default_factory=lambda: dict(DEFAULT_HORIZON_BY_PHASE))
     window_schedule_steps: tuple[int, int] = (200, 500)  # step < 200 -> 1, < 500 -> 4, >= 500 -> 8
+    wm_warmup_iters: int = 30                            # Fit WM + Critic first before enabling Actor BPTT
+    bptt_ramp_iters: int = 50                            # First N post-warmup iters cap BPTT horizon at 4
     seed: int = 42
     device: str = "cpu"
 
@@ -183,6 +185,13 @@ class DynaMimicStageConfig:
         if iteration < s2:
             return 4
         return 8
+
+    def bptt_horizon_cap(self, iteration: int) -> int | None:
+        if iteration < self.wm_warmup_iters:
+            return 0
+        if self.bptt_ramp_iters > 0 and (iteration - self.wm_warmup_iters) < self.bptt_ramp_iters:
+            return 4
+        return None
 
     def current_kl_coef(self, iteration: int) -> float:
         if self.stage != "tracker":
@@ -510,30 +519,38 @@ class RolloutMetricsTracker:
             self.ep_obj_err_sum = self.ep_obj_err_sum + obj_pos_err_t
 
         done = term | trunc
-        if bool(done.any().item()):
-            done_idxs = torch.nonzero(done, as_tuple=False).reshape(-1)
+        n_done = int(done.sum().item())
+        if n_done > 0:
             is_success = trunc & (~term)
-            for idx in done_idxs.tolist():
-                succ = 1.0 if bool(is_success[idx].item()) else 0.0
-                ret_v = float(self.ep_return[idx].item())
-                len_v = float(self.ep_len[idx].item())
-                obj_e = float(self.ep_obj_err_sum[idx].item()) / max(1.0, len_v)
-                prog_v = float(self.ep_max_progress[idx].item())
+            succ_d = is_success[done].float()
+            ret_d = self.ep_return[done]
+            len_d = self.ep_len[done]
+            obj_d = self.ep_obj_err_sum[done] / len_d.clamp(min=1.0)
+            prog_d = self.ep_max_progress[done]
 
-                self.recent_success.append(succ)
-                self.recent_returns.append(ret_v)
-                self.recent_lengths.append(len_v)
-                self.recent_ep_obj_err.append(obj_e)
-                self.recent_max_progress.append(prog_v)
-                self.total_episodes += 1
-                self.total_successes += int(succ)
-                self._iter_ep_total += 1
-                self._iter_ep_success += int(succ)
+            n_succ = int(succ_d.sum().item())
+            self.total_episodes += n_done
+            self.total_successes += n_succ
+            self._iter_ep_total += n_done
+            self._iter_ep_success += n_succ
 
-            self.ep_return[done_idxs] = 0.0
-            self.ep_len[done_idxs] = 0.0
-            self.ep_obj_err_sum[done_idxs] = 0.0
-            self.ep_max_progress[done_idxs] = 0.0
+            # Single batched GPU->CPU transfer of at most window_episodes entries (eliminates 4096-env sync stall)
+            keep = min(n_done, self.recent_success.maxlen or n_done)
+            packed = torch.stack(
+                [succ_d[-keep:], ret_d[-keep:], len_d[-keep:], obj_d[-keep:], prog_d[-keep:]],
+                dim=-1,
+            ).cpu().tolist()
+            for sv, rv, lv, ov, pv in packed:
+                self.recent_success.append(sv)
+                self.recent_returns.append(rv)
+                self.recent_lengths.append(lv)
+                self.recent_ep_obj_err.append(ov)
+                self.recent_max_progress.append(pv)
+
+            self.ep_return[done] = 0.0
+            self.ep_len[done] = 0.0
+            self.ep_obj_err_sum[done] = 0.0
+            self.ep_max_progress[done] = 0.0
 
         # 7. Pass through IsaacLab extras["log"] reward & termination breakdowns cleanly
         if extras_log:
@@ -656,6 +673,8 @@ class DynaMimicTrainer:
             else DynaMimicWorldModel(box_spec=box_spec).to(self.device)
         )
         self.obs_rebuilder = ObsRebuilder().to(self.device)
+        self.sdk_to_sim_idx: torch.Tensor | None = None
+        self.sim_to_sdk_idx: torch.Tensor | None = None
 
         self.wm_opt = torch.optim.AdamW(self.world_model.parameters(), lr=cfg.wm_lr, weight_decay=1e-4)
         self.actor_opt = torch.optim.Adam(
@@ -704,6 +723,26 @@ class DynaMimicTrainer:
         self.teacher_actor = actor
         self.teacher_std = std
 
+    def set_joint_order_maps(
+        self,
+        sdk_to_sim_idx: torch.Tensor | list[int] | None,
+        sim_to_sdk_idx: torch.Tensor | list[int] | None,
+    ) -> None:
+        """Align IsaacLab URDF BFS joint order with DynaMimic's canonical SDK-ordered physics model."""
+        if sdk_to_sim_idx is None or sim_to_sdk_idx is None:
+            self.sdk_to_sim_idx = None
+            self.sim_to_sdk_idx = None
+            self.obs_rebuilder.set_sdk_to_sim_idx(None)
+        else:
+            self.sdk_to_sim_idx = torch.as_tensor(sdk_to_sim_idx, dtype=torch.long, device=self.device)
+            self.sim_to_sdk_idx = torch.as_tensor(sim_to_sdk_idx, dtype=torch.long, device=self.device)
+            self.obs_rebuilder.set_sdk_to_sim_idx(self.sdk_to_sim_idx)
+
+    def _action_to_sdk(self, action: torch.Tensor) -> torch.Tensor:
+        if self.sim_to_sdk_idx is None:
+            return action
+        return action[..., self.sim_to_sdk_idx.to(device=action.device)]
+
     def update_world_model(
         self,
         buffer: TransitionBuffer,
@@ -726,12 +765,13 @@ class DynaMimicTrainer:
                 break
             B = batch["state"].shape[0]
             batch_ctx = ctx if ctx is not None else PhysicsContext.from_box_spec(B, self.box_spec, self.device)
-            self.world_model.update_normalizers(batch["state"][:, 0], batch["action"][:, 0], batch_ctx)
+            actions_sdk = self._action_to_sdk(batch["action"])
+            self.world_model.update_normalizers(batch["state"][:, 0], actions_sdk[:, 0], batch_ctx)
 
             self.wm_opt.zero_grad(set_to_none=True)
             losses = self.world_model.compute_supervised_loss(
                 init_state=batch["state"][:, 0],
-                actions=batch["action"],
+                actions=actions_sdk,
                 target_states=batch["next_state"],
                 ctx=batch_ctx,
                 target_forces=batch["forces"],
@@ -812,6 +852,9 @@ class DynaMimicTrainer:
         dom_phase_idx = int(torch.mode(phase_start.reshape(-1)).values.item())
         dom_phase_name = PHASE_NAMES[max(0, min(len(PHASE_NAMES) - 1, dom_phase_idx))]
         H = int(self.cfg.horizon_by_phase.get(dom_phase_name, 8))
+        h_cap = self.cfg.bptt_horizon_cap(self.iteration)
+        if h_cap is not None and h_cap > 0:
+            H = min(H, int(h_cap))
         H = min(H, int(ref_obj_pos_seq.shape[1]))
         if phase_ids.ndim >= 2:
             H = min(H, int(phase_ids.shape[1]))
@@ -856,7 +899,8 @@ class DynaMimicTrainer:
                     mu_t = self.teacher_actor(priv_obs)
                 kl_accum = kl_accum + gaussian_kl_teacher_to_student(mu_t, self.teacher_std, mu, sigma)
 
-            wm_out = self.world_model.step_control(state, action, batch_ctx)
+            action_sdk = self._action_to_sdk(action)
+            wm_out = self.world_model.step_control(state, action_sdk, batch_ctx)
             next_state = wm_out["next_state"]
             ref_state_t = next_state.detach().clone()
             # Align joint & phase reference with next_state at t_0 + t + 1

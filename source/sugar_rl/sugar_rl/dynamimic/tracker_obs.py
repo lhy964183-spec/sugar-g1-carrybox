@@ -168,6 +168,7 @@ class TrackerObsBuilder:
         history_length: int = TRACKER_HISTORY_LENGTH,
         noise_cfg: TrackerNoiseCfg | None = None,
         default_joint_pos: torch.Tensor | list[float] | None = None,
+        sdk_to_sim_idx: torch.Tensor | list[int] | None = None,
     ) -> None:
         self.num_envs = int(num_envs)
         self.device = torch.device(device)
@@ -176,6 +177,11 @@ class TrackerObsBuilder:
         self.noise_cfg = noise_cfg if noise_cfg is not None else TrackerNoiseCfg.clean()
         djp = DEFAULT_JOINT_POS_LIST if default_joint_pos is None else default_joint_pos
         self.default_joint_pos = torch.as_tensor(djp, dtype=dtype, device=self.device)
+        self.sdk_to_sim_idx = (
+            torch.as_tensor(sdk_to_sim_idx, dtype=torch.long, device=self.device)
+            if sdk_to_sim_idx is not None
+            else None
+        )
         self.history: TrackerHistoryState = self._allocate_empty(self.num_envs)
 
     def _allocate_empty(self, batch_size: int) -> TrackerHistoryState:
@@ -223,9 +229,10 @@ class TrackerObsBuilder:
         if default_joint_pos is not None:
             djp = default_joint_pos.to(device=state.device, dtype=state.dtype)
 
+        sim_idx = self.sdk_to_sim_idx.to(device=state.device) if self.sdk_to_sim_idx is not None else None
         base_ang_vel_b = quat_apply_inv(root_quat_w, root_ang_vel_w)
-        joint_pos_rel = joint_pos - djp
-        joint_vel_rel = joint_vel
+        joint_pos_rel = (joint_pos - djp)[..., sim_idx] if sim_idx is not None else (joint_pos - djp)
+        joint_vel_rel = joint_vel[..., sim_idx] if sim_idx is not None else joint_vel
         gravity_w = torch.tensor([0.0, 0.0, -1.0], device=state.device, dtype=state.dtype).expand(B, 3)
         proj_grav = quat_apply_inv(root_quat_w, gravity_w)
         cur_obj_pos_b, cur_obj_ori_b = subtract_frame_transforms(
@@ -260,13 +267,17 @@ class TrackerObsBuilder:
     ) -> torch.Tensor:
         if command_36.shape[-1] != GENERATOR_CMD_DIM:
             raise ValueError(f"Expected command dim {GENERATOR_CMD_DIM}, got {command_36.shape[-1]}")
-        if not enable_noise:
-            return command_36
-        cfg = self.noise_cfg
-        ref_jp = _add_uniform_noise(command_36[:, 0:29], cfg.ref_joint_pos, generator)
-        ref_lv = _add_uniform_noise(command_36[:, 29:32], cfg.root_lin_vel_b, generator)
-        ref_av = _add_uniform_noise(command_36[:, 32:35], cfg.root_ang_vel_b, generator)
+        ref_jp = command_36[:, 0:29]
+        if self.sdk_to_sim_idx is not None:
+            ref_jp = ref_jp[..., self.sdk_to_sim_idx.to(device=command_36.device)]
+        ref_lv = command_36[:, 29:32]
+        ref_av = command_36[:, 32:35]
         contact = command_36[:, 35:36]
+        if enable_noise:
+            cfg = self.noise_cfg
+            ref_jp = _add_uniform_noise(ref_jp, cfg.ref_joint_pos, generator)
+            ref_lv = _add_uniform_noise(ref_lv, cfg.root_lin_vel_b, generator)
+            ref_av = _add_uniform_noise(ref_av, cfg.root_ang_vel_b, generator)
         return torch.cat([ref_jp, ref_lv, ref_av, contact], dim=-1)
 
     @staticmethod
