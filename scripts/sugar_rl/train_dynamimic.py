@@ -89,6 +89,8 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--interval", type=int, default=100, help="Checkpoint & validation interval.")
     parser.add_argument("--steps-per-iter", type=int, default=24, help="Real control steps collected per iter.")
     parser.add_argument("--wm-updates", type=int, default=8)
+    parser.add_argument("--wm-batch-size", type=int, default=-1, help="WM batch size (-1 = auto by num_envs & device).")
+    parser.add_argument("--bptt-batch-size", type=int, default=-1, help="BPTT/Critic batch size (-1 = auto by num_envs & device).")
     parser.add_argument(
         "--wm-warmup-iters",
         type=int,
@@ -189,12 +191,26 @@ def main() -> None:
     else:
         wm_warmup_iters = 0 if has_pretrained_wm else min(30, max(0, int(args.budget) // 10))
 
+    use_gpu = device.type == "cuda"
+    wm_batch_size = (
+        int(args.wm_batch_size)
+        if args.wm_batch_size > 0
+        else (256 if (use_gpu and args.num_envs >= 256) else (128 if (use_gpu and args.num_envs >= 64) else 64))
+    )
+    bptt_batch_size = (
+        int(args.bptt_batch_size)
+        if args.bptt_batch_size > 0
+        else (128 if (use_gpu and args.num_envs >= 256) else 64)
+    )
+
     actor_obs_dim = REFINER_OBS_DIM if args.stage == "refiner" else TRACKER_OBS_DIM
     cfg = DynaMimicStageConfig(
         stage=args.stage,
         actor_obs_dim=actor_obs_dim,
         critic_obs_dim=REFINER_OBS_DIM,
         wm_updates=args.wm_updates,
+        wm_batch_size=wm_batch_size,
+        bptt_batch_size=bptt_batch_size,
         wm_warmup_iters=wm_warmup_iters,
         horizon_by_phase=horizon_map,
         seed=args.seed,
@@ -293,7 +309,12 @@ def main() -> None:
     last_action = torch.zeros(args.num_envs, NUM_JOINTS, device=device)
     last_true_substeps = 0
     rollout_tracker = RolloutMetricsTracker(num_envs=args.num_envs, box_spec=box_spec, device=device)
-    print(f"[DynaMimic:{args.stage}] [4/4] Training loop started (iter {trainer.iteration}/{args.budget}, num_envs={args.num_envs})...", flush=True)
+    print(
+        f"[DynaMimic:{args.stage}] [4/4] Training loop started "
+        f"(iter {trainer.iteration}/{args.budget}, num_envs={args.num_envs}, "
+        f"wm_batch={cfg.wm_batch_size}, bptt_batch={cfg.bptt_batch_size}, wm_warmup={cfg.wm_warmup_iters})...",
+        flush=True,
+    )
     try:
         while trainer.iteration < args.budget:
             iter_t0 = time.monotonic()

@@ -194,6 +194,7 @@ class SubstepContactCollector:
         self._orig_scene_update: Any = None
         self._pre_reset_state: torch.Tensor | None = None
         self.last_true_substep_count: int = 0
+        self._body_idx_cache: dict[tuple[str, str], list[int]] = {}
 
     def attach_to_env(self) -> None:
         """Hook ``env.scene.update`` so every 5 ms PhysX decimation substep is captured at 200 Hz.
@@ -261,7 +262,11 @@ class SubstepContactCollector:
         if hasattr(data, "net_forces_w") and data.net_forces_w is not None:
             forces = data.net_forces_w
             if body_substr is not None and hasattr(sensor, "body_names"):
-                idxs = [i for i, n in enumerate(sensor.body_names) if body_substr in n]
+                cache_key = (sensor_name, body_substr)
+                idxs = self._body_idx_cache.get(cache_key)
+                if idxs is None:
+                    idxs = [i for i, n in enumerate(sensor.body_names) if body_substr in n]
+                    self._body_idx_cache[cache_key] = idxs
                 if idxs:
                     return forces[:, idxs, :].sum(dim=1).to(self.device).float(), True
             return forces.sum(dim=1).to(self.device).float(), True
