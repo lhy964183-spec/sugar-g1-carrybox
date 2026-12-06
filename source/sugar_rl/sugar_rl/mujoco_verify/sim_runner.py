@@ -43,6 +43,7 @@ from sugar_rl.dynamimic.names import (
     SIM_DT,
     SUBSTEPS_PER_CTRL,
     TRACKED_BODY_NAMES,
+    get_isaaclab_bfs_joint_maps,
 )
 from sugar_rl.dynamimic.qualification import (
     QualificationThresholds,
@@ -73,6 +74,10 @@ class MuJoCoVerifyConfig:
     width: int = 1280
     height: int = 720
     realtime: bool = False
+    speed: float = 1.0
+    quality: str = "balanced"           # fast | balanced | high
+    clip_name: str | None = None
+    joint_order: str = "auto"           # auto | isaaclab | sdk
 
 
 def compare_cross_engine_parity(
@@ -103,15 +108,22 @@ def compare_cross_engine_parity(
     }
 
 
-def _load_first_reference_clip(ref_dir: Path) -> dict[str, Any]:
+def _load_first_reference_clip(ref_dir: Path, clip_name: str | None = None) -> dict[str, Any]:
     import numpy as np
 
     clip_dir = ref_dir if (ref_dir / "robot_50hz.npz").is_file() else None
     if clip_dir is None:
-        cands = sorted(p for p in ref_dir.glob("data_*") if (p / "robot_50hz.npz").is_file())
-        if not cands:
-            raise FileNotFoundError(f"No robot_50hz.npz found in {ref_dir}")
-        clip_dir = cands[0]
+        if clip_name:
+            cand = ref_dir / clip_name
+            if (cand / "robot_50hz.npz").is_file():
+                clip_dir = cand
+            else:
+                raise FileNotFoundError(f"Requested clip '{clip_name}' not found under {ref_dir}")
+        else:
+            cands = sorted(p for p in ref_dir.glob("data_*") if (p / "robot_50hz.npz").is_file())
+            if not cands:
+                raise FileNotFoundError(f"No robot_50hz.npz found in {ref_dir}")
+            clip_dir = cands[0]
 
     with np.load(clip_dir / "robot_50hz.npz", allow_pickle=True) as f:
         robot = {k: f[k] for k in f.files}
@@ -252,17 +264,35 @@ def run_mujoco_verification(
     torch = None
     obs_rebuilder = None
     tracker_builder = None
+    sdk_to_sim_idx: list[int] | None = None
+    sim_to_sdk_idx: list[int] | None = None
     if needs_torch:
         import torch as _torch
         from sugar_rl.dynamimic.obs_rebuild import ObsRebuilder, RefinerFutureRef
         from sugar_rl.dynamimic.tracker_obs import TrackerNoiseCfg, TrackerObsBuilder
 
         torch = _torch
-        obs_rebuilder = ObsRebuilder()
-        tracker_builder = TrackerObsBuilder(num_envs=1, noise_cfg=TrackerNoiseCfg.clean())
+        if cfg.joint_order == "isaaclab":
+            use_isaaclab_bfs = True
+        elif cfg.joint_order == "sdk":
+            use_isaaclab_bfs = False
+        else:
+            ckpt_probe = resolved.refiner_ckpt if cfg.stage == "refiner" else resolved.tracker_ckpt
+            explicit_jo = ""
+            if ckpt_probe is not None and ckpt_probe.is_file():
+                _ck = torch.load(ckpt_probe, map_location="cpu", weights_only=False)
+                if isinstance(_ck, dict):
+                    explicit_jo = str(_ck.get("joint_order", "")).lower()
+            use_isaaclab_bfs = explicit_jo != "sdk"
+        if use_isaaclab_bfs:
+            sdk_to_sim_idx, sim_to_sdk_idx = get_isaaclab_bfs_joint_maps(resolved.urdf_path)
+        obs_rebuilder = ObsRebuilder(sdk_to_sim_idx=sdk_to_sim_idx)
+        tracker_builder = TrackerObsBuilder(
+            num_envs=1, noise_cfg=TrackerNoiseCfg.clean(), sdk_to_sim_idx=sdk_to_sim_idx
+        )
 
     box_spec = BoxSpec.load(resolved.box_spec_path) if resolved.box_spec_path else BoxSpec.default_carrybox()
-    ref_clip = _load_first_reference_clip(resolved.reference_dir) if resolved.reference_dir else None
+    ref_clip = _load_first_reference_clip(resolved.reference_dir, clip_name=cfg.clip_name) if resolved.reference_dir else None
 
     b_start = (1.5, 0.0, box_spec.half_extents[2])
     t_goal = (2.8, 0.0, box_spec.half_extents[2])
@@ -281,6 +311,7 @@ def run_mujoco_verification(
         box_start_pos=b_start,
         target_pos=t_goal,
         robot_start_pos=r_start,
+        render_quality=cfg.quality,
     )
     model = mujoco.MjModel.from_xml_string(xml)
     data = mujoco.MjData(model)
@@ -367,22 +398,31 @@ def run_mujoco_verification(
         except Exception as exc:
             raise RuntimeError(f"Failed to load GeneratorWrapper from {resolved.generator_ckpt}: {exc}") from exc
 
-    n_steps = cfg.max_steps
     if ref_clip is not None:
-        n_steps = min(n_steps, int(ref_clip["robot"]["joint_pos"].shape[0]))
+        ref_len = int(ref_clip["robot"]["joint_pos"].shape[0])
+        n_steps = ref_len if cfg.max_steps <= 0 else min(cfg.max_steps, ref_len)
+    else:
+        n_steps = max(1, cfg.max_steps)
+
+    _rot_buf = np.zeros(3, dtype=np.float64)
 
     def _pack_state_84() -> np.ndarray:
         s = np.zeros(84, dtype=np.float32)
         s[0:3] = data.qpos[rob_qpos_adr : rob_qpos_adr + 3]
-        s[3:7] = data.qpos[rob_qpos_adr + 3 : rob_qpos_adr + 7]
+        rq_wxyz = data.qpos[rob_qpos_adr + 3 : rob_qpos_adr + 7]
+        s[3:7] = rq_wxyz
         s[7:36] = [data.qpos[a] for a in joint_qpos_adrs]
         s[36:39] = data.qvel[rob_qvel_adr : rob_qvel_adr + 3]
-        s[39:42] = data.qvel[rob_qvel_adr + 3 : rob_qvel_adr + 6]
+        # MuJoCo freejoint qvel[3:6] is in LOCAL body frame; rotate to WORLD frame to match ObsRebuilder/IsaacLab
+        mujoco.mju_rotVecQuat(_rot_buf, data.qvel[rob_qvel_adr + 3 : rob_qvel_adr + 6], rq_wxyz)
+        s[39:42] = _rot_buf
         s[42:71] = [data.qvel[a] for a in joint_qvel_adrs]
         s[71:74] = data.qpos[box_qpos_adr : box_qpos_adr + 3]
-        s[74:78] = data.qpos[box_qpos_adr + 3 : box_qpos_adr + 7]
+        bq_wxyz = data.qpos[box_qpos_adr + 3 : box_qpos_adr + 7]
+        s[74:78] = bq_wxyz
         s[78:81] = data.qvel[box_qvel_adr : box_qvel_adr + 3]
-        s[81:84] = data.qvel[box_qvel_adr + 3 : box_qvel_adr + 6]
+        mujoco.mju_rotVecQuat(_rot_buf, data.qvel[box_qvel_adr + 3 : box_qvel_adr + 6], bq_wxyz)
+        s[81:84] = _rot_buf
         return s
 
     renderer = mujoco.Renderer(model, height=cfg.height, width=cfg.width) if cfg.record_mp4 else None
@@ -447,11 +487,56 @@ def run_mujoco_verification(
         trace_forbid_gnd.append(forb_g)
         trace_valid.append([True, True, True, True, True, True, True])
 
+    # Precompute reference clip tensors once to avoid per-step Python/NumPy/quat overhead
+    pre_ref: dict[str, Any] | None = None
+    if torch is not None and ref_clip is not None:
+        T_ref_all = int(ref_clip["robot"]["joint_pos"].shape[0])
+        obj_quats_all = np.asarray(
+            [_rotmat_to_quat_wxyz_np(ref_clip["obj"]["obj_rot"][i]) for i in range(T_ref_all)],
+            dtype=np.float32,
+        )
+        pre_ref = {
+            "T": T_ref_all,
+            "joint_pos": torch.as_tensor(np.ascontiguousarray(ref_clip["robot"]["joint_pos"], dtype=np.float32)),
+            "joint_vel": torch.as_tensor(np.ascontiguousarray(ref_clip["robot"]["joint_vel"], dtype=np.float32)),
+            "anchor_pos_w": torch.as_tensor(np.ascontiguousarray(ref_clip["robot"]["body_pos_w"][:, 7], dtype=np.float32)),
+            "anchor_quat_w": torch.as_tensor(np.ascontiguousarray(ref_clip["robot"]["body_quat_w"][:, 7], dtype=np.float32)),
+            "obj_pos_w": torch.as_tensor(np.ascontiguousarray(ref_clip["obj"]["obj_trans"], dtype=np.float32)),
+            "obj_quat_w": torch.as_tensor(obj_quats_all),
+            "obj_lin_vel_w": torch.as_tensor(np.ascontiguousarray(ref_clip["obj"]["obj_lin_vel"], dtype=np.float32)),
+            "obj_ang_vel_w": torch.as_tensor(np.ascontiguousarray(ref_clip["obj"]["obj_ang_vel"], dtype=np.float32)),
+        }
+
+    # Single-env CPU MLP inference is faster and avoids fighting MuJoCo's render thread when capped to 1 thread
+    prev_torch_threads: int | None = None
+    if torch is not None:
+        try:
+            prev_torch_threads = int(torch.get_num_threads())
+            torch.set_num_threads(1)
+        except Exception:
+            prev_torch_threads = None
+
+    # Enable 1 ms Windows timer resolution during realtime playback so sleep never quantizes to 15.6 ms ticks
+    winmm_active = False
+    if viewer_ctx is not None and cfg.realtime:
+        try:
+            import ctypes
+            if hasattr(ctypes, "windll") and hasattr(ctypes.windll, "winmm"):
+                ctypes.windll.winmm.timeBeginPeriod(1)
+                winmm_active = True
+        except Exception:
+            winmm_active = False
+
+    step_period_s = CTRL_DT / max(float(cfg.speed), 0.05)
+    next_tick = time.perf_counter()
+
     try:
         for step_idx in range(n_steps):
+            if viewer_ctx is not None and not viewer_ctx.is_running():
+                break
             s84 = _pack_state_84()
-            body_pos_w = torch.tensor(data.xpos[tracked_body_ids], dtype=torch.float32).unsqueeze(0) if torch is not None else None
-            body_quat_w = torch.tensor(data.xquat[tracked_body_ids], dtype=torch.float32).unsqueeze(0) if torch is not None else None
+            body_pos_w = torch.as_tensor(np.asarray(data.xpos[tracked_body_ids], dtype=np.float32)).unsqueeze(0) if torch is not None else None
+            body_quat_w = torch.as_tensor(np.asarray(data.xquat[tracked_body_ids], dtype=np.float32)).unsqueeze(0) if torch is not None else None
 
             if cfg.stage == "reference":
                 if ref_clip is not None:
@@ -462,18 +547,18 @@ def run_mujoco_verification(
                 obs_vec = s84
             elif cfg.stage == "refiner":
                 assert policy is not None
-                T_ref = ref_clip["robot"]["joint_pos"].shape[0] if ref_clip is not None else 1
-                f_idxs = [min(T_ref - 1, step_idx + k) for k in range(FUTURE_FRAMES)]
-                if ref_clip is not None:
+                if pre_ref is not None:
+                    T_ref = pre_ref["T"]
+                    f_idxs = [min(T_ref - 1, step_idx + k) for k in range(FUTURE_FRAMES)]
                     f_ref = RefinerFutureRef(
-                        joint_pos=torch.tensor(ref_clip["robot"]["joint_pos"][f_idxs], dtype=torch.float32).unsqueeze(0),
-                        joint_vel=torch.tensor(ref_clip["robot"]["joint_vel"][f_idxs], dtype=torch.float32).unsqueeze(0),
-                        anchor_pos_w=torch.tensor(ref_clip["robot"]["body_pos_w"][f_idxs, 7], dtype=torch.float32).unsqueeze(0),
-                        anchor_quat_w=torch.tensor(ref_clip["robot"]["body_quat_w"][f_idxs, 7], dtype=torch.float32).unsqueeze(0),
-                        obj_pos_w=torch.tensor(ref_clip["obj"]["obj_trans"][f_idxs], dtype=torch.float32).unsqueeze(0),
-                        obj_quat_w=torch.tensor([_rotmat_to_quat_wxyz_np(ref_clip["obj"]["obj_rot"][i]) for i in f_idxs], dtype=torch.float32).unsqueeze(0),
-                        obj_lin_vel_w=torch.tensor(ref_clip["obj"]["obj_lin_vel"][f_idxs], dtype=torch.float32).unsqueeze(0),
-                        obj_ang_vel_w=torch.tensor(ref_clip["obj"]["obj_ang_vel"][f_idxs], dtype=torch.float32).unsqueeze(0),
+                        joint_pos=pre_ref["joint_pos"][f_idxs].unsqueeze(0),
+                        joint_vel=pre_ref["joint_vel"][f_idxs].unsqueeze(0),
+                        anchor_pos_w=pre_ref["anchor_pos_w"][f_idxs].unsqueeze(0),
+                        anchor_quat_w=pre_ref["anchor_quat_w"][f_idxs].unsqueeze(0),
+                        obj_pos_w=pre_ref["obj_pos_w"][f_idxs].unsqueeze(0),
+                        obj_quat_w=pre_ref["obj_quat_w"][f_idxs].unsqueeze(0),
+                        obj_lin_vel_w=pre_ref["obj_lin_vel_w"][f_idxs].unsqueeze(0),
+                        obj_ang_vel_w=pre_ref["obj_ang_vel_w"][f_idxs].unsqueeze(0),
                     )
                 else:
                     f_ref = RefinerFutureRef(
@@ -515,7 +600,7 @@ def run_mujoco_verification(
                     )
                     tg_pb, tg_qb = subtract_frame_transforms(anc_p, anc_q, t_pos_t, t_quat_t)
                     pg = quat_apply_inv(st_t[:, 3:7], torch.tensor([[0.0, 0.0, -1.0]], dtype=torch.float32))
-                    jp = st_t[:, 7:36]
+                    jp = st_t[:, 7:36][:, sdk_to_sim_idx] if sdk_to_sim_idx is not None else st_t[:, 7:36]
 
                     if step_idx == 0:
                         init_cmd = torch.zeros(1, GENERATOR_CMD_DIM)
@@ -543,10 +628,13 @@ def run_mujoco_verification(
                             gen_cmd_chunk = generator_wrapper.predict(GeneratorObs(**gen_obs_buf))
                             gen_chunk_step = 0
 
-                    cmd_t = gen_cmd_chunk[:, min(gen_chunk_step, gen_cmd_chunk.shape[1] - 1), :]
+                    cmd_gen = gen_cmd_chunk[:, min(gen_chunk_step, gen_cmd_chunk.shape[1] - 1), :]
                     gen_exec_hist[:, :-1] = gen_exec_hist[:, 1:].clone()
-                    gen_exec_hist[:, -1] = cmd_t
+                    gen_exec_hist[:, -1] = cmd_gen
                     gen_chunk_step += 1
+                    cmd_t = cmd_gen.clone()
+                    if sim_to_sdk_idx is not None:
+                        cmd_t[:, 0:29] = cmd_gen[:, 0:29][:, sim_to_sdk_idx]
                 else:
                     cmd_36 = np.zeros(GENERATOR_CMD_DIM, dtype=np.float32)
                     if ref_clip is not None:
@@ -590,7 +678,8 @@ def run_mujoco_verification(
                 for _ in range(SUBSTEPS_PER_CTRL):
                     _record_substep()
             else:
-                q_target = default_q + action_scale * action.astype(np.float64)
+                action_sdk = action[sim_to_sdk_idx] if (cfg.stage != "reference" and sim_to_sdk_idx is not None) else action
+                q_target = default_q + action_scale * action_sdk.astype(np.float64)
                 for _ in range(SUBSTEPS_PER_CTRL):
                     q_cur = np.array([data.qpos[a] for a in joint_qpos_adrs], dtype=np.float64)
                     qd_cur = np.array([data.qvel[a] for a in joint_qvel_adrs], dtype=np.float64)
@@ -654,33 +743,85 @@ def run_mujoco_verification(
                     )
                     frames.append(renderer.render().copy())
                 if viewer_ctx is not None:
-                    append_video_style_overlays(
-                        viewer_ctx.user_scn,
-                        left_hand_pts=lh_p,
-                        right_hand_pts=rh_p,
-                        left_foot_pts=lf_p,
-                        right_foot_pts=rf_p,
-                        box_pts=bx_p,
-                        waypoint_pos=wp_pos,
-                        reset_scene=True,
-                    )
+                    with viewer_ctx.lock():
+                        append_video_style_overlays(
+                            viewer_ctx.user_scn,
+                            left_hand_pts=lh_p,
+                            right_hand_pts=rh_p,
+                            left_foot_pts=lf_p,
+                            right_foot_pts=rf_p,
+                            box_pts=bx_p,
+                            waypoint_pos=wp_pos,
+                            reset_scene=True,
+                        )
                     viewer_ctx.sync()
                     if cfg.realtime:
-                        time.sleep(CTRL_DT)
+                        next_tick += step_period_s
+                        rem = next_tick - time.perf_counter()
+                        if rem > 0.0025:
+                            time.sleep(rem - 0.0015)
+                        while time.perf_counter() < next_tick:
+                            pass
+                        if rem < -0.1:
+                            next_tick = time.perf_counter()
     finally:
+        if winmm_active:
+            try:
+                import ctypes
+                ctypes.windll.winmm.timeEndPeriod(1)
+            except Exception:
+                pass
+        if prev_torch_threads is not None and torch is not None:
+            try:
+                torch.set_num_threads(prev_torch_threads)
+            except Exception:
+                pass
         if renderer is not None:
             renderer.close()
         if viewer_ctx is not None:
             viewer_ctx.close()
 
     if cfg.record_mp4 and frames:
-        import imageio
-
         out_mp4 = Path(cfg.record_mp4)
         out_mp4.parent.mkdir(parents=True, exist_ok=True)
-        with imageio.get_writer(str(out_mp4), fps=cfg.fps, codec="libx264") as writer:
-            for fr in frames:
-                writer.append_data(fr)
+        wrote_mp4 = False
+        try:
+            import av
+
+            h_fr, w_fr = frames[0].shape[:2]
+            with av.open(str(out_mp4), mode="w") as container:
+                stream = container.add_stream("h264", rate=int(cfg.fps))
+                stream.width = int(w_fr)
+                stream.height = int(h_fr)
+                stream.pix_fmt = "yuv420p"
+                stream.options = {"crf": "20", "preset": "fast"}
+                for fr in frames:
+                    vframe = av.VideoFrame.from_ndarray(np.ascontiguousarray(fr), format="rgb24")
+                    for pkt in stream.encode(vframe):
+                        container.mux(pkt)
+                for pkt in stream.encode():
+                    container.mux(pkt)
+            wrote_mp4 = True
+        except Exception:
+            pass
+        if not wrote_mp4:
+            try:
+                import imageio.v2 as imageio
+
+                with imageio.get_writer(
+                    str(out_mp4), format="FFMPEG", fps=cfg.fps, codec="libx264", pixelformat="yuv420p", macro_block_size=1
+                ) as writer:
+                    for fr in frames:
+                        writer.append_data(np.ascontiguousarray(fr))
+                wrote_mp4 = True
+            except Exception:
+                import cv2
+
+                h_fr, w_fr = frames[0].shape[:2]
+                vw = cv2.VideoWriter(str(out_mp4), cv2.VideoWriter_fourcc(*"mp4v"), float(cfg.fps), (w_fr, h_fr))
+                for fr in frames:
+                    vw.write(cv2.cvtColor(np.ascontiguousarray(fr), cv2.COLOR_RGB2BGR))
+                vw.release()
 
     fixed_tq = (
         tuple(float(x) for x in ref_clip["fixed_target_quat"])
@@ -713,6 +854,33 @@ def run_mujoco_verification(
         if dump_cand.is_file():
             parity_result = compare_cross_engine_parity(logged_obs, logged_acts, dump_cand, atol=cfg.parity_atol)
 
+    # Compute human-readable tracking summary alongside 5-stage physical qualification
+    states_arr = np.asarray(trace_states, dtype=np.float64)
+    ctrl_states = states_arr[SUBSTEPS_PER_CTRL - 1 :: SUBSTEPS_PER_CTRL] if len(states_arr) >= SUBSTEPS_PER_CTRL else states_arr
+    pelvis_z_arr = ctrl_states[:, 2] if len(ctrl_states) else np.array([0.0])
+    box_z_arr = ctrl_states[:, 73] if len(ctrl_states) else np.array([0.0])
+    tracking_summary: dict[str, Any] = {
+        "clip": ref_clip["clip_dir"].name if ref_clip is not None else None,
+        "joint_order": "isaaclab_bfs" if sim_to_sdk_idx is not None else "sdk",
+        "min_pelvis_z_m": round(float(np.min(pelvis_z_arr)), 4),
+        "final_pelvis_z_m": round(float(pelvis_z_arr[-1]), 4),
+        "max_box_z_m": round(float(np.max(box_z_arr)), 4),
+        "box_lift_gain_m": round(float(np.max(box_z_arr) - float(b_start[2])), 4),
+        "box_xy_disp_m": round(float(np.linalg.norm(ctrl_states[-1, 71:73] - np.asarray(b_start[:2]))), 4) if len(ctrl_states) else 0.0,
+    }
+    if ref_clip is not None and len(ctrl_states) > 0:
+        n_cmp = min(len(ctrl_states), int(ref_clip["robot"]["joint_pos"].shape[0]))
+        j_err = np.linalg.norm(ctrl_states[:n_cmp, 7:36] - ref_clip["robot"]["joint_pos"][:n_cmp], axis=-1)
+        p_err = np.linalg.norm(ctrl_states[:n_cmp, 0:3] - ref_clip["robot"]["body_pos_w"][:n_cmp, 0], axis=-1)
+        o_err = np.linalg.norm(ctrl_states[:n_cmp, 71:74] - ref_clip["obj"]["obj_trans"][:n_cmp], axis=-1)
+        tracking_summary.update({
+            "mean_pelvis_pos_err_m": round(float(np.mean(p_err)), 4),
+            "mean_joint_pos_err_rad": round(float(np.mean(j_err)), 4),
+            "mean_obj_pos_err_m": round(float(np.mean(o_err)), 4),
+            "steps_before_obj_err_030m": int(np.argmax(o_err > 0.30)) if np.any(o_err > 0.30) else int(n_cmp),
+            "steps_before_fall_z045m": int(np.argmax(pelvis_z_arr < 0.45)) if np.any(pelvis_z_arr < 0.45) else int(len(pelvis_z_arr)),
+        })
+
     report = {
         "schema_version": "mujoco_verify_report_v1",
         "stage": cfg.stage,
@@ -722,6 +890,7 @@ def run_mujoco_verification(
         "control_steps": len(logged_acts),
         "substeps_200hz": len(trace_states),
         "recorded_mp4": cfg.record_mp4 if frames else None,
+        "tracking": tracking_summary,
         "qualification": qual.to_dict(),
         "parity": parity_result,
     }

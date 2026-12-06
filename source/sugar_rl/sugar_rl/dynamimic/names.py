@@ -84,6 +84,76 @@ def build_joint_order_maps(sim_joint_names: Sequence[str]) -> tuple[list[int], l
     sim_to_sdk_idx = [sim_index[name] for name in JOINT_SDK_NAMES]
     return sdk_to_sim_idx, sim_to_sdk_idx
 
+
+# Exact PhysX / IsaacLab articulation BFS joint order for g1_29dof_rev_1_0_with_rubber_hand.urdf
+JOINT_ISAACLAB_BFS_NAMES: tuple[str, ...] = (
+    "left_hip_pitch_joint",
+    "right_hip_pitch_joint",
+    "waist_yaw_joint",
+    "left_hip_roll_joint",
+    "right_hip_roll_joint",
+    "waist_roll_joint",
+    "left_hip_yaw_joint",
+    "right_hip_yaw_joint",
+    "waist_pitch_joint",
+    "left_knee_joint",
+    "right_knee_joint",
+    "left_shoulder_pitch_joint",
+    "right_shoulder_pitch_joint",
+    "left_ankle_pitch_joint",
+    "right_ankle_pitch_joint",
+    "left_shoulder_roll_joint",
+    "right_shoulder_roll_joint",
+    "left_ankle_roll_joint",
+    "right_ankle_roll_joint",
+    "left_shoulder_yaw_joint",
+    "right_shoulder_yaw_joint",
+    "left_elbow_joint",
+    "right_elbow_joint",
+    "left_wrist_roll_joint",
+    "right_wrist_roll_joint",
+    "left_wrist_pitch_joint",
+    "right_wrist_pitch_joint",
+    "left_wrist_yaw_joint",
+    "right_wrist_yaw_joint",
+)
+
+
+def get_isaaclab_bfs_joint_maps(urdf_path: str | Path | None = None) -> tuple[list[int], list[int]]:
+    """Return ``(sdk_to_sim_idx, sim_to_sdk_idx)`` for IsaacLab's URDF BFS articulation joint order."""
+    if urdf_path is not None and Path(urdf_path).is_file():
+        import xml.etree.ElementTree as ET
+        from collections import defaultdict, deque
+
+        root = ET.parse(str(urdf_path)).getroot()
+        children: dict[str, list[tuple[str, str, str]]] = defaultdict(list)
+        child_links: set[str] = set()
+        all_links: set[str] = set()
+        for j in root.findall("joint"):
+            jtype = j.attrib.get("type", "")
+            p_el = j.find("parent")
+            c_el = j.find("child")
+            if p_el is None or c_el is None:
+                continue
+            p_lnk = p_el.attrib["link"]
+            c_lnk = c_el.attrib["link"]
+            children[p_lnk].append((j.attrib["name"], jtype, c_lnk))
+            child_links.add(c_lnk)
+            all_links.add(p_lnk)
+            all_links.add(c_lnk)
+        roots = [lnk for lnk in all_links if lnk not in child_links]
+        q = deque(roots)
+        bfs_names: list[str] = []
+        while q:
+            lnk = q.popleft()
+            for jname, jtype, c_lnk in children[lnk]:
+                if jtype in ("revolute", "continuous", "prismatic"):
+                    bfs_names.append(jname)
+                q.append(c_lnk)
+        if len(bfs_names) == NUM_JOINTS:
+            return build_joint_order_maps(bfs_names)
+    return build_joint_order_maps(JOINT_ISAACLAB_BFS_NAMES)
+
 # 14 tracked bodies (matches base_refiner_env_cfg.py / base_tracker_env_cfg.py)
 TRACKED_BODY_NAMES: tuple[str, ...] = (
     "pelvis",

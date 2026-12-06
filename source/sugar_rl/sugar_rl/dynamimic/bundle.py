@@ -245,8 +245,8 @@ def _detect_checkpoint_kind(ckpt_path: Path) -> str:
         return "tracker"
     if "refiner" in name or "teacher" in name:
         return "refiner"
-    # Fallback: check parent folder names
-    parents = " ".join(p.name.lower() for p in ckpt_path.parents[:3])
+    # Fallback: check parent folder names (list() for Python 3.9 Path.parents compatibility)
+    parents = " ".join(p.name.lower() for p in list(ckpt_path.parents)[:3])
     if "generator" in parents or "sugar_il" in parents:
         return "generator"
     if "tracker" in parents:

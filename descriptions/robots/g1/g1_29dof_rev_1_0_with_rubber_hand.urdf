@@ -783,6 +783,12 @@
       </geometry>
       <material name="white"/>
     </visual>
+    <collision>
+      <origin xyz="0.062 -0.020 0.004" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.104 0.036 0.084"/>
+      </geometry>
+    </collision>
   </link>
   <link name="right_shoulder_pitch_link">
     <inertial>
@@ -991,5 +997,11 @@
       </geometry>
       <material name="white"/>
     </visual>
+    <collision>
+      <origin xyz="0.062 0.020 0.004" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.104 0.036 0.084"/>
+      </geometry>
+    </collision>
   </link>
 </robot>

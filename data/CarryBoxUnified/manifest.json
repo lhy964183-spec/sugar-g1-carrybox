@@ -17,13 +17,13 @@
         "clip_name": "data_140",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.143113829414449,
-          -1.0092540792658444,
+          4.152964557269404,
+          -1.0109754626419705,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 615,
+        "num_frames": 681,
         "parent_id": "sub8_clip_000",
         "split": "test",
         "subject": "sub8"
@@ -35,13 +35,13 @@
         "clip_name": "data_141",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.143113829414449,
-          1.0092540792658444,
+          4.152964557269404,
+          1.0109754626419705,
           0.14
         ],
         "mirror_source_clip": "data_140",
         "mirrored": true,
-        "num_frames": 615,
+        "num_frames": 681,
         "parent_id": "sub8_clip_000",
         "split": "test",
         "subject": "sub8"
@@ -53,13 +53,13 @@
         "clip_name": "data_142",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.80381432301838,
-          0.7702862779275372,
+          4.81376336136214,
+          0.7712945616348329,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 665,
+        "num_frames": 731,
         "parent_id": "sub8_clip_001",
         "split": "test",
         "subject": "sub8"
@@ -71,13 +71,13 @@
         "clip_name": "data_143",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.80381432301838,
-          -0.7702862779275372,
+          4.81376336136214,
+          -0.7712945616348329,
           0.14
         ],
         "mirror_source_clip": "data_142",
         "mirrored": true,
-        "num_frames": 665,
+        "num_frames": 731,
         "parent_id": "sub8_clip_001",
         "split": "test",
         "subject": "sub8"
@@ -89,13 +89,13 @@
         "clip_name": "data_144",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.349153579596841,
-          0.13024646283097985,
+          4.359086375006317,
+          0.13140386308737062,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 640,
+        "num_frames": 706,
         "parent_id": "sub8_clip_002",
         "split": "test",
         "subject": "sub8"
@@ -107,13 +107,13 @@
         "clip_name": "data_145",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.349153579596841,
-          -0.13024646283097985,
+          4.359086375006317,
+          -0.13140386308737062,
           0.14
         ],
         "mirror_source_clip": "data_144",
         "mirrored": true,
-        "num_frames": 640,
+        "num_frames": 706,
         "parent_id": "sub8_clip_002",
         "split": "test",
         "subject": "sub8"
@@ -125,13 +125,13 @@
         "clip_name": "data_146",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.4976729324041487,
-          -0.042965776233727215,
+          3.5075736919842813,
+          -0.04437110884076584,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 552,
+        "num_frames": 618,
         "parent_id": "sub8_clip_003",
         "split": "test",
         "subject": "sub8"
@@ -143,13 +143,13 @@
         "clip_name": "data_147",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.4976729324041487,
-          0.042965776233727215,
+          3.5075736919842813,
+          0.04437110884076584,
           0.14
         ],
         "mirror_source_clip": "data_146",
         "mirrored": true,
-        "num_frames": 552,
+        "num_frames": 618,
         "parent_id": "sub8_clip_003",
         "split": "test",
         "subject": "sub8"
@@ -161,13 +161,13 @@
         "clip_name": "data_148",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.343075407519497,
-          -0.1957805010703574,
+          4.35305741291885,
+          -0.19638014113515187,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 615,
+        "num_frames": 681,
         "parent_id": "sub8_clip_004",
         "split": "test",
         "subject": "sub8"
@@ -179,13 +179,13 @@
         "clip_name": "data_149",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.343075407519497,
-          0.1957805010703574,
+          4.35305741291885,
+          0.19638014113515187,
           0.14
         ],
         "mirror_source_clip": "data_148",
         "mirrored": true,
-        "num_frames": 615,
+        "num_frames": 681,
         "parent_id": "sub8_clip_004",
         "split": "test",
         "subject": "sub8"
@@ -197,13 +197,13 @@
         "clip_name": "data_150",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.439444481434025,
-          0.14775891264142454,
+          4.449444401434132,
+          0.14779891253475796,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 637,
+        "num_frames": 703,
         "parent_id": "sub8_clip_005",
         "split": "test",
         "subject": "sub8"
@@ -215,13 +215,13 @@
         "clip_name": "data_151",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.439444481434025,
-          -0.14775891264142454,
+          4.449444401434132,
+          -0.14779891253475796,
           0.14
         ],
         "mirror_source_clip": "data_150",
         "mirrored": true,
-        "num_frames": 637,
+        "num_frames": 703,
         "parent_id": "sub8_clip_005",
         "split": "test",
         "subject": "sub8"
@@ -233,13 +233,13 @@
         "clip_name": "data_152",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.259658559797477,
-          -0.9138107427356256,
+          3.269397498654055,
+          -0.9160807801687626,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 552,
+        "num_frames": 618,
         "parent_id": "sub8_clip_006",
         "split": "test",
         "subject": "sub8"
@@ -251,13 +251,13 @@
         "clip_name": "data_153",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.259658559797477,
-          0.9138107427356256,
+          3.269397498654055,
+          0.9160807801687626,
           0.14
         ],
         "mirror_source_clip": "data_152",
         "mirrored": true,
-        "num_frames": 552,
+        "num_frames": 618,
         "parent_id": "sub8_clip_006",
         "split": "test",
         "subject": "sub8"
@@ -271,13 +271,13 @@
         "clip_name": "data_000",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.0968704189981278,
-          -0.6133217817217669,
+          3.1066730665691846,
+          -0.6152986733722259,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 527,
+        "num_frames": 593,
         "parent_id": "sub16_clip_000",
         "split": "train",
         "subject": "sub16"
@@ -289,13 +289,13 @@
         "clip_name": "data_001",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.0968704189981278,
-          0.6133217817217669,
+          3.1066730665691846,
+          0.6152986733722259,
           0.14
         ],
         "mirror_source_clip": "data_000",
         "mirrored": true,
-        "num_frames": 527,
+        "num_frames": 593,
         "parent_id": "sub16_clip_000",
         "split": "train",
         "subject": "sub16"
@@ -307,13 +307,13 @@
         "clip_name": "data_002",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.4287880369298493,
-          0.13332140790867203,
+          3.4387851570680867,
+          0.13356138486933555,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 527,
+        "num_frames": 593,
         "parent_id": "sub12_clip_001",
         "split": "train",
         "subject": "sub12"
@@ -325,13 +325,13 @@
         "clip_name": "data_003",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.4287880369298493,
-          -0.13332140790867203,
+          3.4387851570680867,
+          -0.13356138486933555,
           0.14
         ],
         "mirror_source_clip": "data_002",
         "mirrored": true,
-        "num_frames": 527,
+        "num_frames": 593,
         "parent_id": "sub12_clip_001",
         "split": "train",
         "subject": "sub12"
@@ -343,13 +343,13 @@
         "clip_name": "data_004",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.385228715321115,
-          -0.34538980054877744,
+          4.395144334258263,
+          -0.34668614197497427,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 618,
+        "num_frames": 684,
         "parent_id": "sub3_clip_002",
         "split": "train",
         "subject": "sub3"
@@ -361,13 +361,13 @@
         "clip_name": "data_005",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.385228715321115,
-          0.34538980054877744,
+          4.395144334258263,
+          0.34668614197497427,
           0.14
         ],
         "mirror_source_clip": "data_004",
         "mirrored": true,
-        "num_frames": 618,
+        "num_frames": 684,
         "parent_id": "sub3_clip_002",
         "split": "train",
         "subject": "sub3"
@@ -379,13 +379,13 @@
         "clip_name": "data_006",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.342264618730491,
-          0.8176388067981667,
+          3.3521416266780815,
+          0.8192023649209191,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 543,
+        "num_frames": 609,
         "parent_id": "sub7_clip_003",
         "split": "train",
         "subject": "sub7"
@@ -397,13 +397,13 @@
         "clip_name": "data_007",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.342264618730491,
-          -0.8176388067981667,
+          3.3521416266780815,
+          -0.8192023649209191,
           0.14
         ],
         "mirror_source_clip": "data_006",
         "mirrored": true,
-        "num_frames": 543,
+        "num_frames": 609,
         "parent_id": "sub7_clip_003",
         "split": "train",
         "subject": "sub7"
@@ -415,13 +415,13 @@
         "clip_name": "data_008",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.159143963423343,
-          0.7491104668332738,
+          4.168857343171863,
+          0.7514874930975453,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 618,
+        "num_frames": 684,
         "parent_id": "sub16_clip_004",
         "split": "train",
         "subject": "sub16"
@@ -433,13 +433,13 @@
         "clip_name": "data_009",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.159143963423343,
-          -0.7491104668332738,
+          4.168857343171863,
+          -0.7514874930975453,
           0.14
         ],
         "mirror_source_clip": "data_008",
         "mirrored": true,
-        "num_frames": 618,
+        "num_frames": 684,
         "parent_id": "sub16_clip_004",
         "split": "train",
         "subject": "sub16"
@@ -451,13 +451,13 @@
         "clip_name": "data_010",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.723679999887032,
-          -0.5563921806309403,
+          4.7334561202784435,
+          -0.5584963360654588,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 687,
+        "num_frames": 753,
         "parent_id": "sub12_clip_005",
         "split": "train",
         "subject": "sub12"
@@ -469,13 +469,13 @@
         "clip_name": "data_011",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.723679999887032,
-          0.5563921806309403,
+          4.7334561202784435,
+          0.5584963360654588,
           0.14
         ],
         "mirror_source_clip": "data_010",
         "mirrored": true,
-        "num_frames": 687,
+        "num_frames": 753,
         "parent_id": "sub12_clip_005",
         "split": "train",
         "subject": "sub12"
@@ -487,13 +487,13 @@
         "clip_name": "data_012",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.527310133030518,
-          0.4807049255210787,
+          3.537133932916994,
+          0.48257387062205814,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 549,
+        "num_frames": 615,
         "parent_id": "sub3_clip_006",
         "split": "train",
         "subject": "sub3"
@@ -505,13 +505,13 @@
         "clip_name": "data_013",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.527310133030518,
-          -0.4807049255210787,
+          3.537133932916994,
+          -0.48257387062205814,
           0.14
         ],
         "mirror_source_clip": "data_012",
         "mirrored": true,
-        "num_frames": 549,
+        "num_frames": 615,
         "parent_id": "sub3_clip_006",
         "split": "train",
         "subject": "sub3"
@@ -523,13 +523,13 @@
         "clip_name": "data_014",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.085387409764406,
-          -0.707226775609122,
+          4.09536429867194,
+          -0.7079062516769363,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 618,
+        "num_frames": 684,
         "parent_id": "sub7_clip_007",
         "split": "train",
         "subject": "sub7"
@@ -541,13 +541,13 @@
         "clip_name": "data_015",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.085387409764406,
-          0.707226775609122,
+          4.09536429867194,
+          0.7079062516769363,
           0.14
         ],
         "mirror_source_clip": "data_014",
         "mirrored": true,
-        "num_frames": 618,
+        "num_frames": 684,
         "parent_id": "sub7_clip_007",
         "split": "train",
         "subject": "sub7"
@@ -559,13 +559,13 @@
         "clip_name": "data_016",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.4376181526834895,
-          -0.5898130520266156,
+          3.4474343982192024,
+          -0.5917212772708129,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 546,
+        "num_frames": 612,
         "parent_id": "sub16_clip_008",
         "split": "train",
         "subject": "sub16"
@@ -577,13 +577,13 @@
         "clip_name": "data_017",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.4376181526834895,
-          0.5898130520266156,
+          3.4474343982192024,
+          0.5917212772708129,
           0.14
         ],
         "mirror_source_clip": "data_016",
         "mirrored": true,
-        "num_frames": 546,
+        "num_frames": 612,
         "parent_id": "sub16_clip_008",
         "split": "train",
         "subject": "sub16"
@@ -595,13 +595,13 @@
         "clip_name": "data_018",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.929443810459238,
-          0.9213014384247866,
+          3.939228269241085,
+          0.9233664726487969,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 596,
+        "num_frames": 662,
         "parent_id": "sub12_clip_009",
         "split": "train",
         "subject": "sub12"
@@ -613,13 +613,13 @@
         "clip_name": "data_019",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.929443810459238,
-          -0.9213014384247866,
+          3.939228269241085,
+          -0.9233664726487969,
           0.14
         ],
         "mirror_source_clip": "data_018",
         "mirrored": true,
-        "num_frames": 596,
+        "num_frames": 662,
         "parent_id": "sub12_clip_009",
         "split": "train",
         "subject": "sub12"
@@ -631,13 +631,13 @@
         "clip_name": "data_020",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.2634117340489244,
-          0.4133870511660833,
+          3.273411329051658,
+          0.41347704995108825,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 549,
+        "num_frames": 615,
         "parent_id": "sub3_clip_010",
         "split": "train",
         "subject": "sub3"
@@ -649,13 +649,13 @@
         "clip_name": "data_021",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.2634117340489244,
-          -0.4133870511660833,
+          3.273411329051658,
+          -0.41347704995108825,
           0.14
         ],
         "mirror_source_clip": "data_020",
         "mirrored": true,
-        "num_frames": 549,
+        "num_frames": 615,
         "parent_id": "sub3_clip_010",
         "split": "train",
         "subject": "sub3"
@@ -667,13 +667,13 @@
         "clip_name": "data_022",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          2.70206928479585,
-          -0.059174151137496966,
+          2.712017309881552,
+          -0.05815591889765753,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 480,
+        "num_frames": 546,
         "parent_id": "sub7_clip_011",
         "split": "train",
         "subject": "sub7"
@@ -685,13 +685,13 @@
         "clip_name": "data_023",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          2.70206928479585,
-          0.059174151137496966,
+          2.712017309881552,
+          0.05815591889765753,
           0.14
         ],
         "mirror_source_clip": "data_022",
         "mirrored": true,
-        "num_frames": 480,
+        "num_frames": 546,
         "parent_id": "sub7_clip_011",
         "split": "train",
         "subject": "sub7"
@@ -703,13 +703,13 @@
         "clip_name": "data_024",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.8288349536815307,
-          0.07554401013018751,
+          3.838834548684264,
+          0.07545401134518259,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 565,
+        "num_frames": 631,
         "parent_id": "sub16_clip_012",
         "split": "train",
         "subject": "sub16"
@@ -721,13 +721,13 @@
         "clip_name": "data_025",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.8288349536815307,
-          -0.07554401013018751,
+          3.838834548684264,
+          -0.07545401134518259,
           0.14
         ],
         "mirror_source_clip": "data_024",
         "mirrored": true,
-        "num_frames": 565,
+        "num_frames": 631,
         "parent_id": "sub16_clip_012",
         "split": "train",
         "subject": "sub16"
@@ -739,13 +739,13 @@
         "clip_name": "data_026",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.7822845813512083,
-          0.057274302029040436,
+          3.792283456372302,
+          0.05712430765397716,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 577,
+        "num_frames": 643,
         "parent_id": "sub12_clip_013",
         "split": "train",
         "subject": "sub12"
@@ -757,13 +757,13 @@
         "clip_name": "data_027",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.7822845813512083,
-          -0.057274302029040436,
+          3.792283456372302,
+          -0.05712430765397716,
           0.14
         ],
         "mirror_source_clip": "data_026",
         "mirrored": true,
-        "num_frames": 577,
+        "num_frames": 643,
         "parent_id": "sub12_clip_013",
         "split": "train",
         "subject": "sub12"
@@ -775,13 +775,13 @@
         "clip_name": "data_028",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.9326336424894475,
-          0.46143509725776294,
+          4.9425975392344705,
+          0.46228407408578703,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 712,
+        "num_frames": 778,
         "parent_id": "sub3_clip_014",
         "split": "train",
         "subject": "sub3"
@@ -793,13 +793,13 @@
         "clip_name": "data_029",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.9326336424894475,
-          -0.46143509725776294,
+          4.9425975392344705,
+          -0.46228407408578703,
           0.14
         ],
         "mirror_source_clip": "data_028",
         "mirrored": true,
-        "num_frames": 712,
+        "num_frames": 778,
         "parent_id": "sub3_clip_014",
         "split": "train",
         "subject": "sub3"
@@ -811,13 +811,13 @@
         "clip_name": "data_030",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.7258651603078667,
-          0.7263255518044467,
+          3.7356814058435797,
+          0.728233777048644,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 599,
+        "num_frames": 665,
         "parent_id": "sub7_clip_015",
         "split": "train",
         "subject": "sub7"
@@ -829,13 +829,13 @@
         "clip_name": "data_031",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.7258651603078667,
-          -0.7263255518044467,
+          3.7356814058435797,
+          -0.728233777048644,
           0.14
         ],
         "mirror_source_clip": "data_030",
         "mirrored": true,
-        "num_frames": 599,
+        "num_frames": 665,
         "parent_id": "sub7_clip_015",
         "split": "train",
         "subject": "sub7"
@@ -847,13 +847,13 @@
         "clip_name": "data_032",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.383936886680396,
-          0.05584932375408494,
+          3.393906482100209,
+          0.05662853307464796,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 546,
+        "num_frames": 612,
         "parent_id": "sub16_clip_016",
         "split": "train",
         "subject": "sub16"
@@ -865,13 +865,13 @@
         "clip_name": "data_033",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.383936886680396,
-          -0.05584932375408494,
+          3.393906482100209,
+          -0.05662853307464796,
           0.14
         ],
         "mirror_source_clip": "data_032",
         "mirrored": true,
-        "num_frames": 546,
+        "num_frames": 612,
         "parent_id": "sub16_clip_016",
         "split": "train",
         "subject": "sub16"
@@ -883,13 +883,13 @@
         "clip_name": "data_034",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.7318595371347807,
-          0.8207961958343755,
+          3.741637756793217,
+          0.8228905740980542,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 593,
+        "num_frames": 659,
         "parent_id": "sub12_clip_017",
         "split": "train",
         "subject": "sub12"
@@ -901,13 +901,13 @@
         "clip_name": "data_035",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.7318595371347807,
-          -0.8207961958343755,
+          3.741637756793217,
+          -0.8228905740980542,
           0.14
         ],
         "mirror_source_clip": "data_034",
         "mirrored": true,
-        "num_frames": 593,
+        "num_frames": 659,
         "parent_id": "sub12_clip_017",
         "split": "train",
         "subject": "sub12"
@@ -919,13 +919,13 @@
         "clip_name": "data_036",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.3068438954799224,
-          0.5234381061091824,
+          3.316725549648343,
+          0.5249720262165325,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 549,
+        "num_frames": 615,
         "parent_id": "sub3_clip_018",
         "split": "train",
         "subject": "sub3"
@@ -937,13 +937,13 @@
         "clip_name": "data_037",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.3068438954799224,
-          -0.5234381061091824,
+          3.316725549648343,
+          -0.5249720262165325,
           0.14
         ],
         "mirror_source_clip": "data_036",
         "mirrored": true,
-        "num_frames": 549,
+        "num_frames": 615,
         "parent_id": "sub3_clip_018",
         "split": "train",
         "subject": "sub3"
@@ -955,13 +955,13 @@
         "clip_name": "data_038",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.146757702196958,
-          1.179748091445882,
+          4.156542160978805,
+          1.1818131256698923,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 621,
+        "num_frames": 687,
         "parent_id": "sub7_clip_019",
         "split": "train",
         "subject": "sub7"
@@ -973,13 +973,13 @@
         "clip_name": "data_039",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.146757702196958,
-          -1.179748091445882,
+          4.156542160978805,
+          -1.1818131256698923,
           0.14
         ],
         "mirror_source_clip": "data_038",
         "mirrored": true,
-        "num_frames": 621,
+        "num_frames": 687,
         "parent_id": "sub7_clip_019",
         "split": "train",
         "subject": "sub7"
@@ -991,13 +991,13 @@
         "clip_name": "data_040",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.3552026541985636,
-          0.17653370573041294,
+          3.365199774336801,
+          0.17629372876974939,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 552,
+        "num_frames": 618,
         "parent_id": "sub16_clip_020",
         "split": "train",
         "subject": "sub16"
@@ -1009,13 +1009,13 @@
         "clip_name": "data_041",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.3552026541985636,
-          -0.17653370573041294,
+          3.365199774336801,
+          -0.17629372876974939,
           0.14
         ],
         "mirror_source_clip": "data_040",
         "mirrored": true,
-        "num_frames": 552,
+        "num_frames": 618,
         "parent_id": "sub16_clip_020",
         "split": "train",
         "subject": "sub16"
@@ -1027,13 +1027,13 @@
         "clip_name": "data_042",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.9326519082053535,
-          -0.7772162842337337,
+          4.942415227770268,
+          -0.7793790581639769,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 687,
+        "num_frames": 753,
         "parent_id": "sub12_clip_021",
         "split": "train",
         "subject": "sub12"
@@ -1045,13 +1045,13 @@
         "clip_name": "data_043",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.9326519082053535,
-          0.7772162842337337,
+          4.942415227770268,
+          0.7793790581639769,
           0.14
         ],
         "mirror_source_clip": "data_042",
         "mirrored": true,
-        "num_frames": 687,
+        "num_frames": 753,
         "parent_id": "sub12_clip_021",
         "split": "train",
         "subject": "sub12"
@@ -1063,13 +1063,13 @@
         "clip_name": "data_044",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.3537686158628173,
-          -0.511012789716267,
+          3.3637589374244232,
+          -0.511452647756676,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 549,
+        "num_frames": 615,
         "parent_id": "sub3_clip_022",
         "split": "train",
         "subject": "sub3"
@@ -1081,13 +1081,13 @@
         "clip_name": "data_045",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.3537686158628173,
-          0.511012789716267,
+          3.3637589374244232,
+          0.511452647756676,
           0.14
         ],
         "mirror_source_clip": "data_044",
         "mirrored": true,
-        "num_frames": 549,
+        "num_frames": 615,
         "parent_id": "sub3_clip_022",
         "split": "train",
         "subject": "sub3"
@@ -1099,13 +1099,13 @@
         "clip_name": "data_046",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.091199937863707,
-          0.21757514598733807,
+          3.100967563446967,
+          0.21971838896592266,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 521,
+        "num_frames": 587,
         "parent_id": "sub7_clip_023",
         "split": "train",
         "subject": "sub7"
@@ -1117,13 +1117,13 @@
         "clip_name": "data_047",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.091199937863707,
-          -0.21757514598733807,
+          3.100967563446967,
+          -0.21971838896592266,
           0.14
         ],
         "mirror_source_clip": "data_046",
         "mirrored": true,
-        "num_frames": 521,
+        "num_frames": 587,
         "parent_id": "sub7_clip_023",
         "split": "train",
         "subject": "sub7"
@@ -1135,13 +1135,13 @@
         "clip_name": "data_048",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.454152709291903,
-          0.20872724041534485,
+          3.4640734342560826,
+          0.20998390910084208,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 555,
+        "num_frames": 621,
         "parent_id": "sub16_clip_024",
         "split": "train",
         "subject": "sub16"
@@ -1153,13 +1153,13 @@
         "clip_name": "data_049",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.454152709291903,
-          -0.20872724041534485,
+          3.4640734342560826,
+          -0.20998390910084208,
           0.14
         ],
         "mirror_source_clip": "data_048",
         "mirrored": true,
-        "num_frames": 555,
+        "num_frames": 621,
         "parent_id": "sub16_clip_024",
         "split": "train",
         "subject": "sub16"
@@ -1171,13 +1171,13 @@
         "clip_name": "data_050",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.603399428734809,
-          -0.3068251937570164,
+          4.613356214894659,
+          -0.30775385374163733,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 662,
+        "num_frames": 728,
         "parent_id": "sub12_clip_025",
         "split": "train",
         "subject": "sub12"
@@ -1189,13 +1189,13 @@
         "clip_name": "data_051",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.603399428734809,
-          0.3068251937570164,
+          4.613356214894659,
+          0.30775385374163733,
           0.14
         ],
         "mirror_source_clip": "data_050",
         "mirrored": true,
-        "num_frames": 662,
+        "num_frames": 728,
         "parent_id": "sub12_clip_025",
         "split": "train",
         "subject": "sub12"
@@ -1207,13 +1207,13 @@
         "clip_name": "data_052",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.10331858493424,
-          0.8606570690659927,
+          4.113258145913807,
+          0.8617548520743644,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 643,
+        "num_frames": 709,
         "parent_id": "sub3_clip_026",
         "split": "train",
         "subject": "sub3"
@@ -1225,13 +1225,13 @@
         "clip_name": "data_053",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.10331858493424,
-          -0.8606570690659927,
+          4.113258145913807,
+          -0.8617548520743644,
           0.14
         ],
         "mirror_source_clip": "data_052",
         "mirrored": true,
-        "num_frames": 643,
+        "num_frames": 709,
         "parent_id": "sub3_clip_026",
         "split": "train",
         "subject": "sub3"
@@ -1243,13 +1243,13 @@
         "clip_name": "data_054",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          2.780106401404673,
-          0.6093229003318014,
+          2.789930201291149,
+          0.6111918454327807,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 502,
+        "num_frames": 568,
         "parent_id": "sub7_clip_027",
         "split": "train",
         "subject": "sub7"
@@ -1261,13 +1261,13 @@
         "clip_name": "data_055",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          2.780106401404673,
-          -0.6093229003318014,
+          2.789930201291149,
+          -0.6111918454327807,
           0.14
         ],
         "mirror_source_clip": "data_054",
         "mirrored": true,
-        "num_frames": 502,
+        "num_frames": 568,
         "parent_id": "sub7_clip_027",
         "split": "train",
         "subject": "sub7"
@@ -1279,13 +1279,13 @@
         "clip_name": "data_056",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.1789480913761965,
-          0.6080148290425458,
+          3.1888474406735776,
+          0.6094300617048483,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 521,
+        "num_frames": 587,
         "parent_id": "sub16_clip_028",
         "split": "train",
         "subject": "sub16"
@@ -1297,13 +1297,13 @@
         "clip_name": "data_057",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.1789480913761965,
-          -0.6080148290425458,
+          3.1888474406735776,
+          -0.6094300617048483,
           0.14
         ],
         "mirror_source_clip": "data_056",
         "mirrored": true,
-        "num_frames": 521,
+        "num_frames": 587,
         "parent_id": "sub16_clip_028",
         "split": "train",
         "subject": "sub16"
@@ -1315,13 +1315,13 @@
         "clip_name": "data_058",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.115584238547977,
-          -0.03784673586282073,
+          4.125583738552144,
+          -0.03774673752947907,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 590,
+        "num_frames": 656,
         "parent_id": "sub12_clip_029",
         "split": "train",
         "subject": "sub12"
@@ -1333,13 +1333,13 @@
         "clip_name": "data_059",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.115584238547977,
-          0.03784673586282073,
+          4.125583738552144,
+          0.03774673752947907,
           0.14
         ],
         "mirror_source_clip": "data_058",
         "mirrored": true,
-        "num_frames": 590,
+        "num_frames": 656,
         "parent_id": "sub12_clip_029",
         "split": "train",
         "subject": "sub12"
@@ -1351,13 +1351,13 @@
         "clip_name": "data_060",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          2.5412354071051846,
-          -0.9420231449783731,
+          2.5509855743651535,
+          -0.9442444595447128,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 477,
+        "num_frames": 543,
         "parent_id": "sub3_clip_030",
         "split": "train",
         "subject": "sub3"
@@ -1369,13 +1369,13 @@
         "clip_name": "data_061",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          2.5412354071051846,
-          0.9420231449783731,
+          2.5509855743651535,
+          0.9442444595447128,
           0.14
         ],
         "mirror_source_clip": "data_060",
         "mirrored": true,
-        "num_frames": 477,
+        "num_frames": 543,
         "parent_id": "sub3_clip_030",
         "split": "train",
         "subject": "sub3"
@@ -1387,13 +1387,13 @@
         "clip_name": "data_062",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.318743505148952,
-          0.2595968933397479,
+          3.3287433801492123,
+          0.2596468931314148,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 524,
+        "num_frames": 590,
         "parent_id": "sub7_clip_031",
         "split": "train",
         "subject": "sub7"
@@ -1405,13 +1405,13 @@
         "clip_name": "data_063",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.318743505148952,
-          -0.2595968933397479,
+          3.3287433801492123,
+          -0.2596468931314148,
           0.14
         ],
         "mirror_source_clip": "data_062",
         "mirrored": true,
-        "num_frames": 524,
+        "num_frames": 590,
         "parent_id": "sub7_clip_031",
         "split": "train",
         "subject": "sub7"
@@ -1423,13 +1423,13 @@
         "clip_name": "data_064",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.185153680387445,
-          0.5646291104028485,
+          3.194903847647414,
+          0.5668504249691884,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 524,
+        "num_frames": 590,
         "parent_id": "sub16_clip_032",
         "split": "train",
         "subject": "sub16"
@@ -1441,13 +1441,13 @@
         "clip_name": "data_065",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.185153680387445,
-          -0.5646291104028485,
+          3.194903847647414,
+          -0.5668504249691884,
           0.14
         ],
         "mirror_source_clip": "data_064",
         "mirrored": true,
-        "num_frames": 524,
+        "num_frames": 590,
         "parent_id": "sub16_clip_032",
         "split": "train",
         "subject": "sub16"
@@ -1459,13 +1459,13 @@
         "clip_name": "data_066",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.1854532590628954,
-          -0.44933953331505283,
+          4.195447814557011,
+          -0.44966947342331404,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 621,
+        "num_frames": 687,
         "parent_id": "sub12_clip_033",
         "split": "train",
         "subject": "sub12"
@@ -1477,13 +1477,13 @@
         "clip_name": "data_067",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.1854532590628954,
-          0.44933953331505283,
+          4.195447814557011,
+          0.44966947342331404,
           0.14
         ],
         "mirror_source_clip": "data_066",
         "mirrored": true,
-        "num_frames": 621,
+        "num_frames": 687,
         "parent_id": "sub12_clip_033",
         "split": "train",
         "subject": "sub12"
@@ -1495,13 +1495,13 @@
         "clip_name": "data_068",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.601550083153668,
-          -0.019026259112311067,
+          3.6115375857576173,
+          -0.019526050805017847,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 574,
+        "num_frames": 640,
         "parent_id": "sub3_clip_034",
         "split": "train",
         "subject": "sub3"
@@ -1513,13 +1513,13 @@
         "clip_name": "data_069",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.601550083153668,
-          0.019026259112311067,
+          3.6115375857576173,
+          0.019526050805017847,
           0.14
         ],
         "mirror_source_clip": "data_068",
         "mirrored": true,
-        "num_frames": 574,
+        "num_frames": 640,
         "parent_id": "sub3_clip_034",
         "split": "train",
         "subject": "sub3"
@@ -1531,13 +1531,13 @@
         "clip_name": "data_070",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.7890259866654765,
-          0.2316011061582149,
+          3.7988835212298575,
+          0.23328307295694667,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 577,
+        "num_frames": 643,
         "parent_id": "sub7_clip_035",
         "split": "train",
         "subject": "sub7"
@@ -1549,13 +1549,13 @@
         "clip_name": "data_071",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.7890259866654765,
-          -0.2316011061582149,
+          3.7988835212298575,
+          -0.23328307295694667,
           0.14
         ],
         "mirror_source_clip": "data_070",
         "mirrored": true,
-        "num_frames": 577,
+        "num_frames": 643,
         "parent_id": "sub7_clip_035",
         "split": "train",
         "subject": "sub7"
@@ -1567,13 +1567,13 @@
         "clip_name": "data_072",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.941106018205819,
-          0.46879030841291,
+          3.950927944235606,
+          0.47066907637766603,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 596,
+        "num_frames": 662,
         "parent_id": "sub16_clip_036",
         "split": "train",
         "subject": "sub16"
@@ -1585,13 +1585,13 @@
         "clip_name": "data_073",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.941106018205819,
-          -0.46879030841291,
+          3.950927944235606,
+          -0.47066907637766603,
           0.14
         ],
         "mirror_source_clip": "data_072",
         "mirrored": true,
-        "num_frames": 596,
+        "num_frames": 662,
         "parent_id": "sub16_clip_036",
         "split": "train",
         "subject": "sub16"
@@ -1603,13 +1603,13 @@
         "clip_name": "data_074",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.063966247569606,
-          0.9747742475846537,
+          3.073707451593769,
+          0.9770345449455389,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 527,
+        "num_frames": 593,
         "parent_id": "sub12_clip_037",
         "split": "train",
         "subject": "sub12"
@@ -1621,13 +1621,13 @@
         "clip_name": "data_075",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.063966247569606,
-          -0.9747742475846537,
+          3.073707451593769,
+          -0.9770345449455389,
           0.14
         ],
         "mirror_source_clip": "data_074",
         "mirrored": true,
-        "num_frames": 527,
+        "num_frames": 593,
         "parent_id": "sub12_clip_037",
         "split": "train",
         "subject": "sub12"
@@ -1639,13 +1639,13 @@
         "clip_name": "data_076",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.621389818163564,
-          -0.25490740456343625,
+          3.6313805745879764,
+          -0.25533727206401974,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 577,
+        "num_frames": 643,
         "parent_id": "sub3_clip_038",
         "split": "train",
         "subject": "sub3"
@@ -1657,13 +1657,13 @@
         "clip_name": "data_077",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.621389818163564,
-          0.25490740456343625,
+          3.6313805745879764,
+          0.25533727206401974,
           0.14
         ],
         "mirror_source_clip": "data_076",
         "mirrored": true,
-        "num_frames": 577,
+        "num_frames": 643,
         "parent_id": "sub3_clip_038",
         "split": "train",
         "subject": "sub3"
@@ -1675,13 +1675,13 @@
         "clip_name": "data_078",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          2.8588585705234526,
-          -0.14285892952350587,
+          2.8688585655234533,
+          -0.14286892952183922,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 480,
+        "num_frames": 546,
         "parent_id": "sub7_clip_039",
         "split": "train",
         "subject": "sub7"
@@ -1693,13 +1693,13 @@
         "clip_name": "data_079",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          2.8588585705234526,
-          0.14285892952350587,
+          2.8688585655234533,
+          0.14286892952183922,
           0.14
         ],
         "mirror_source_clip": "data_078",
         "mirrored": true,
-        "num_frames": 480,
+        "num_frames": 546,
         "parent_id": "sub7_clip_039",
         "split": "train",
         "subject": "sub7"
@@ -1711,13 +1711,13 @@
         "clip_name": "data_080",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.043575222629011,
-          -0.06539433416391781,
+          4.053574817631745,
+          -0.06548433294892272,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 615,
+        "num_frames": 681,
         "parent_id": "sub16_clip_040",
         "split": "train",
         "subject": "sub16"
@@ -1729,13 +1729,13 @@
         "clip_name": "data_081",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.043575222629011,
-          0.06539433416391781,
+          4.053574817631745,
+          0.06548433294892272,
           0.14
         ],
         "mirror_source_clip": "data_080",
         "mirrored": true,
-        "num_frames": 615,
+        "num_frames": 681,
         "parent_id": "sub16_clip_040",
         "split": "train",
         "subject": "sub16"
@@ -1747,13 +1747,13 @@
         "clip_name": "data_082",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.4117605154251462,
-          0.8708043324340641,
+          3.4216095169716496,
+          0.8725355656757116,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 577,
+        "num_frames": 643,
         "parent_id": "sub12_clip_041",
         "split": "train",
         "subject": "sub12"
@@ -1765,13 +1765,13 @@
         "clip_name": "data_083",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.4117605154251462,
-          -0.8708043324340641,
+          3.4216095169716496,
+          -0.8725355656757116,
           0.14
         ],
         "mirror_source_clip": "data_082",
         "mirrored": true,
-        "num_frames": 577,
+        "num_frames": 643,
         "parent_id": "sub12_clip_041",
         "split": "train",
         "subject": "sub12"
@@ -1783,13 +1783,13 @@
         "clip_name": "data_084",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.877590961848583,
-          0.16286599580692748,
+          3.887580383714058,
+          0.16240615801643143,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 577,
+        "num_frames": 643,
         "parent_id": "sub3_clip_042",
         "split": "train",
         "subject": "sub3"
@@ -1801,13 +1801,13 @@
         "clip_name": "data_085",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.877590961848583,
-          -0.16286599580692748,
+          3.887580383714058,
+          -0.16240615801643143,
           0.14
         ],
         "mirror_source_clip": "data_084",
         "mirrored": true,
-        "num_frames": 577,
+        "num_frames": 643,
         "parent_id": "sub3_clip_042",
         "split": "train",
         "subject": "sub3"
@@ -1819,13 +1819,13 @@
         "clip_name": "data_086",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.567807455269345,
-          -0.18521622927213074,
+          4.577780087761472,
+          -0.1859555540836905,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 665,
+        "num_frames": 731,
         "parent_id": "sub7_clip_043",
         "split": "train",
         "subject": "sub7"
@@ -1837,13 +1837,13 @@
         "clip_name": "data_087",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.567807455269345,
-          0.18521622927213074,
+          4.577780087761472,
+          0.1859555540836905,
           0.14
         ],
         "mirror_source_clip": "data_086",
         "mirrored": true,
-        "num_frames": 665,
+        "num_frames": 731,
         "parent_id": "sub7_clip_043",
         "split": "train",
         "subject": "sub7"
@@ -1855,13 +1855,13 @@
         "clip_name": "data_088",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.234355371573369,
-          -0.5725612022958712,
+          3.2441658482688647,
+          -0.5744988676454954,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 527,
+        "num_frames": 593,
         "parent_id": "sub16_clip_044",
         "split": "train",
         "subject": "sub16"
@@ -1873,13 +1873,13 @@
         "clip_name": "data_089",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.234355371573369,
-          0.5725612022958712,
+          3.2441658482688647,
+          0.5744988676454954,
           0.14
         ],
         "mirror_source_clip": "data_088",
         "mirrored": true,
-        "num_frames": 527,
+        "num_frames": 593,
         "parent_id": "sub16_clip_044",
         "split": "train",
         "subject": "sub16"
@@ -1891,13 +1891,13 @@
         "clip_name": "data_090",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.100457870151708,
-          -0.36252207534290365,
+          4.110404872031326,
+          -0.3635502550970547,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 593,
+        "num_frames": 659,
         "parent_id": "sub12_clip_045",
         "split": "train",
         "subject": "sub12"
@@ -1909,13 +1909,13 @@
         "clip_name": "data_091",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.100457870151708,
-          0.36252207534290365,
+          4.110404872031326,
+          0.3635502550970547,
           0.14
         ],
         "mirror_source_clip": "data_090",
         "mirrored": true,
-        "num_frames": 593,
+        "num_frames": 659,
         "parent_id": "sub12_clip_045",
         "split": "train",
         "subject": "sub12"
@@ -1927,13 +1927,13 @@
         "clip_name": "data_092",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.436442360285266,
-          0.42530095748426056,
+          3.446185819735812,
+          0.4275515125125964,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 549,
+        "num_frames": 615,
         "parent_id": "sub3_clip_046",
         "split": "train",
         "subject": "sub3"
@@ -1945,13 +1945,13 @@
         "clip_name": "data_093",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.436442360285266,
-          -0.42530095748426056,
+          3.446185819735812,
+          -0.4275515125125964,
           0.14
         ],
         "mirror_source_clip": "data_092",
         "mirrored": true,
-        "num_frames": 549,
+        "num_frames": 615,
         "parent_id": "sub3_clip_046",
         "split": "train",
         "subject": "sub3"
@@ -1963,13 +1963,13 @@
         "clip_name": "data_094",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.446961748563287,
-          -0.30976233460756153,
+          3.456838756510878,
+          -0.3113258927303141,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 552,
+        "num_frames": 618,
         "parent_id": "sub7_clip_047",
         "split": "train",
         "subject": "sub7"
@@ -1981,13 +1981,13 @@
         "clip_name": "data_095",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.446961748563287,
-          0.30976233460756153,
+          3.456838756510878,
+          0.3113258927303141,
           0.14
         ],
         "mirror_source_clip": "data_094",
         "mirrored": true,
-        "num_frames": 552,
+        "num_frames": 618,
         "parent_id": "sub7_clip_047",
         "split": "train",
         "subject": "sub7"
@@ -1999,13 +1999,13 @@
         "clip_name": "data_096",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.885910178353725,
-          -0.6076899585865504,
+          3.8958561470802606,
+          -0.6087280848268334,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 593,
+        "num_frames": 659,
         "parent_id": "sub16_clip_048",
         "split": "train",
         "subject": "sub16"
@@ -2017,13 +2017,13 @@
         "clip_name": "data_097",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.885910178353725,
-          0.6076899585865504,
+          3.8958561470802606,
+          0.6087280848268334,
           0.14
         ],
         "mirror_source_clip": "data_096",
         "mirrored": true,
-        "num_frames": 593,
+        "num_frames": 659,
         "parent_id": "sub16_clip_048",
         "split": "train",
         "subject": "sub16"
@@ -2035,13 +2035,13 @@
         "clip_name": "data_098",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.175328474316981,
-          0.23945371200253585,
+          3.185131121888038,
+          0.24143060365299496,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 524,
+        "num_frames": 590,
         "parent_id": "sub12_clip_049",
         "split": "train",
         "subject": "sub12"
@@ -2053,13 +2053,13 @@
         "clip_name": "data_099",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.175328474316981,
-          -0.23945371200253585,
+          3.185131121888038,
+          -0.24143060365299496,
           0.14
         ],
         "mirror_source_clip": "data_098",
         "mirrored": true,
-        "num_frames": 524,
+        "num_frames": 590,
         "parent_id": "sub12_clip_049",
         "split": "train",
         "subject": "sub12"
@@ -2071,13 +2071,13 @@
         "clip_name": "data_100",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.819034259158446,
-          -1.379290515944375,
+          3.8287500110761448,
+          -1.3816578276420035,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 615,
+        "num_frames": 681,
         "parent_id": "sub3_clip_050",
         "split": "train",
         "subject": "sub3"
@@ -2089,13 +2089,13 @@
         "clip_name": "data_101",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.819034259158446,
-          1.379290515944375,
+          3.8287500110761448,
+          1.3816578276420035,
           0.14
         ],
         "mirror_source_clip": "data_100",
         "mirrored": true,
-        "num_frames": 615,
+        "num_frames": 681,
         "parent_id": "sub3_clip_050",
         "split": "train",
         "subject": "sub3"
@@ -2107,13 +2107,13 @@
         "clip_name": "data_102",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.378659921475417,
-          -0.184681171253945,
+          3.388631809656539,
+          -0.18543046832667243,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 552,
+        "num_frames": 618,
         "parent_id": "sub7_clip_051",
         "split": "train",
         "subject": "sub7"
@@ -2125,13 +2125,13 @@
         "clip_name": "data_103",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.378659921475417,
-          0.184681171253945,
+          3.388631809656539,
+          0.18543046832667243,
           0.14
         ],
         "mirror_source_clip": "data_102",
         "mirrored": true,
-        "num_frames": 552,
+        "num_frames": 618,
         "parent_id": "sub7_clip_051",
         "split": "train",
         "subject": "sub7"
@@ -2143,13 +2143,13 @@
         "clip_name": "data_104",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.149066094749789,
-          1.0352041061538209,
+          4.158842215141201,
+          1.0373082615883393,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 640,
+        "num_frames": 706,
         "parent_id": "sub16_clip_052",
         "split": "train",
         "subject": "sub16"
@@ -2161,13 +2161,13 @@
         "clip_name": "data_105",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.149066094749789,
-          -1.0352041061538209,
+          4.158842215141201,
+          -1.0373082615883393,
           0.14
         ],
         "mirror_source_clip": "data_104",
         "mirrored": true,
-        "num_frames": 640,
+        "num_frames": 706,
         "parent_id": "sub16_clip_052",
         "split": "train",
         "subject": "sub16"
@@ -2179,13 +2179,13 @@
         "clip_name": "data_106",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.0590424211379506,
-          0.5505265349449237,
+          3.0688643471677377,
+          0.5524053029096797,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 499,
+        "num_frames": 565,
         "parent_id": "sub12_clip_053",
         "split": "train",
         "subject": "sub12"
@@ -2197,13 +2197,13 @@
         "clip_name": "data_107",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.0590424211379506,
-          -0.5505265349449237,
+          3.0688643471677377,
+          -0.5524053029096797,
           0.14
         ],
         "mirror_source_clip": "data_106",
         "mirrored": true,
-        "num_frames": 499,
+        "num_frames": 565,
         "parent_id": "sub12_clip_053",
         "split": "train",
         "subject": "sub12"
@@ -2215,13 +2215,13 @@
         "clip_name": "data_108",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.441248185643111,
-          -0.0812684042034251,
+          4.451233064455487,
+          -0.08181812695369578,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 643,
+        "num_frames": 709,
         "parent_id": "sub3_clip_054",
         "split": "train",
         "subject": "sub3"
@@ -2233,13 +2233,13 @@
         "clip_name": "data_109",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.441248185643111,
-          0.0812684042034251,
+          4.451233064455487,
+          0.08181812695369578,
           0.14
         ],
         "mirror_source_clip": "data_108",
         "mirrored": true,
-        "num_frames": 643,
+        "num_frames": 709,
         "parent_id": "sub3_clip_054",
         "split": "train",
         "subject": "sub3"
@@ -2251,13 +2251,13 @@
         "clip_name": "data_110",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.154912519353712,
-          -0.7898240035082414,
+          4.164630633724839,
+          -0.7921815982719161,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 612,
+        "num_frames": 678,
         "parent_id": "sub7_clip_055",
         "split": "train",
         "subject": "sub7"
@@ -2269,13 +2269,13 @@
         "clip_name": "data_111",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.154912519353712,
-          0.7898240035082414,
+          4.164630633724839,
+          0.7921815982719161,
           0.14
         ],
         "mirror_source_clip": "data_110",
         "mirrored": true,
-        "num_frames": 612,
+        "num_frames": 678,
         "parent_id": "sub7_clip_055",
         "split": "train",
         "subject": "sub7"
@@ -2287,13 +2287,13 @@
         "clip_name": "data_112",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.7753603903627337,
-          -0.3026927863034539,
+          3.7851823163925205,
+          -0.30457155426821,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 568,
+        "num_frames": 634,
         "parent_id": "sub16_clip_056",
         "split": "train",
         "subject": "sub16"
@@ -2305,13 +2305,13 @@
         "clip_name": "data_113",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.7753603903627337,
-          0.3026927863034539,
+          3.7851823163925205,
+          0.30457155426821,
           0.14
         ],
         "mirror_source_clip": "data_112",
         "mirrored": true,
-        "num_frames": 568,
+        "num_frames": 634,
         "parent_id": "sub16_clip_056",
         "split": "train",
         "subject": "sub16"
@@ -2323,13 +2323,13 @@
         "clip_name": "data_114",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.926452369744623,
-          0.05329904433324145,
+          3.9364211809704472,
+          0.05250986580852485,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 590,
+        "num_frames": 656,
         "parent_id": "sub12_clip_057",
         "split": "train",
         "subject": "sub12"
@@ -2341,13 +2341,13 @@
         "clip_name": "data_115",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.926452369744623,
-          -0.05329904433324145,
+          3.9364211809704472,
+          -0.05250986580852485,
           0.14
         ],
         "mirror_source_clip": "data_114",
         "mirrored": true,
-        "num_frames": 590,
+        "num_frames": 656,
         "parent_id": "sub12_clip_057",
         "split": "train",
         "subject": "sub12"
@@ -2361,13 +2361,13 @@
         "clip_name": "data_116",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.9415139207855536,
-          -1.1175835594056025,
+          3.9513320696380707,
+          -1.1194819674517875,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 596,
+        "num_frames": 662,
         "parent_id": "sub10_clip_000",
         "split": "val",
         "subject": "sub10"
@@ -2379,13 +2379,13 @@
         "clip_name": "data_117",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.9415139207855536,
-          1.1175835594056025,
+          3.9513320696380707,
+          1.1194819674517875,
           0.14
         ],
         "mirror_source_clip": "data_116",
         "mirrored": true,
-        "num_frames": 596,
+        "num_frames": 662,
         "parent_id": "sub10_clip_000",
         "split": "val",
         "subject": "sub10"
@@ -2397,13 +2397,13 @@
         "clip_name": "data_118",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          2.93724539122794,
-          -0.5695608059814385,
+          2.946968201349228,
+          -0.5718989598141404,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 502,
+        "num_frames": 568,
         "parent_id": "sub10_clip_001",
         "split": "val",
         "subject": "sub10"
@@ -2415,13 +2415,13 @@
         "clip_name": "data_119",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          2.93724539122794,
-          0.5695608059814385,
+          2.946968201349228,
+          0.5718989598141404,
           0.14
         ],
         "mirror_source_clip": "data_118",
         "mirrored": true,
-        "num_frames": 502,
+        "num_frames": 568,
         "parent_id": "sub10_clip_001",
         "split": "val",
         "subject": "sub10"
@@ -2433,13 +2433,13 @@
         "clip_name": "data_120",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.6619063005837185,
-          -0.25063767822350247,
+          3.671898301650328,
+          -0.25103757156536877,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 546,
+        "num_frames": 612,
         "parent_id": "sub10_clip_002",
         "split": "val",
         "subject": "sub10"
@@ -2451,13 +2451,13 @@
         "clip_name": "data_121",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.6619063005837185,
-          0.25063767822350247,
+          3.671898301650328,
+          0.25103757156536877,
           0.14
         ],
         "mirror_source_clip": "data_120",
         "mirrored": true,
-        "num_frames": 546,
+        "num_frames": 612,
         "parent_id": "sub10_clip_002",
         "split": "val",
         "subject": "sub10"
@@ -2469,13 +2469,13 @@
         "clip_name": "data_122",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          2.778670529007521,
-          0.6525542822057513,
+          2.7884360064643468,
+          0.6547072917366699,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 477,
+        "num_frames": 543,
         "parent_id": "sub10_clip_003",
         "split": "val",
         "subject": "sub10"
@@ -2487,13 +2487,13 @@
         "clip_name": "data_123",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          2.778670529007521,
-          -0.6525542822057513,
+          2.7884360064643468,
+          -0.6547072917366699,
           0.14
         ],
         "mirror_source_clip": "data_122",
         "mirrored": true,
-        "num_frames": 477,
+        "num_frames": 543,
         "parent_id": "sub10_clip_003",
         "split": "val",
         "subject": "sub10"
@@ -2505,13 +2505,13 @@
         "clip_name": "data_124",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.715610097408517,
-          -1.1288098174785104,
+          3.7253282117796434,
+          -1.1311674122421849,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 568,
+        "num_frames": 634,
         "parent_id": "sub10_clip_004",
         "split": "val",
         "subject": "sub10"
@@ -2523,13 +2523,13 @@
         "clip_name": "data_125",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.715610097408517,
-          1.1288098174785104,
+          3.7253282117796434,
+          1.1311674122421849,
           0.14
         ],
         "mirror_source_clip": "data_124",
         "mirrored": true,
-        "num_frames": 568,
+        "num_frames": 634,
         "parent_id": "sub10_clip_004",
         "split": "val",
         "subject": "sub10"
@@ -2541,13 +2541,13 @@
         "clip_name": "data_126",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.3293182136123285,
-          0.5331362232199319,
+          3.33907280399814,
+          0.5353380330221242,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 549,
+        "num_frames": 615,
         "parent_id": "sub10_clip_005",
         "split": "val",
         "subject": "sub10"
@@ -2559,13 +2559,13 @@
         "clip_name": "data_127",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.3293182136123285,
-          -0.5331362232199319,
+          3.33907280399814,
+          -0.5353380330221242,
           0.14
         ],
         "mirror_source_clip": "data_126",
         "mirrored": true,
-        "num_frames": 549,
+        "num_frames": 615,
         "parent_id": "sub10_clip_005",
         "split": "val",
         "subject": "sub10"
@@ -2577,13 +2577,13 @@
         "clip_name": "data_128",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.147537188256092,
-          1.0248040164015484,
+          4.157271567562959,
+          1.02709352715934,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 643,
+        "num_frames": 709,
         "parent_id": "sub10_clip_006",
         "split": "val",
         "subject": "sub10"
@@ -2595,13 +2595,13 @@
         "clip_name": "data_129",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.147537188256092,
-          -1.0248040164015484,
+          4.157271567562959,
+          -1.02709352715934,
           0.14
         ],
         "mirror_source_clip": "data_128",
         "mirrored": true,
-        "num_frames": 643,
+        "num_frames": 709,
         "parent_id": "sub10_clip_006",
         "split": "val",
         "subject": "sub10"
@@ -2613,13 +2613,13 @@
         "clip_name": "data_130",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.4605721377401175,
-          -0.1952856356642588,
+          3.4705307613051315,
+          -0.19619438023251637,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 546,
+        "num_frames": 612,
         "parent_id": "sub10_clip_007",
         "split": "val",
         "subject": "sub10"
@@ -2631,13 +2631,13 @@
         "clip_name": "data_131",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.4605721377401175,
-          0.1952856356642588,
+          3.4705307613051315,
+          0.19619438023251637,
           0.14
         ],
         "mirror_source_clip": "data_130",
         "mirrored": true,
-        "num_frames": 546,
+        "num_frames": 612,
         "parent_id": "sub10_clip_007",
         "split": "val",
         "subject": "sub10"
@@ -2649,13 +2649,13 @@
         "clip_name": "data_132",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.183085932568664,
-          1.2042590858629554,
+          3.19281107598199,
+          1.2065875157180797,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 543,
+        "num_frames": 609,
         "parent_id": "sub10_clip_008",
         "split": "val",
         "subject": "sub10"
@@ -2667,13 +2667,13 @@
         "clip_name": "data_133",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.183085932568664,
-          -1.2042590858629554,
+          3.19281107598199,
+          -1.2065875157180797,
           0.14
         ],
         "mirror_source_clip": "data_132",
         "mirrored": true,
-        "num_frames": 543,
+        "num_frames": 609,
         "parent_id": "sub10_clip_008",
         "split": "val",
         "subject": "sub10"
@@ -2685,13 +2685,13 @@
         "clip_name": "data_134",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.442706883458516,
-          0.16316110955222768,
+          4.452694386062467,
+          0.1626613178595209,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 643,
+        "num_frames": 709,
         "parent_id": "sub10_clip_009",
         "split": "val",
         "subject": "sub10"
@@ -2703,13 +2703,13 @@
         "clip_name": "data_135",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.442706883458516,
-          -0.16316110955222768,
+          4.452694386062467,
+          -0.1626613178595209,
           0.14
         ],
         "mirror_source_clip": "data_134",
         "mirrored": true,
-        "num_frames": 643,
+        "num_frames": 709,
         "parent_id": "sub10_clip_009",
         "split": "val",
         "subject": "sub10"
@@ -2721,13 +2721,13 @@
         "clip_name": "data_136",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.94607957444109,
-          -0.6283134912578642,
+          4.956049169860902,
+          -0.6290927005784273,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 687,
+        "num_frames": 753,
         "parent_id": "sub10_clip_010",
         "split": "val",
         "subject": "sub10"
@@ -2739,13 +2739,13 @@
         "clip_name": "data_137",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          4.94607957444109,
-          0.6283134912578642,
+          4.956049169860902,
+          0.6290927005784273,
           0.14
         ],
         "mirror_source_clip": "data_136",
         "mirrored": true,
-        "num_frames": 687,
+        "num_frames": 753,
         "parent_id": "sub10_clip_010",
         "split": "val",
         "subject": "sub10"
@@ -2757,13 +2757,13 @@
         "clip_name": "data_138",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.108336417159319,
-          0.08259974431659427,
+          3.11833557217122,
+          0.08246974797822999,
           0.14
         ],
         "mirror_source_clip": null,
         "mirrored": false,
-        "num_frames": 502,
+        "num_frames": 568,
         "parent_id": "sub10_clip_011",
         "split": "val",
         "subject": "sub10"
@@ -2775,20 +2775,20 @@
         "clip_name": "data_139",
         "feasible_ratio": 1.0,
         "fixed_target_pos": [
-          3.108336417159319,
-          -0.08259974431659427,
+          3.11833557217122,
+          -0.08246974797822999,
           0.14
         ],
         "mirror_source_clip": "data_138",
         "mirrored": true,
-        "num_frames": 502,
+        "num_frames": 568,
         "parent_id": "sub10_clip_011",
         "split": "val",
         "subject": "sub10"
       }
     ]
   },
-  "created_at": "2026-12-05T02:19:20Z",
+  "created_at": "2026-12-06T16:54:41Z",
   "drive_trace": null,
   "grasp_candidate": "bilateral_y_palm",
   "hold_dir": null,

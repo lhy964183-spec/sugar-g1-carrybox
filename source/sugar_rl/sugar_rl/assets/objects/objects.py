@@ -82,7 +82,7 @@ def make_unified_box_cfg(box_spec=None) -> RigidObjectCfg:
         static_friction=float(spec.static_friction),
         dynamic_friction=float(spec.dynamic_friction),
         restitution=float(spec.restitution),
-        friction_combine_mode="multiply",
+        friction_combine_mode="average",
         restitution_combine_mode="multiply",
     )
 

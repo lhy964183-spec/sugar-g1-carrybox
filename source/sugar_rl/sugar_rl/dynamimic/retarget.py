@@ -430,13 +430,13 @@ def synthesize_full_cycle_carrybox_clip(
     squat_pelvis_z = 0.432
     squat_hip_back_x = 0.088
 
-    # Foot standoff + ergonomic lifting stance keep toes (+0.142 m) and knees 100% clear of the box
-    foot_standoff_x = box_spec.half_extents[0] + 0.205  # 0.375 m for 0.34 m box
-    carry_standoff_x = box_spec.half_extents[0] + 0.155  # 0.325 m compact chest carry
+    # Foot standoff + ergonomic lifting stance keep toes (+0.142 m), knees, thighs, wrists & elbows 100% clear of box
+    foot_standoff_x = box_spec.half_extents[0] + 0.215  # 0.385 m for 0.34 m box
+    carry_standoff_x = box_spec.half_extents[0] + 0.215  # 0.385 m chest carry (keeps thighs & wrists clear even at 0.66 m height)
     squat_half_width = 0.178
     squat_toe_out = 0.15
-    grasp_z_frac = 0.32
-    grasp_x_off = -0.025
+    grasp_z_frac = 0.28
+    grasp_x_off = -0.070
 
     fwd_x = math.cos(box_yaw_rad)
     fwd_y = math.sin(box_yaw_rad)
@@ -637,8 +637,8 @@ def synthesize_full_cycle_carrybox_clip(
     # ------------------------------------------------------------------
     # Stage 1: Ergonomic Squat & Bilateral ±Y Palm Grasp (feet 100% planted)
     # ------------------------------------------------------------------
-    n_grasp_descend = 32
-    n_grasp_close = 14
+    n_grasp_descend = 34
+    n_grasp_close = 28
     lat_dir_x = -math.sin(box_yaw_rad)
     lat_dir_y = math.cos(box_yaw_rad)
     lt_pre, rt_pre = compute_bilateral_palm_targets(
@@ -664,7 +664,7 @@ def synthesize_full_cycle_carrybox_clip(
         )
 
     for k in range(n_grasp_close):
-        u_close = _smoothstep(min(1.0, (k + 1) / 9.0))
+        u_close = _smoothstep(min(1.0, (k + 1) / 10.0))
         retreat = 0.065 * (1.0 - u_close)
         rp, rq, wp = _squat_pose(grasp_rx, grasp_ry, box_yaw_rad, 1.0)
         lt, rt = compute_bilateral_palm_targets(
@@ -677,9 +677,9 @@ def synthesize_full_cycle_carrybox_clip(
         )
 
     # ------------------------------------------------------------------
-    # Stage 2: Level Vertical Lift (stand up smoothly, pull box closer to chest)
+    # Stage 2: Level Vertical Lift (smooth 1.40 s lift keeping acceleration mild for flat palms)
     # ------------------------------------------------------------------
-    n_lift = 40
+    n_lift = 70
     for k in range(n_lift):
         u = _smoothstep((k + 1) / float(n_lift))
         rp, rq, wp = _squat_pose(grasp_rx, grasp_ry, box_yaw_rad, 1.0 - u)
@@ -758,10 +758,9 @@ def synthesize_full_cycle_carrybox_clip(
     # ------------------------------------------------------------------
     # Stage 4: Controlled Soft Place (ergonomic crouch, <= 0.04 m/s touchdown)
     # ------------------------------------------------------------------
-    n_place = 50
+    n_place = 70
     for k in range(n_place):
-        u = _smoothstep((k + 1) / float(n_place))
-        u_soft = 0.5 - 0.5 * math.cos(math.pi * u)
+        u_soft = _smoothstep((k + 1) / float(n_place))
         rp, rq, wp = _squat_pose(end_rx, end_ry, box_yaw_rad, u_soft)
         cur_standoff = _lerp(carry_standoff_x, foot_standoff_x, u_soft)
         ox = end_rx + cur_standoff * fwd_x

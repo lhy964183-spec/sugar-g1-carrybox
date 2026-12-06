@@ -9,8 +9,8 @@
   "clip_name": "data_024",
   "feasible_ratio": 1.0,
   "fixed_target_pos": [
-    3.8288349536815307,
-    0.07554401013018751,
+    3.838834548684264,
+    0.07545401134518259,
     0.14
   ],
   "fixed_target_quat": [
@@ -20,7 +20,7 @@
     -0.004499984812515377
   ],
   "mirrored": false,
-  "num_frames": 565,
+  "num_frames": 631,
   "parent_id": "sub16_clip_012",
   "rng_check": 0.27584515895655026,
   "seed": 2182,

@@ -9,8 +9,8 @@
   "clip_name": "data_115",
   "feasible_ratio": 1.0,
   "fixed_target_pos": [
-    3.926452369744623,
-    -0.05329904433324145,
+    3.9364211809704472,
+    -0.05250986580852485,
     0.14
   ],
   "fixed_target_quat": [
@@ -22,7 +22,7 @@
   "mirror_axis": "xz_plane_y_negate",
   "mirror_source_clip": "data_114",
   "mirrored": true,
-  "num_frames": 590,
+  "num_frames": 656,
   "parent_id": "sub12_clip_057",
   "rng_check": 0.484908344273531,
   "seed": 2767,

@@ -53,8 +53,13 @@ def main() -> None:
     parser.add_argument("--parity-check", action="store_true", help="Compare against bundle parity/*.npz dump.")
     parser.add_argument("--tracker", type=str, default=None, help="Explicit paired Tracker ckpt (strictly verified).")
     parser.add_argument("--box-spec", type=str, default=None, help="Explicit box_spec.json (strictly verified).")
-    parser.add_argument("--max-steps", type=int, default=400, help="Max 50 Hz control steps per episode.")
-    parser.add_argument("--realtime", action="store_true", help="Pace interactive viewer at 50 Hz realtime.")
+    parser.add_argument("--ref-dir", type=str, default=None, help="Reference trajectory dir for standalone Refiner/Tracker ckpt (default: data/CarryBoxUnified).")
+    parser.add_argument("--clip", type=str, default=None, help="Specific clip folder name (e.g. data_000, data_010) inside ref-dir.")
+    parser.add_argument("--joint-order", choices=["auto", "isaaclab", "sdk"], default="auto", help="Policy joint order (auto detects IsaacLab URDF BFS vs SDK).")
+    parser.add_argument("--quality", choices=["fast", "balanced", "medium", "high"], default="balanced", help="Render quality vs FPS preset: balanced (~69 FPS, crisp G1 STL, no shadow/mirror pass), medium (~39 FPS, +shadow), high (~29 FPS, +mirror reflection).")
+    parser.add_argument("--max-steps", type=int, default=0, help="Max 50 Hz control steps per episode (0 = full reference clip).")
+    parser.add_argument("--realtime", action="store_true", help="Pace interactive viewer at 50 Hz realtime (auto-enabled in interactive mode unless --no-realtime).")
+    parser.add_argument("--no-realtime", action="store_true", help="Disable realtime pacing in interactive viewer (run as fast as possible).")
     parser.add_argument("--loop", action="store_true", help="In reference mode, use interactive loop viewer.")
     parser.add_argument("--speed", type=float, default=1.0, help="Playback speed multiplier for interactive viewer.")
     parser.add_argument("--inspect-only", action="store_true", help="Only resolve & validate MODEL_PATH manifest.")
@@ -68,9 +73,29 @@ def main() -> None:
         explicit_box_spec_path=args.box_spec,
     )
 
+    # For standalone Refiner/Tracker checkpoints, attach reference trajectories & BoxSpec so MuJoCo can track a real clip
+    if args.ref_dir:
+        resolved.reference_dir = Path(args.ref_dir).expanduser().resolve()
+    elif resolved.reference_dir is None and resolved.kind in ("refiner", "tracker"):
+        default_ds = _REPO_ROOT / "data" / "CarryBoxUnified"
+        if default_ds.is_dir():
+            resolved.reference_dir = default_ds
+    if resolved.box_spec_path is None and resolved.reference_dir is not None:
+        for cand in (resolved.reference_dir / "box_spec.json", resolved.reference_dir.parent / "box_spec.json"):
+            if cand.is_file():
+                resolved.box_spec_path = cand
+                break
+
     available = resolved.available_stages()
+    # When validating a standalone checkpoint, default --stage all runs that checkpoint stage (not redundant reference)
+    if args.stage == "all" and resolved.kind in ("refiner", "tracker", "generator"):
+        stages_to_run = [resolved.kind]
+    else:
+        stages_to_run = available if args.stage == "all" else [args.stage]
+
     print(f"[MuJoCoVerify] Resolved kind={resolved.kind} | path={resolved.input_path}")
-    print(f"[MuJoCoVerify] Available stages: {available} | box_spec_sha256={resolved.box_spec_sha256}")
+    print(f"[MuJoCoVerify] Reference dir={resolved.reference_dir} | clip={args.clip or 'first'} | joint_order={args.joint_order}")
+    print(f"[MuJoCoVerify] Available stages: {available} | running: {stages_to_run} | box_spec_sha256={resolved.box_spec_sha256}")
 
     if args.inspect_only:
         summary = {
@@ -97,7 +122,6 @@ def main() -> None:
         )
         return
 
-    stages_to_run = available if args.stage == "all" else [args.stage]
     if not stages_to_run:
         raise RuntimeError(f"No runnable verification stages found for {resolved.input_path}.")
 
@@ -108,6 +132,7 @@ def main() -> None:
         if args.record:
             rec_p = Path(args.record)
             rec_path = str(rec_p.with_name(f"{rec_p.stem}_{st}{rec_p.suffix}")) if len(stages_to_run) > 1 else str(rec_p)
+        use_realtime = (not args.headless and not args.no_realtime) or bool(args.realtime)
         cfg = MuJoCoVerifyConfig(
             stage=st,
             ref_mode=args.ref_mode,
@@ -116,14 +141,27 @@ def main() -> None:
             report_json=None,
             parity_check=args.parity_check,
             max_steps=args.max_steps,
-            realtime=args.realtime,
+            realtime=use_realtime,
+            speed=args.speed,
+            quality=args.quality,
+            clip_name=args.clip,
+            joint_order=args.joint_order,
         )
         rep = run_mujoco_verification(resolved, cfg)
         reports[st] = rep
         q_ok = bool(rep["qualification"]["passed"] and rep["qualification"]["measurement_valid"])
         p_ok = True if rep["parity"] is None else bool(rep["parity"]["passed"])
+        tr = rep.get("tracking", {})
+        print(
+            f"[MuJoCoVerify:{st}] clip={tr.get('clip')} | joint_order={tr.get('joint_order')} | "
+            f"steps={rep['control_steps']} | pelvis_z(min/end)={tr.get('min_pelvis_z_m')}/{tr.get('final_pelvis_z_m')}m | "
+            f"pelvis_err={tr.get('mean_pelvis_pos_err_m')}m | j_err={tr.get('mean_joint_pos_err_rad')}rad | "
+            f"obj_err={tr.get('mean_obj_pos_err_m')}m | box_lift={tr.get('box_lift_gain_m')}m | "
+            f"steps_before_obj030={tr.get('steps_before_obj_err_030m')}"
+        )
         print(
             f"[MuJoCoVerify:{st}] 5-stage_passed={q_ok} valid={rep['qualification']['measurement_valid']} "
+            f"stages={rep['qualification'].get('stage_passed')} "
             f"parity={rep['parity']['passed'] if rep['parity'] else 'skipped'}"
         )
         if not (q_ok and p_ok):

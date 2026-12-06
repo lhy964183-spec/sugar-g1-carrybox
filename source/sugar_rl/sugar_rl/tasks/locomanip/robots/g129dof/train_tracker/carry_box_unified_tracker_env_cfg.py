@@ -53,6 +53,29 @@ class ObservationsCfg(BaseObservationsCfg):
 
 @configclass
 class EventCfg(BaseEventCfg):
+    # Calibrated CarryBoxUnified cardboard-on-rubber DR (matched with CarryBoxUnified Refiner)
+    obj_physics_material = EventTerm(
+        func=mdp.randomize_rigid_body_material,
+        mode="startup",
+        params={
+            "asset_cfg": SceneEntityCfg("obj", body_names=".*"),
+            "static_friction_range": (0.7, 1.2),
+            "dynamic_friction_range": (0.6, 1.1),
+            "restitution_range": (0.0, 0.2),
+            "num_buckets": 64,
+        },
+    )
+    obj_mass = EventTerm(
+        func=mdp.randomize_rigid_body_mass,
+        mode="startup",
+        params={
+            "asset_cfg": SceneEntityCfg("obj"),
+            "operation": "scale",
+            "mass_distribution_params": (0.7, 1.3),
+            "distribution": "log_uniform",
+            "recompute_inertia": True,
+        },
+    )
     push_robot = EventTerm(
         func=mdp.push_by_setting_velocity,
         mode="interval",
@@ -120,7 +143,11 @@ class RewardsCfg(BaseRewardsCfg):
     box_clearance = RewTerm(
         func=mdp.box_clearance_reward,
         weight=0.25,
-        params={"command_name": "motion", "target_clearance_m": 0.25},
+        params={
+            "command_name": "motion",
+            "half_extents": (0.17, 0.15, 0.14),
+            "target_clearance_m": 0.25,
+        },
     )
 
 
@@ -147,6 +174,10 @@ class RobotEnvCfg(ManagerBasedRLEnvCfg):
         self.episode_length_s = 30.0
         self.sim.dt = 0.005
         self.sim.render_interval = self.decimation
+        # Use average friction combine on CarryBoxUnified so PhysX does not multiply rubber & box friction down to ~0.06
+        self.scene.terrain.physics_material = self.scene.terrain.physics_material.replace(
+            friction_combine_mode="average"
+        )
         self.sim.physics_material = self.scene.terrain.physics_material
         self.sim.physx.gpu_max_rigid_patch_count = 10 * 2**15
 

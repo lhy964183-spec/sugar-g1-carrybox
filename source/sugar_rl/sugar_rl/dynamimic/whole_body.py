@@ -145,17 +145,17 @@ def g1_forward_kinematics(
     root_pos_w: tuple[float, float, float] | list[float],
     root_quat_w: tuple[float, float, float, float] | list[float],
     joint_pos: list[float] | tuple[float, ...],
-    palm_offset_x: float = 0.0865,
-    palm_offset_y: float = -0.022,
+    palm_offset_x: float = 0.1035,
+    palm_offset_y: float = -0.0350,
+    palm_offset_z: float = 0.004,
     foot_sole_offset_z: float = -0.035,
 ) -> G1FKResult:
     """Exact pure-Python FK matching G1 29-DoF URDF links and ``TRACKED_BODY_NAMES``.
 
-    ``palm_offset_x=0.0865`` (0.0415 wrist->hand + 0.045 rubber palm center) and
-    ``palm_offset_y=-0.015`` (inner rubber palm face on ``left_rubber_hand.STL``;
-    mirrored to ``+0.015`` on right hand) place the FK palm point directly on the
-    flat inner rubber palm surface. ``foot_sole_offset_z=-0.035`` matches the 4
-    official Unitree G1 foot sole spheres (``z=-0.030, r=0.005``).
+    ``palm_offset_x=0.1035`` (0.0415 wrist->hand + 0.062 palm collider center),
+    ``palm_offset_y=-0.0270`` (+0.003 wrist->hand - 0.012 center - 0.018 half-thickness),
+    and ``palm_offset_z=0.004`` place the FK palm point directly on the inner contact plane
+    of the matched URDF & MuJoCo rubber palm collider box.
     """
     p0 = (float(root_pos_w[0]), float(root_pos_w[1]), float(root_pos_w[2]))
     q0 = quat_normalize_py((float(root_quat_w[0]), float(root_quat_w[1]), float(root_quat_w[2]), float(root_quat_w[3])))
@@ -186,7 +186,7 @@ def g1_forward_kinematics(
     p_lwr, q_lwr = _compose(p_le, q_le, (0.100, 0.00188791, -0.010), _qaxis(0, j[19]))
     p_lwp, q_lwp = _compose(p_lwr, q_lwr, (0.038, 0.0, 0.0), _qaxis(1, j[20]))
     p_lwy, q_lwy = _compose(p_lwp, q_lwp, (0.046, 0.0, 0.0), _qaxis(2, j[21]))
-    p_lpalm, q_lpalm = _compose(p_lwy, q_lwy, (palm_offset_x, palm_offset_y, 0.0), (1.0, 0.0, 0.0, 0.0))
+    p_lpalm, q_lpalm = _compose(p_lwy, q_lwy, (palm_offset_x, palm_offset_y, palm_offset_z), (1.0, 0.0, 0.0, 0.0))
 
     p_rsp, q_rsp = _compose(p_torso, q_torso, (0.0039563, -0.10021, 0.24778), _qmul((0.990264, -0.139201, 1.38722e-05, 9.86868e-05), _qaxis(1, j[22])))
     p_rsr, q_rsr = _compose(p_rsp, q_rsp, (0.0, -0.038, -0.013831), _qmul((0.990268, 0.139172, 0.0, 0.0), _qaxis(0, j[23])))
@@ -195,7 +195,7 @@ def g1_forward_kinematics(
     p_rwr, q_rwr = _compose(p_re, q_re, (0.100, -0.00188791, -0.010), _qaxis(0, j[26]))
     p_rwp, q_rwp = _compose(p_rwr, q_rwr, (0.038, 0.0, 0.0), _qaxis(1, j[27]))
     p_rwy, q_rwy = _compose(p_rwp, q_rwp, (0.046, 0.0, 0.0), _qaxis(2, j[28]))
-    p_rpalm, q_rpalm = _compose(p_rwy, q_rwy, (palm_offset_x, -palm_offset_y, 0.0), (1.0, 0.0, 0.0, 0.0))
+    p_rpalm, q_rpalm = _compose(p_rwy, q_rwy, (palm_offset_x, -palm_offset_y, palm_offset_z), (1.0, 0.0, 0.0, 0.0))
 
     body_pos = [
         p0, p_lhr, p_lk, p_lar,
@@ -246,8 +246,9 @@ def _arm_palm_fk_from_torso(
     q_torso: tuple[float, float, float, float],
     arm7: list[float],
     side: str,
-    palm_offset_x: float = 0.0865,
-    palm_offset_y: float = -0.022,
+    palm_offset_x: float = 0.1035,
+    palm_offset_y: float = -0.0350,
+    palm_offset_z: float = 0.004,
 ) -> tuple[tuple[float, float, float], tuple[float, float, float, float]]:
     """Fast 7-DoF single-arm FK from ``torso_link`` to rubber palm pose (4x faster than full FK)."""
     if side == "left":
@@ -258,7 +259,7 @@ def _arm_palm_fk_from_torso(
         p, q = _compose(p, q, (0.100, 0.00188791, -0.010), _qaxis(0, arm7[4]))
         p, q = _compose(p, q, (0.038, 0.0, 0.0), _qaxis(1, arm7[5]))
         p, q = _compose(p, q, (0.046, 0.0, 0.0), _qaxis(2, arm7[6]))
-        return _compose(p, q, (palm_offset_x, palm_offset_y, 0.0), (1.0, 0.0, 0.0, 0.0))
+        return _compose(p, q, (palm_offset_x, palm_offset_y, palm_offset_z), (1.0, 0.0, 0.0, 0.0))
     p, q = _compose(p_torso, q_torso, (0.0039563, -0.10021, 0.24778), _qmul((0.990264, -0.139201, 1.38722e-05, 9.86868e-05), _qaxis(1, arm7[0])))
     p, q = _compose(p, q, (0.0, -0.038, -0.013831), _qmul((0.990268, 0.139172, 0.0, 0.0), _qaxis(0, arm7[1])))
     p, q = _compose(p, q, (0.0, -0.00624, -0.1032), _qaxis(2, arm7[2]))
@@ -266,7 +267,7 @@ def _arm_palm_fk_from_torso(
     p, q = _compose(p, q, (0.100, -0.00188791, -0.010), _qaxis(0, arm7[4]))
     p, q = _compose(p, q, (0.038, 0.0, 0.0), _qaxis(1, arm7[5]))
     p, q = _compose(p, q, (0.046, 0.0, 0.0), _qaxis(2, arm7[6]))
-    return _compose(p, q, (palm_offset_x, -palm_offset_y, 0.0), (1.0, 0.0, 0.0, 0.0))
+    return _compose(p, q, (palm_offset_x, -palm_offset_y, palm_offset_z), (1.0, 0.0, 0.0, 0.0))
 
 
 def _leg_fk_single(
@@ -445,7 +446,9 @@ def compute_bilateral_palm_targets(
     ``z_frac`` shifts the grasp patch slightly above box mid-height (e.g. +0.25 * hz)
     so the G1 rubber palms grip near the upper-middle side faces when squatting.
     """
-    hy = box_spec.half_extents[1] + box_spec.palm_patch.palm_patch_offset_m + max(0.0, retreat_m)
+    # FK palm point already lies on the inner rubber palm contact surface; target exact flush
+    # contact (retreat_m == 0) so flat palms press cleanly onto ±Y box faces with zero air gap.
+    hy = box_spec.half_extents[1] + max(0.0, retreat_m)
     z_off = box_spec.half_extents[2] * z_frac
     left_local = (x_offset_m, +hy, z_off)
     right_local = (x_offset_m, -hy, z_off)
@@ -502,8 +505,8 @@ def solve_whole_body_ik(
     w_prior_q = max(1e-4, prior_weight * 0.03)
 
     ori_b = max(0.0, min(1.0, float(targets.ori_blend)))
-    ori_w_n = 0.045 * ori_b
-    ori_w_f = 0.025 * ori_b
+    ori_w_n = 0.20 * ori_b
+    ori_w_f = 0.10 * ori_b
     use_ori = targets.box_quat_w is not None and ori_b > 1e-4
     box_n_l = quat_apply_py(targets.box_quat_w, (0.0, -1.0, 0.0)) if use_ori else None
     box_n_r = quat_apply_py(targets.box_quat_w, (0.0, 1.0, 0.0)) if use_ori else None

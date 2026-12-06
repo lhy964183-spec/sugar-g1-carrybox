@@ -72,8 +72,18 @@ def _compose_official_g1_scene_xml(
     target_quat: tuple[float, float, float, float],
     robot_start_pos: tuple[float, float, float],
     use_smooth_lod: bool = True,
+    render_quality: str = "balanced",
 ) -> str:
     """Merge the official Unitree G1 29-DoF XML (with STL meshes) with the CarryBox scene."""
+    q_mode = (render_quality or "balanced").lower()
+    if q_mode == "high":
+        shadow_size, n_slices, n_stacks, floor_refl, cast_shadow = "1024", "18", "10", "0.35", "true"
+    elif q_mode == "medium":
+        shadow_size, n_slices, n_stacks, floor_refl, cast_shadow = "512", "12", "8", "0.0", "true"
+    elif q_mode == "fast":
+        shadow_size, n_slices, n_stacks, floor_refl, cast_shadow = "0", "10", "6", "0.0", "false"
+    else:  # balanced (default): full crisp G1 STL + studio lighting, single-pass OpenGL (~69 FPS @720p, locks 50 Hz live)
+        shadow_size, n_slices, n_stacks, floor_refl, cast_shadow = "0", "14", "8", "0.0", "false"
     tree = ET.parse(str(g1_xml_path))
     root = tree.getroot()
     root.attrib["model"] = "sugar_g1_29dof_carrybox_unified"
@@ -125,7 +135,7 @@ def _compose_official_g1_scene_xml(
 
     visual = ET.SubElement(root, "visual")
     ET.SubElement(visual, "global", {"offwidth": "1280", "offheight": "720", "azimuth": "124", "elevation": "-41"})
-    ET.SubElement(visual, "quality", {"shadowsize": "1024", "numslices": "18", "numstacks": "10"})
+    ET.SubElement(visual, "quality", {"shadowsize": shadow_size, "numslices": n_slices, "numstacks": n_stacks})
     ET.SubElement(
         visual,
         "map",
@@ -179,9 +189,9 @@ def _compose_official_g1_scene_xml(
             "texuniform": "true",
             "texrepeat": "2 2",
             "rgba": "0.72 0.72 0.72 1",
-            "reflectance": "0.35",
-            "shininess": "0.55",
-            "specular": "0.32",
+            "reflectance": floor_refl,
+            "shininess": "0.55" if floor_refl != "0.0" else "0.25",
+            "specular": "0.32" if floor_refl != "0.0" else "0.18",
         },
     )
     ET.SubElement(
@@ -292,8 +302,8 @@ def _compose_official_g1_scene_xml(
                     {
                         "name": f"{side}_palm_geom",
                         "type": "box",
-                        "pos": "0.035 0 0",
-                        "size": "0.040 0.014 0.042",
+                        "pos": f"0.062 {-0.020 * sign:.4f} 0.004",
+                        "size": "0.052 0.018 0.042",
                         "friction": "1.1 0.005 0.0001",
                         "rgba": "0.16 0.16 0.18 0.0",
                         "group": "3",
@@ -310,7 +320,7 @@ def _compose_official_g1_scene_xml(
             "diffuse": "0.70 0.70 0.70",
             "specular": "0.30 0.30 0.30",
             "directional": "true",
-            "castshadow": "true",
+            "castshadow": cast_shadow,
         },
     )
     ET.SubElement(
@@ -496,6 +506,7 @@ def build_carrybox_mjcf_xml(
     robot_start_pos: tuple[float, float, float] = (0.0, 0.0, 0.78),
     allow_fallback: bool = True,
     use_smooth_lod: bool = True,
+    render_quality: str = "balanced",
 ) -> str:
     """Build MuJoCo XML scene using the REAL Unitree G1 29-DoF STL model when installed."""
     hx, hy, hz = box_spec.half_extents
@@ -512,6 +523,7 @@ def build_carrybox_mjcf_xml(
             target_quat=target_quat,
             robot_start_pos=robot_start_pos,
             use_smooth_lod=use_smooth_lod,
+            render_quality=render_quality,
         )
 
     if not allow_fallback:
@@ -595,7 +607,7 @@ def build_carrybox_mjcf_xml(
                     <body name="left_wrist_roll_link" pos="0.100 0.00188791 -0.010"><joint name="left_wrist_roll_joint" axis="1 0 0" range="-1.97222 1.97222" armature="{arm[19]:.5f}"/><inertial pos="0.02 0 0" mass="0.085" diaginertia="0.0001 0.0001 0.0001"/>
                       <body name="left_wrist_pitch_link" pos="0.038 0.0 0.0"><joint name="left_wrist_pitch_joint" axis="0 1 0" range="-1.61443 1.61443" armature="{arm[20]:.5f}"/><inertial pos="0.02 0 0" mass="0.484" diaginertia="0.0004 0.0004 0.0002"/>
                         <body name="left_wrist_yaw_link" pos="0.046 0.0 0.0"><joint name="left_wrist_yaw_joint" axis="0 0 1" range="-1.61443 1.61443" armature="{arm[21]:.5f}"/><inertial pos="0.05 0 0" mass="0.25" diaginertia="0.0006 0.0005 0.0002"/>
-                          <body name="left_rubber_hand" pos="0.0415 0.003 0.0"><inertial pos="0 0 0" mass="0.12" diaginertia="0.00015 0.00015 0.00015"/><geom name="left_palm_geom" type="box" size="0.040 0.014 0.042" material="robot_dark_mat" friction="1.1 0.005 0.0001"/></body>
+                          <body name="left_rubber_hand" pos="0.0415 0.003 0.0"><inertial pos="0.0536 -0.003 0.002" mass="0.17" diaginertia="0.00015 0.00028 0.00022"/><geom name="left_palm_geom" type="box" pos="0.062 -0.020 0.004" size="0.052 0.018 0.042" material="robot_dark_mat" friction="1.1 0.005 0.0001"/></body>
                         </body>
                       </body>
                     </body>
@@ -610,7 +622,7 @@ def build_carrybox_mjcf_xml(
                     <body name="right_wrist_roll_link" pos="0.100 -0.00188791 -0.010"><joint name="right_wrist_roll_joint" axis="1 0 0" range="-1.97222 1.97222" armature="{arm[26]:.5f}"/><inertial pos="0.02 0 0" mass="0.085" diaginertia="0.0001 0.0001 0.0001"/>
                       <body name="right_wrist_pitch_link" pos="0.038 0.0 0.0"><joint name="right_wrist_pitch_joint" axis="0 1 0" range="-1.61443 1.61443" armature="{arm[27]:.5f}"/><inertial pos="0.02 0 0" mass="0.484" diaginertia="0.0004 0.0004 0.0002"/>
                         <body name="right_wrist_yaw_link" pos="0.046 0.0 0.0"><joint name="right_wrist_yaw_joint" axis="0 0 1" range="-1.61443 1.61443" armature="{arm[28]:.5f}"/><inertial pos="0.05 0 0" mass="0.25" diaginertia="0.0006 0.0005 0.0002"/>
-                          <body name="right_rubber_hand" pos="0.0415 -0.003 0.0"><inertial pos="0 0 0" mass="0.12" diaginertia="0.00015 0.00015 0.00015"/><geom name="right_palm_geom" type="box" size="0.040 0.014 0.042" material="robot_dark_mat" friction="1.1 0.005 0.0001"/></body>
+                          <body name="right_rubber_hand" pos="0.0415 -0.003 0.0"><inertial pos="0.0536 0.003 0.002" mass="0.17" diaginertia="0.00015 0.00028 0.00022"/><geom name="right_palm_geom" type="box" pos="0.062 0.020 0.004" size="0.052 0.018 0.042" material="robot_dark_mat" friction="1.1 0.005 0.0001"/></body>
                         </body>
                       </body>
                     </body>
