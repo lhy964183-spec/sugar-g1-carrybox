@@ -23,6 +23,7 @@ for task_spec in gym.registry.values():
         tasks.append(task_spec.id)
 
 import argparse
+import os
 
 import argcomplete
 
@@ -40,6 +41,7 @@ parser.add_argument("--num_envs", type=int, default=None, help="Number of enviro
 parser.add_argument("--task", type=str, default=None, choices=tasks, help="Name of the task.")
 parser.add_argument("--seed", type=int, default=None, help="Seed used for the environment")
 parser.add_argument("--max_iterations", type=int, default=None, help="RL Policy training iterations.")
+parser.add_argument("--save_interval", type=int, default=None, help="Checkpoint save interval (in iterations).")
 parser.add_argument("--log_dir", type=str, default=None, help="Exact absolute or relative path to the logging directory.")
 parser.add_argument(
     "--distributed", action="store_true", default=False, help="Run training with multiple GPUs or nodes."
@@ -72,10 +74,28 @@ hydra_args.append("hydra.output_subdir=null")
 if args_cli.video:
     args_cli.enable_cameras = True
 
+# Headless cloud / Colab compatibility: accept EULA, wire Vulkan ICD, and disable strict RTX driver-version check
+os.environ.setdefault("OMNI_KIT_ACCEPT_EULA", "YES")
+os.environ.setdefault("ACCEPT_EULA", "Y")
+os.environ.setdefault("PRIVACY_CONSENT", "Y")
+if not os.environ.get("VK_DRIVER_FILES") or not os.environ.get("VK_ICD_FILENAMES"):
+    for _icd in ("/etc/vulkan/icd.d/nvidia_icd.json", "/usr/share/vulkan/icd.d/nvidia_icd.json"):
+        if os.path.isfile(_icd):
+            os.environ.setdefault("VK_DRIVER_FILES", _icd)
+            os.environ.setdefault("VK_ICD_FILENAMES", _icd)
+            break
+if getattr(args_cli, "headless", False):
+    _existing_kit_args = (getattr(args_cli, "kit_args", "") or "").strip()
+    if "verifyDriverVersion" not in _existing_kit_args:
+        args_cli.kit_args = (
+            f"{_existing_kit_args} --/rtx/verifyDriverVersion/enabled=false".strip()
+        )
+
 # clear out sys.argv for Hydra
 sys.argv = [sys.argv[0]] + hydra_args
 
 # launch omniverse app
+print(f"[SUGAR-RL] Launching Isaac Sim AppLauncher (task={args_cli.task}, headless={args_cli.headless})...", flush=True)
 app_launcher = AppLauncher(args_cli)
 simulation_app = app_launcher.app
 
@@ -119,6 +139,7 @@ from sugar_rl.utils.rsl_rl_bcppo import BCPPO
 setattr(builtins, "BCPPO", BCPPO)
 setattr(rsl_rl.algorithms, "BCPPO", BCPPO)
 
+import isaaclab.sim as sim_utils
 import isaaclab_tasks  # noqa: F401
 from isaaclab.envs import (
     DirectMARLEnv,
@@ -181,6 +202,8 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
     agent_cfg.max_iterations = (
         args_cli.max_iterations if args_cli.max_iterations is not None else agent_cfg.max_iterations
     )
+    if getattr(args_cli, "save_interval", None) is not None:
+        agent_cfg.save_interval = int(args_cli.save_interval)
 
     if getattr(args_cli, "motion_folder", None) is not None:
         if hasattr(env_cfg, "commands") and hasattr(env_cfg.commands, "motion"):
@@ -227,7 +250,34 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
             log_dir += f"_{agent_cfg.run_name}"
         log_dir = os.path.join(log_root_path, log_dir)
 
+    # In headless training without video, strip remote NVIDIA Nucleus MDL ground shaders &
+    # sensor debug_vis markers to avoid S3/Nucleus fetches and rtx.neuraylib / libGLU stalls on Colab.
+    if getattr(args_cli, "headless", False) and not getattr(args_cli, "video", False):
+        if hasattr(env_cfg, "scene"):
+            terrain_cfg = getattr(env_cfg.scene, "terrain", None)
+            if terrain_cfg is not None and getattr(terrain_cfg, "visual_material", None) is not None:
+                terrain_cfg.visual_material = sim_utils.PreviewSurfaceCfg(
+                    diffuse_color=(0.35, 0.38, 0.42),
+                    roughness=0.7,
+                )
+            for attr_name in vars(env_cfg.scene):
+                sub_cfg = getattr(env_cfg.scene, attr_name, None)
+                if sub_cfg is not None and hasattr(sub_cfg, "debug_vis") and getattr(sub_cfg, "debug_vis", False):
+                    sub_cfg.debug_vis = False
+    # Scale PhysX rigid patch buffer to num_envs so smaller GPUs (T4/L4) avoid unnecessary VRAM pre-allocation
+    if (
+        hasattr(env_cfg, "sim")
+        and hasattr(env_cfg.sim, "physx")
+        and hasattr(env_cfg.sim.physx, "gpu_max_rigid_patch_count")
+        and hasattr(env_cfg, "scene")
+        and getattr(env_cfg.scene, "num_envs", None) is not None
+    ):
+        env_cfg.sim.physx.gpu_max_rigid_patch_count = max(
+            2**15, min(10 * 2**15, int(env_cfg.scene.num_envs) * 128)
+        )
+
     # create isaac environment
+    print(f"[SUGAR-RL] Creating IsaacLab env ({args_cli.task}, num_envs={env_cfg.scene.num_envs})...", flush=True)
     env = gym.make(args_cli.task, cfg=env_cfg, render_mode="rgb_array" if args_cli.video else None)
 
     # convert to single-agent instance if required by the RL algorithm
@@ -344,6 +394,12 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
     )
 
     # run training
+    print(
+        f"[SUGAR-RL] Starting RSL-RL training: task={args_cli.task}, num_envs={env_cfg.scene.num_envs}, "
+        f"current_iter={runner.current_learning_iteration}, num_iterations={agent_cfg.max_iterations}, "
+        f"save_interval={agent_cfg.save_interval}, log_dir={log_dir}",
+        flush=True,
+    )
     runner.learn(num_learning_iterations=agent_cfg.max_iterations, init_at_random_ep_len=True)
 
     # close the simulator
