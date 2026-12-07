@@ -406,6 +406,22 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
     )
     runner.learn(num_learning_iterations=agent_cfg.max_iterations, init_at_random_ep_len=True)
 
+    # Flush TensorBoard / stdout before exit. In headless non-video mode on Blackwell/Colab,
+    # Isaac Sim's PhysX CUDA plugin teardown (env.close / simulation_app.close) can SIGSEGV
+    # AFTER training & final checkpoints are already saved; exit cleanly with os._exit(0).
+    writer = getattr(runner, "writer", None)
+    if writer is not None:
+        try:
+            writer.flush()
+            writer.close()
+        except Exception:
+            pass
+    sys.stdout.flush()
+    sys.stderr.flush()
+    if getattr(args_cli, "headless", False) and not getattr(args_cli, "video", False):
+        print(f"[SUGAR-RL] Training finished cleanly (log_dir={log_dir}); exiting headless process.", flush=True)
+        os._exit(0)
+
     # close the simulator
     env.close()
 

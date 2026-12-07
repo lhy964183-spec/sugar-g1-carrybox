@@ -1,12 +1,9 @@
 import argparse
 import glob
 import os
-import numpy as np
-import torch
-from tqdm import tqdm
-import zarr
 import pickle
-import matplotlib.pyplot as plt
+import numpy as np
+from tqdm import tqdm
 
 def matrix_from_quat_np(quaternions: np.ndarray) -> np.ndarray:
     # w, x, y, z

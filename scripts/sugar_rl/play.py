@@ -297,6 +297,14 @@ def main():
         if args_cli.real_time and sleep_time > 0:
             time.sleep(sleep_time)
 
+    import sys
+
+    sys.stdout.flush()
+    sys.stderr.flush()
+    if getattr(args_cli, "headless", False) and not getattr(args_cli, "video", False):
+        print(f"[SUGAR-RL:play] Rollout/play finished cleanly; exiting headless process.", flush=True)
+        os._exit(0)
+
     # close the simulator
     env.close()
 

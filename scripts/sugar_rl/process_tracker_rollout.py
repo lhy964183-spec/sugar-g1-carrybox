@@ -1,12 +1,10 @@
 import argparse
 import glob
 import os
+import pickle
 import numpy as np
-import torch
 from tqdm import tqdm
 import zarr
-import pickle
-import matplotlib.pyplot as plt
 
 def matrix_from_quat_np(quaternions: np.ndarray) -> np.ndarray:
     # w, x, y, z
@@ -183,7 +181,10 @@ def main():
         raise RuntimeError(f"No rollout npz files found in {args.data_dir}/raw_npz/trajectory_complete")
 
     out_zarr = args.out_zarr if args.out_zarr is not None else f'{args.data_dir}/il_dataset'
-    zroot = zarr.open(out_zarr, mode='w', zarr_version=2)
+    try:
+        zroot = zarr.open(out_zarr, mode='w', zarr_version=2)
+    except TypeError:
+        zroot = zarr.open(out_zarr, mode='w', zarr_format=2)
     data_group = zroot.create_group('data')
     meta_group = zroot.create_group('meta')
 
