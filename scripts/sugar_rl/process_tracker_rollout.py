@@ -166,9 +166,26 @@ def process_data_to_dict(npz_path):
 
     return episode_data, start_padded, end_padded
 
+def _resolve_complete_dir(data_dir: str) -> str:
+    """Accept either a rollout parent dir (with raw_npz/trajectory_complete) or a raw_npz/trajectory_complete dir."""
+    cand_parent = os.path.join(data_dir, "raw_npz", "trajectory_complete")
+    if os.path.isdir(cand_parent):
+        return cand_parent
+    cand_raw = os.path.join(data_dir, "trajectory_complete")
+    if os.path.isdir(cand_raw):
+        return cand_raw
+    return data_dir
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data_dir", type=str, required=True)
+    parser.add_argument(
+        "--extra_data_dir",
+        action="append",
+        default=[],
+        help="Optional extra rollout dir(s) (e.g. perturbed tracker rollouts) to merge into the same Zarr IL dataset.",
+    )
     parser.add_argument(
         "--out_zarr",
         type=str,
@@ -176,9 +193,22 @@ def main():
         help="Optional explicit output Zarr store path (defaults to <data_dir>/il_dataset).",
     )
     args = parser.parse_args()
-    npz_file_paths = collect_npz_files(f'{args.data_dir}/raw_npz/trajectory_complete')
+
+    source_dirs = [args.data_dir] + list(args.extra_data_dir or [])
+    npz_file_paths = []
+    source_counts = []
+    for sdir in source_dirs:
+        resolved_dir = _resolve_complete_dir(sdir)
+        files = collect_npz_files(resolved_dir)
+        source_counts.append((resolved_dir, len(files)))
+        npz_file_paths.extend(files)
+
     if len(npz_file_paths) == 0:
-        raise RuntimeError(f"No rollout npz files found in {args.data_dir}/raw_npz/trajectory_complete")
+        raise RuntimeError(f"No rollout npz files found in {source_dirs}")
+
+    print("Rollout sources:")
+    for rdir, cnt in source_counts:
+        print(f"  - {rdir}: {cnt} trajectories")
 
     out_zarr = args.out_zarr if args.out_zarr is not None else f'{args.data_dir}/il_dataset'
     try:

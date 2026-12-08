@@ -205,3 +205,58 @@ class RobotRolloutPlayEnvCfg(RobotEnvCfg):
         )
         self.events.push_robot = None
         self.events.push_object = None
+
+
+@configclass
+class RobotPerturbedRolloutPlayEnvCfg(RobotRolloutPlayEnvCfg):
+    """P1 Perturbed Tracker Rollout config for Stage 3 Generator recovery training.
+
+    Applies mild start-state pose jitter (t=0) plus gentle mid-episode robot & held-box
+    velocity pushes (~40-50% of training DR strength) so surviving ``trajectory_complete``
+    rollouts capture genuine closed-loop recovery back onto the target without causing
+    excessive OOD divergence against open-loop reference labels.
+    """
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.commands.motion.pose_range = {
+            "x": (-0.06, 0.06),
+            "y": (-0.06, 0.06),
+            "z": (0.0, 0.0),
+            "roll": (0.0, 0.0),
+            "pitch": (0.0, 0.0),
+            "yaw": (-0.10, 0.10),
+        }
+        self.commands.motion.joint_position_range = (-0.03, 0.03)
+        self.events.push_robot = EventTerm(
+            func=mdp.push_by_setting_velocity,
+            mode="interval",
+            interval_range_s=(1.8, 3.2),
+            params={
+                "velocity_range": {
+                    "x": (-0.15, 0.15),
+                    "y": (-0.15, 0.15),
+                    "z": (-0.05, 0.05),
+                    "roll": (-0.12, 0.12),
+                    "pitch": (-0.12, 0.12),
+                    "yaw": (-0.25, 0.25),
+                }
+            },
+        )
+        self.events.push_object = EventTerm(
+            func=mdp.push_by_setting_velocity_on_contact,
+            mode="interval",
+            interval_range_s=(1.8, 3.2),
+            params={
+                "asset_cfg": SceneEntityCfg("obj"),
+                "command_name": "motion",
+                "velocity_range": {
+                    "x": (-0.25, 0.25),
+                    "y": (-0.25, 0.25),
+                    "z": (-0.20, 0.20),
+                    "roll": (-0.45, 0.45),
+                    "pitch": (-0.45, 0.45),
+                    "yaw": (-0.45, 0.45),
+                },
+            },
+        )

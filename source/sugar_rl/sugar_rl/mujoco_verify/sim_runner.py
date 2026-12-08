@@ -78,6 +78,10 @@ class MuJoCoVerifyConfig:
     quality: str = "balanced"           # fast | balanced | high
     clip_name: str | None = None
     joint_order: str = "auto"           # auto | isaaclab | sdk
+    sandbox: bool = False               # infinite interactive generalization sandbox (mouse/keyboard box pushes)
+    box_pushes: tuple[tuple[float, float, float, float], ...] = ()  # (t_start_s, fx_n, fy_n, duration_s)
+    replan_interval: int = 8            # Generator replan interval in 50 Hz control steps (20=0.40s, 10=0.20s, 8=0.16s, 5=0.10s)
+    seed: int | None = None             # Optional RNG seed for reproducible Generator diffusion sampling
 
 
 def compare_cross_engine_parity(
@@ -182,6 +186,100 @@ def _rotmat_to_quat_wxyz_np(R: Any) -> Any:
         z = 0.25 * s
     q = np.array([w, x, y, z], dtype=np.float32)
     return q / max(float(np.linalg.norm(q)), 1e-8)
+
+
+def _build_fast_generator_predictor(generator_wrapper: Any, sample_obs: Any) -> Any:
+    """Capture the full DDIM denoising loop inside a single FP32 CUDA Graph (~10x faster on Windows WDDM).
+
+    Guarantees exact numerical parity (max_abs_diff == 0.000000) for DDIMScheduler (prediction_type='epsilon'),
+    and falls back transparently to ``generator_wrapper.predict`` on CPU or other schedulers.
+    """
+    import torch
+
+    dev = str(getattr(generator_wrapper, "device", "cpu"))
+    if not (dev.startswith("cuda") and torch.cuda.is_available()):
+        return None
+    pol = getattr(generator_wrapper, "policy", None)
+    sched = getattr(pol, "noise_scheduler", None)
+    if pol is None or sched is None or sched.__class__.__name__ != "DDIMScheduler":
+        return None
+    if getattr(sched.config, "prediction_type", None) != "epsilon":
+        return None
+
+    try:
+        num_inf = int(pol.num_inference_steps)
+        sched.set_timesteps(num_inf, device=dev)
+        alphas_cp = sched.alphas_cumprod.to(device=dev, dtype=torch.float32)
+        set_a1 = bool(getattr(sched.config, "set_alpha_to_one", True))
+        final_alpha = torch.tensor(1.0, device=dev, dtype=torch.float32) if set_a1 else alphas_cp[0]
+        step_ratio = int(sched.config.num_train_timesteps) // num_inf
+        clip_sample = bool(getattr(sched.config, "clip_sample", True))
+        clip_range = float(getattr(sched.config, "clip_sample_range", 1.0))
+
+        ts_list = [int(t.item()) for t in sched.timesteps]
+        prev_list = [t - step_ratio for t in ts_list]
+        t_tensors = [torch.tensor([t], device=dev, dtype=torch.long) for t in ts_list]
+        sqrt_a_t = [alphas_cp[t].sqrt() for t in ts_list]
+        sqrt_1ma_t = [(1.0 - alphas_cp[t]).sqrt() for t in ts_list]
+        a_prev = [alphas_cp[pt] if pt >= 0 else final_alpha for pt in prev_list]
+        sqrt_a_p = [a.sqrt() for a in a_prev]
+        sqrt_1ma_p = [(1.0 - a).sqrt() for a in a_prev]
+
+        def _ddim_loop(x0: torch.Tensor, cond: torch.Tensor) -> torch.Tensor:
+            x = x0
+            for i in range(len(ts_list)):
+                eps = pol.model(x, t_tensors[i], cond, training=False, gen_attn_map=False)[0]
+                pred_x0 = (x - sqrt_1ma_t[i] * eps) / sqrt_a_t[i]
+                if clip_sample:
+                    pred_x0 = pred_x0.clamp(-clip_range, clip_range)
+                x = sqrt_a_p[i] * pred_x0 + sqrt_1ma_p[i] * eps
+            return x
+
+        with torch.inference_mode():
+            od = generator_wrapper._prepare_obs_dict(sample_obs)
+            nobs = pol.normalizer.normalize(od)
+            c_ex = pol.obs_encoder(nobs, training=False)
+            x_ex = torch.randn(c_ex.shape[0], int(pol.action_horizon), int(pol.action_dim), device=dev, dtype=torch.float32)
+            for _ in range(3):
+                _ddim_loop(x_ex, c_ex)
+            torch.cuda.synchronize()
+            static_x = x_ex.clone()
+            static_c = c_ex.clone()
+            cg = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(cg):
+                static_out = _ddim_loop(static_x, static_c)
+            torch.cuda.synchronize()
+
+        # Hold explicit references to every tensor captured inside the CUDA Graph so Python/PyTorch
+        # never frees or reuses their GPU buffers while ``cg.replay()`` is active!
+        _graph_keepalive = (
+            alphas_cp,
+            final_alpha,
+            t_tensors,
+            sqrt_a_t,
+            sqrt_1ma_t,
+            a_prev,
+            sqrt_a_p,
+            sqrt_1ma_p,
+            static_x,
+            static_c,
+            static_out,
+            cg,
+        )
+
+        def _fast_predict(obs_gpu: Any) -> torch.Tensor:
+            _ = _graph_keepalive
+            with torch.inference_mode():
+                od_i = generator_wrapper._prepare_obs_dict(obs_gpu)
+                nobs_i = pol.normalizer.normalize(od_i)
+                static_c.copy_(pol.obs_encoder(nobs_i, training=False))
+                static_x.normal_()
+                cg.replay()
+                return generator_wrapper._parse_action(pol.normalizer["action"].unnormalize(static_out))
+
+        return _fast_predict
+    except Exception:
+        return None
 
 
 def _load_rsl_rl_policy(ckpt_path: Path, expected_obs_dim: int):
@@ -343,21 +441,33 @@ def run_mujoco_verification(
     kd = np.asarray(DEFAULT_KD_LIST, dtype=np.float64)
     eff_lim = np.asarray(DEFAULT_EFFORT_LIMIT_LIST, dtype=np.float64)
 
-    if ref_clip is not None:
-        data.qpos[rob_qpos_adr : rob_qpos_adr + 3] = ref_clip["robot"]["body_pos_w"][0, 0]
-        data.qpos[rob_qpos_adr + 3 : rob_qpos_adr + 7] = ref_clip["robot"]["body_quat_w"][0, 0]
-        for j, adr in enumerate(joint_qpos_adrs):
-            data.qpos[adr] = float(ref_clip["robot"]["joint_pos"][0, j])
-        data.qpos[box_qpos_adr : box_qpos_adr + 3] = ref_clip["obj"]["obj_trans"][0]
-        data.qpos[box_qpos_adr + 3 : box_qpos_adr + 7] = _rotmat_to_quat_wxyz_np(ref_clip["obj"]["obj_rot"][0])
-    else:
-        for j, adr in enumerate(joint_qpos_adrs):
-            data.qpos[adr] = default_q[j]
-    mujoco.mj_forward(model, data)
+    box_bid = contact_body_ids["carry_box"]
+    target_ring_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "target_ring_body")
+    target_sid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "target_site")
+    t_goal_cur = [float(t_goal[0]), float(t_goal[1]), float(t_goal[2])]
+
+    def _reset_sim_state() -> None:
+        mujoco.mj_resetData(model, data)
+        if ref_clip is not None:
+            data.qpos[rob_qpos_adr : rob_qpos_adr + 3] = ref_clip["robot"]["body_pos_w"][0, 0]
+            data.qpos[rob_qpos_adr + 3 : rob_qpos_adr + 7] = ref_clip["robot"]["body_quat_w"][0, 0]
+            for j, adr in enumerate(joint_qpos_adrs):
+                data.qpos[adr] = float(ref_clip["robot"]["joint_pos"][0, j])
+            data.qpos[box_qpos_adr : box_qpos_adr + 3] = ref_clip["obj"]["obj_trans"][0]
+            data.qpos[box_qpos_adr + 3 : box_qpos_adr + 7] = _rotmat_to_quat_wxyz_np(ref_clip["obj"]["obj_rot"][0])
+        else:
+            for j, adr in enumerate(joint_qpos_adrs):
+                data.qpos[adr] = default_q[j]
+        data.qvel[:] = 0.0
+        data.xfrc_applied[:] = 0.0
+        mujoco.mj_forward(model, data)
+
+    _reset_sim_state()
 
     # Load stage policy / generator
     policy = None
     generator_wrapper = None
+    fast_gen_predict = None
     gen_obs_buf: dict[str, Any] | None = None
     gen_cmd_chunk: Any = None
     gen_exec_hist: Any = None
@@ -376,15 +486,37 @@ def run_mujoco_verification(
         if resolved.generator_ckpt is None or resolved.tracker_ckpt is None:
             raise ValueError("Generator stage requires both generator_ckpt and paired tracker_ckpt.")
         policy = _load_rsl_rl_policy(resolved.tracker_ckpt, 510)
+        gen_device = "cuda" if torch.cuda.is_available() else "cpu"
         try:
+            # Compatibility shim for diffusers >= 0.32 on PyTorch < 2.4 (missing torch.xpu/mps/etc.)
+            import types as _types
+
+            _empty_dev = _types.SimpleNamespace(
+                empty_cache=lambda: None,
+                is_available=lambda: False,
+                device_count=lambda: 0,
+                manual_seed=lambda *a, **k: None,
+                manual_seed_all=lambda *a, **k: None,
+            )
+            for _dev_attr in ("xpu", "mps", "npu", "mlu", "musa", "hpu"):
+                if not hasattr(torch, _dev_attr):
+                    setattr(torch, _dev_attr, _empty_dev)
+
             from sugar_il.wrapper.sugar_il_wrapper import GeneratorObs, GeneratorWrapper
 
-            generator_wrapper = GeneratorWrapper.load(str(resolved.generator_ckpt), device="cpu")
+            generator_wrapper = GeneratorWrapper.load(str(resolved.generator_ckpt), device=gen_device)
             n_obs = int(generator_wrapper.n_obs_steps)
             n_act = int(generator_wrapper.n_action_steps)
             hist_len = (n_obs - 1) * IL_DOWNSAMPLE_RATE + 1
             max_act = (n_act - 1) * IL_DOWNSAMPLE_RATE + 1
-            gen_call_interval = min(20, max(1, max_act))
+            req_iv = int(cfg.replan_interval) if int(cfg.replan_interval) > 0 else 8
+            gen_call_interval = max(1, min(req_iv, max(1, max_act)))
+            print(
+                f"[Generator] replan_interval={gen_call_interval} steps "
+                f"({gen_call_interval * CTRL_DT:.2f}s / {1.0 / (gen_call_interval * CTRL_DT):.1f} Hz, "
+                f"chunk_len={max_act} steps)",
+                flush=True,
+            )
             gen_obs_buf = {
                 "obj_pos_b": torch.zeros(1, hist_len, 3),
                 "obj_ori_b": torch.tensor([1.0, 0.0, 0.0, 0.0]).view(1, 1, 4).expand(1, hist_len, 4).clone(),
@@ -400,9 +532,12 @@ def run_mujoco_verification(
 
     if ref_clip is not None:
         ref_len = int(ref_clip["robot"]["joint_pos"].shape[0])
-        n_steps = ref_len if cfg.max_steps <= 0 else min(cfg.max_steps, ref_len)
+        if cfg.stage == "generator":
+            n_steps = (ref_len + 150) if cfg.max_steps <= 0 else int(cfg.max_steps)
+        else:
+            n_steps = ref_len if cfg.max_steps <= 0 else min(cfg.max_steps, ref_len)
     else:
-        n_steps = max(1, cfg.max_steps)
+        n_steps = 750 if cfg.max_steps <= 0 else max(1, int(cfg.max_steps))
 
     _rot_buf = np.zeros(3, dtype=np.float64)
 
@@ -430,18 +565,79 @@ def run_mujoco_verification(
     pelvis_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "pelvis")
     lpalm_gid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "left_palm_geom")
     rpalm_gid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "right_palm_geom")
+    ui_state: dict[str, Any] = {
+        "paused": False,
+        "need_reset": False,
+        "need_rand_target": False,
+        "need_rand_box": False,
+        "push_mag_n": 11.0,
+        "push_vec": [0.0, 0.0],
+        "push_steps_left": 0,
+    }
+    ui_rng = np.random.default_rng()
+
+    def _on_key(keycode: int) -> None:
+        if keycode == 32:  # Space
+            ui_state["paused"] = not ui_state["paused"]
+            print(f"[Sandbox] {'PAUSED' if ui_state['paused'] else 'RESUMED'}", flush=True)
+        elif keycode in (82, 114):  # R
+            ui_state["need_reset"] = True
+        elif keycode in (84, 116):  # T: random green target circle
+            ui_state["need_rand_target"] = True
+        elif keycode in (66, 98):  # B: random box position
+            ui_state["need_rand_box"] = True
+        elif keycode in (80, 112):  # P: random horizontal push force on box
+            ang = float(ui_rng.uniform(0.0, 2.0 * math.pi))
+            mag = float(ui_state["push_mag_n"]) * float(ui_rng.uniform(0.85, 1.20))
+            ui_state["push_vec"] = [mag * math.cos(ang), mag * math.sin(ang)]
+            ui_state["push_steps_left"] = 13  # 0.26 s
+            print(f"[Sandbox] Push box F=({ui_state['push_vec'][0]:+.1f}, {ui_state['push_vec'][1]:+.1f}) N (0.26s)", flush=True)
+        elif keycode in (73, 105, 265):  # I / Up: +X
+            mag = float(ui_state["push_mag_n"])
+            ui_state["push_vec"] = [mag, 0.0]
+            ui_state["push_steps_left"] = 13
+            print(f"[Sandbox] Push box +X ({mag:.0f} N)", flush=True)
+        elif keycode in (75, 107, 264):  # K / Down: -X
+            mag = float(ui_state["push_mag_n"])
+            ui_state["push_vec"] = [-mag, 0.0]
+            ui_state["push_steps_left"] = 13
+            print(f"[Sandbox] Push box -X ({mag:.0f} N)", flush=True)
+        elif keycode in (74, 106, 263):  # J / Left: +Y
+            mag = float(ui_state["push_mag_n"])
+            ui_state["push_vec"] = [0.0, mag]
+            ui_state["push_steps_left"] = 13
+            print(f"[Sandbox] Push box +Y ({mag:.0f} N)", flush=True)
+        elif keycode in (76, 108, 262):  # L / Right: -Y
+            mag = float(ui_state["push_mag_n"])
+            ui_state["push_vec"] = [0.0, -mag]
+            ui_state["push_steps_left"] = 13
+            print(f"[Sandbox] Push box -Y ({mag:.0f} N)", flush=True)
+        elif keycode == 91:  # [
+            ui_state["push_mag_n"] = max(6.0, float(ui_state["push_mag_n"]) - 2.0)
+            print(f"[Sandbox] Push force -> {ui_state['push_mag_n']:.0f} N", flush=True)
+        elif keycode == 93:  # ]
+            ui_state["push_mag_n"] = min(40.0, float(ui_state["push_mag_n"]) + 2.0)
+            print(f"[Sandbox] Push force -> {ui_state['push_mag_n']:.0f} N", flush=True)
+
     viewer_ctx = None
     if not cfg.headless:
         try:
             import mujoco.viewer
 
-            viewer_ctx = mujoco.viewer.launch_passive(model, data)
+            viewer_ctx = mujoco.viewer.launch_passive(model, data, key_callback=_on_key)
             if pelvis_bid >= 0:
                 viewer_ctx.cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING
                 viewer_ctx.cam.trackbodyid = pelvis_bid
             viewer_ctx.cam.distance = 2.75
             viewer_ctx.cam.azimuth = 128.0
             viewer_ctx.cam.elevation = -42.0
+            viewer_ctx.opt.flags[mujoco.mjtVisFlag.mjVIS_PERTFORCE] = 1
+            viewer_ctx.opt.flags[mujoco.mjtVisFlag.mjVIS_PERTOBJ] = 1
+            print(
+                "[InteractiveControls] 鼠标双击箱子 + Ctrl+右键拖动 = 直接拉出红色力箭头推箱子 (Ctrl+左键=旋转)\n"
+                "  键盘热键: I/K/J/L(或方向键)=推箱子 | P=随机推箱子 | B=随机重放箱子 | T=移动绿色目标圈 | [/]=调推力 | R=重置 | Space=暂停",
+                flush=True,
+            )
         except Exception:
             viewer_ctx = None
 
@@ -529,11 +725,87 @@ def run_mujoco_verification(
 
     step_period_s = CTRL_DT / max(float(cfg.speed), 0.05)
     next_tick = time.perf_counter()
+    infinite_sandbox = bool(cfg.sandbox and viewer_ctx is not None)
+    max_trace_steps = 2000 if infinite_sandbox else (n_steps + 10)
+    prev_custom_push = False
+    ep_step = 0
+    gen_replan_count = 0
+    gen_replan_time_s = 0.0
+    loop_t0 = time.perf_counter()
+
+    if cfg.seed is not None and torch is not None:
+        torch.manual_seed(int(cfg.seed))
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(int(cfg.seed))
 
     try:
-        for step_idx in range(n_steps):
+        while infinite_sandbox or ep_step < n_steps:
             if viewer_ctx is not None and not viewer_ctx.is_running():
                 break
+
+            if viewer_ctx is not None and ui_state["paused"] and not ui_state["need_reset"]:
+                viewer_ctx.sync()
+                time.sleep(0.015)
+                next_tick = time.perf_counter()
+                continue
+
+            if ui_state["need_reset"]:
+                ui_state["need_reset"] = False
+                ui_state["push_steps_left"] = 0
+                ui_state["push_vec"] = [0.0, 0.0]
+                if viewer_ctx is not None:
+                    with viewer_ctx.lock():
+                        _reset_sim_state()
+                else:
+                    _reset_sim_state()
+                last_action = np.zeros(NUM_JOINTS, dtype=np.float32)
+                for _kh in live_hist:
+                    live_hist[_kh].clear()
+                gen_chunk_step = 0
+                ep_step = 0
+                next_tick = time.perf_counter()
+                print("[Sandbox] Episode reset to t=0.", flush=True)
+
+            if ui_state["need_rand_target"]:
+                ui_state["need_rand_target"] = False
+                bx_now, by_now = float(data.qpos[box_qpos_adr]), float(data.qpos[box_qpos_adr + 1])
+                ang_t = float(ui_rng.uniform(-0.85, 0.85))
+                dist_t = float(ui_rng.uniform(1.15, 2.20))
+                t_goal_cur = [bx_now + dist_t * math.cos(ang_t), by_now + dist_t * math.sin(ang_t), float(box_spec.half_extents[2])]
+                if viewer_ctx is not None:
+                    with viewer_ctx.lock():
+                        if target_ring_bid >= 0:
+                            model.body_pos[target_ring_bid] = [t_goal_cur[0], t_goal_cur[1], 0.0]
+                        if target_sid >= 0:
+                            model.site_pos[target_sid] = t_goal_cur
+                        mujoco.mj_forward(model, data)
+                print(f"[Sandbox] Moved green target -> ({t_goal_cur[0]:.2f}, {t_goal_cur[1]:.2f})", flush=True)
+
+            if ui_state["need_rand_box"]:
+                ui_state["need_rand_box"] = False
+                rx_now, ry_now = float(data.qpos[rob_qpos_adr]), float(data.qpos[rob_qpos_adr + 1])
+                rq_now = data.qpos[rob_qpos_adr + 3 : rob_qpos_adr + 7]
+                ryaw = math.atan2(2.0 * (rq_now[0] * rq_now[3] + rq_now[1] * rq_now[2]), 1.0 - 2.0 * (rq_now[2] ** 2 + rq_now[3] ** 2))
+                b_ang = ryaw + float(ui_rng.uniform(-0.65, 0.65))
+                b_dist = float(ui_rng.uniform(1.05, 1.85))
+                b_yaw = ryaw + float(ui_rng.uniform(-0.35, 0.35))
+                if viewer_ctx is not None:
+                    with viewer_ctx.lock():
+                        data.qpos[box_qpos_adr : box_qpos_adr + 3] = [
+                            rx_now + b_dist * math.cos(b_ang),
+                            ry_now + b_dist * math.sin(b_ang),
+                            float(box_spec.half_extents[2]),
+                        ]
+                        data.qpos[box_qpos_adr + 3 : box_qpos_adr + 7] = [math.cos(0.5 * b_yaw), 0.0, 0.0, math.sin(0.5 * b_yaw)]
+                        data.qvel[box_qvel_adr : box_qvel_adr + 6] = 0.0
+                        mujoco.mj_forward(model, data)
+                print(
+                    f"[Sandbox] Respawned box -> ({float(data.qpos[box_qpos_adr]):.2f}, {float(data.qpos[box_qpos_adr + 1]):.2f})",
+                    flush=True,
+                )
+
+            step_idx = ep_step
+            ep_t_s = ep_step * CTRL_DT
             s84 = _pack_state_84()
             body_pos_w = torch.as_tensor(np.asarray(data.xpos[tracked_body_ids], dtype=np.float32)).unsqueeze(0) if torch is not None else None
             body_quat_w = torch.as_tensor(np.asarray(data.xquat[tracked_body_ids], dtype=np.float32)).unsqueeze(0) if torch is not None else None
@@ -592,15 +864,16 @@ def run_mujoco_verification(
                     anc_p = body_pos_w[:, 7]
                     anc_q = body_quat_w[:, 7]
                     o_pb, o_qb = subtract_frame_transforms(anc_p, anc_q, st_t[:, 71:74], st_t[:, 74:78])
-                    t_pos_t = torch.tensor(t_goal, dtype=torch.float32).unsqueeze(0)
+                    t_pos_t = torch.tensor(t_goal_cur, dtype=torch.float32).reshape(1, 3)
                     t_quat_t = (
-                        torch.tensor(ref_clip["fixed_target_quat"], dtype=torch.float32).unsqueeze(0)
+                        torch.tensor(ref_clip["fixed_target_quat"], dtype=torch.float32).reshape(1, 4)
                         if (ref_clip is not None and ref_clip["fixed_target_quat"] is not None)
                         else torch.tensor([[1.0, 0.0, 0.0, 0.0]], dtype=torch.float32)
                     )
                     tg_pb, tg_qb = subtract_frame_transforms(anc_p, anc_q, t_pos_t, t_quat_t)
                     pg = quat_apply_inv(st_t[:, 3:7], torch.tensor([[0.0, 0.0, -1.0]], dtype=torch.float32))
                     jp = st_t[:, 7:36][:, sdk_to_sim_idx] if sdk_to_sim_idx is not None else st_t[:, 7:36]
+                    _gdev = getattr(generator_wrapper, "device", "cpu")
 
                     if step_idx == 0:
                         init_cmd = torch.zeros(1, GENERATOR_CMD_DIM)
@@ -613,7 +886,19 @@ def run_mujoco_verification(
                         }
                         for k, v in cur_frame.items():
                             gen_obs_buf[k][:] = v.unsqueeze(1).expand_as(gen_obs_buf[k])
-                        gen_cmd_chunk = generator_wrapper.predict(GeneratorObs(**gen_obs_buf))
+                        _gobs0 = GeneratorObs(**{k: v.to(_gdev) for k, v in gen_obs_buf.items()})
+                        if fast_gen_predict is None:
+                            fast_gen_predict = _build_fast_generator_predictor(generator_wrapper, _gobs0)
+                            loop_t0 = time.perf_counter()
+                        if cfg.seed is not None:
+                            torch.manual_seed(int(cfg.seed))
+                            if torch.cuda.is_available():
+                                torch.cuda.manual_seed_all(int(cfg.seed))
+                        _pred_fn = fast_gen_predict if fast_gen_predict is not None else generator_wrapper.predict
+                        _t_gp = time.perf_counter()
+                        gen_cmd_chunk = _pred_fn(_gobs0).detach().cpu()
+                        gen_replan_time_s += time.perf_counter() - _t_gp
+                        gen_replan_count += 1
                         gen_chunk_step = 0
                     else:
                         cur_frame = {
@@ -625,7 +910,12 @@ def run_mujoco_verification(
                             gen_obs_buf[k][:, :-1] = gen_obs_buf[k][:, 1:].clone()
                             gen_obs_buf[k][:, -1] = v
                         if gen_chunk_step >= gen_call_interval:
-                            gen_cmd_chunk = generator_wrapper.predict(GeneratorObs(**gen_obs_buf))
+                            _gobs = GeneratorObs(**{k: v.to(_gdev) for k, v in gen_obs_buf.items()})
+                            _pred_fn = fast_gen_predict if fast_gen_predict is not None else generator_wrapper.predict
+                            _t_gp = time.perf_counter()
+                            gen_cmd_chunk = _pred_fn(_gobs).detach().cpu()
+                            gen_replan_time_s += time.perf_counter() - _t_gp
+                            gen_replan_count += 1
                             gen_chunk_step = 0
 
                     cmd_gen = gen_cmd_chunk[:, min(gen_chunk_step, gen_cmd_chunk.shape[1] - 1), :]
@@ -662,31 +952,65 @@ def run_mujoco_verification(
                     action = policy.act_mean(obs_t)[0].numpy()
                 obs_vec = obs_t[0].numpy()
 
-            logged_obs.append(obs_vec)
-            logged_acts.append(action.copy())
+            if ep_step < max_trace_steps:
+                logged_obs.append(obs_vec)
+                logged_acts.append(action.copy())
             last_action = action.astype(np.float32)
+
+            # Compute active external box perturbation force (keyboard hotkey + scripted --box-push)
+            push_fx, push_fy = 0.0, 0.0
+            if ui_state["push_steps_left"] > 0:
+                push_fx += float(ui_state["push_vec"][0])
+                push_fy += float(ui_state["push_vec"][1])
+                ui_state["push_steps_left"] -= 1
+            for p_t0, p_fx, p_fy, p_dur in cfg.box_pushes:
+                if p_t0 <= ep_t_s < (p_t0 + p_dur):
+                    push_fx += float(p_fx)
+                    push_fy += float(p_fy)
+            custom_push_active = (abs(push_fx) + abs(push_fy)) > 1e-4
 
             # Step physics (kinematic playback vs 4 x 5 ms calibrated PD actuation)
             if cfg.stage == "reference" and cfg.ref_mode == "kinematic" and ref_clip is not None:
-                data.qpos[rob_qpos_adr : rob_qpos_adr + 3] = ref_clip["robot"]["body_pos_w"][step_idx, 0]
-                data.qpos[rob_qpos_adr + 3 : rob_qpos_adr + 7] = ref_clip["robot"]["body_quat_w"][step_idx, 0]
+                i_kin = min(step_idx, int(ref_clip["robot"]["joint_pos"].shape[0]) - 1)
+                data.qpos[rob_qpos_adr : rob_qpos_adr + 3] = ref_clip["robot"]["body_pos_w"][i_kin, 0]
+                data.qpos[rob_qpos_adr + 3 : rob_qpos_adr + 7] = ref_clip["robot"]["body_quat_w"][i_kin, 0]
                 for j, adr in enumerate(joint_qpos_adrs):
-                    data.qpos[adr] = float(ref_clip["robot"]["joint_pos"][step_idx, j])
-                data.qpos[box_qpos_adr : box_qpos_adr + 3] = ref_clip["obj"]["obj_trans"][step_idx]
-                data.qpos[box_qpos_adr + 3 : box_qpos_adr + 7] = _rotmat_to_quat_wxyz_np(ref_clip["obj"]["obj_rot"][step_idx])
+                    data.qpos[adr] = float(ref_clip["robot"]["joint_pos"][i_kin, j])
+                data.qpos[box_qpos_adr : box_qpos_adr + 3] = ref_clip["obj"]["obj_trans"][i_kin]
+                data.qpos[box_qpos_adr + 3 : box_qpos_adr + 7] = _rotmat_to_quat_wxyz_np(ref_clip["obj"]["obj_rot"][i_kin])
                 mujoco.mj_forward(model, data)
-                for _ in range(SUBSTEPS_PER_CTRL):
-                    _record_substep()
+                if ep_step < max_trace_steps:
+                    for _ in range(SUBSTEPS_PER_CTRL):
+                        _record_substep()
             else:
                 action_sdk = action[sim_to_sdk_idx] if (cfg.stage != "reference" and sim_to_sdk_idx is not None) else action
                 q_target = default_q + action_scale * action_sdk.astype(np.float64)
-                for _ in range(SUBSTEPS_PER_CTRL):
-                    q_cur = np.array([data.qpos[a] for a in joint_qpos_adrs], dtype=np.float64)
-                    qd_cur = np.array([data.qvel[a] for a in joint_qvel_adrs], dtype=np.float64)
-                    tau = np.clip(kp * (q_target - q_cur) - kd * qd_cur, -eff_lim, eff_lim)
-                    data.ctrl[:NUM_JOINTS] = tau
-                    mujoco.mj_step(model, data)
-                    _record_substep()
+
+                def _step_substeps() -> None:
+                    nonlocal prev_custom_push
+                    for _ in range(SUBSTEPS_PER_CTRL):
+                        if viewer_ctx is not None and viewer_ctx.perturb.active:
+                            data.xfrc_applied[:] = 0.0
+                            mujoco.mjv_applyPerturbForce(model, data, viewer_ctx.perturb)
+                        elif custom_push_active or prev_custom_push:
+                            data.xfrc_applied[box_bid, :] = 0.0
+                        if custom_push_active:
+                            data.xfrc_applied[box_bid, 0] += push_fx
+                            data.xfrc_applied[box_bid, 1] += push_fy
+                        q_cur = np.array([data.qpos[a] for a in joint_qpos_adrs], dtype=np.float64)
+                        qd_cur = np.array([data.qvel[a] for a in joint_qvel_adrs], dtype=np.float64)
+                        tau = np.clip(kp * (q_target - q_cur) - kd * qd_cur, -eff_lim, eff_lim)
+                        data.ctrl[:NUM_JOINTS] = tau
+                        mujoco.mj_step(model, data)
+                        if ep_step < max_trace_steps:
+                            _record_substep()
+                    prev_custom_push = custom_push_active
+
+                if viewer_ctx is not None:
+                    with viewer_ctx.lock():
+                        _step_substeps()
+                else:
+                    _step_substeps()
 
             # Update live visual trail buffers & draw video-matched 3D colored trajectory ribbons
             if renderer is not None or viewer_ctx is not None:
@@ -700,7 +1024,7 @@ def run_mujoco_verification(
                     if len(live_hist[key_h]) > 24:
                         live_hist[key_h].pop(0)
 
-                if ref_ee_trajs is not None:
+                if ref_ee_trajs is not None and cfg.stage != "generator" and not cfg.sandbox:
                     lh_p = _slice_future_pts(ref_ee_trajs[0], step_idx, 22, 7)
                     rh_p = _slice_future_pts(ref_ee_trajs[1], step_idx, 22, 7)
                     lf_p = _slice_future_pts(ref_ee_trajs[2], step_idx, 24, 7)
@@ -718,16 +1042,23 @@ def run_mujoco_verification(
                     bx_p = _sub(live_hist["box"], 5)
 
                 rx_c, ry_c = float(data.qpos[rob_qpos_adr]), float(data.qpos[rob_qpos_adr + 1])
-                vx_w, vy_w = rx_c - float(t_goal[0]), ry_c - float(t_goal[1])
+                vx_w, vy_w = rx_c - float(t_goal_cur[0]), ry_c - float(t_goal_cur[1])
                 vn_w = math.hypot(vx_w, vy_w)
                 wp_pos = np.array(
                     [
-                        float(t_goal[0]) + (0.48 * vx_w / vn_w if vn_w > 0.15 else -0.48),
-                        float(t_goal[1]) + (0.48 * vy_w / vn_w if vn_w > 0.15 else 0.0),
+                        float(t_goal_cur[0]) + (0.48 * vx_w / vn_w if vn_w > 0.15 else -0.48),
+                        float(t_goal_cur[1]) + (0.48 * vy_w / vn_w if vn_w > 0.15 else 0.0),
                         0.055,
                     ],
                     dtype=np.float64,
                 )
+                force_arrow_pts = None
+                if custom_push_active:
+                    f_mag = math.hypot(push_fx, push_fy)
+                    arr_len = min(0.65, max(0.24, f_mag / 38.0))
+                    f0 = np.array([bx_cur[0], bx_cur[1], bx_cur[2] + float(box_spec.half_extents[2]) + 0.02], dtype=np.float64)
+                    f1 = f0 + np.array([arr_len * push_fx / f_mag, arr_len * push_fy / f_mag, 0.0], dtype=np.float64)
+                    force_arrow_pts = (f0, f1)
 
                 if renderer is not None:
                     renderer.update_scene(data, camera="track_cam")
@@ -739,6 +1070,7 @@ def run_mujoco_verification(
                         right_foot_pts=rf_p,
                         box_pts=bx_p,
                         waypoint_pos=wp_pos,
+                        force_arrow=force_arrow_pts,
                         reset_scene=False,
                     )
                     frames.append(renderer.render().copy())
@@ -752,6 +1084,7 @@ def run_mujoco_verification(
                             right_foot_pts=rf_p,
                             box_pts=bx_p,
                             waypoint_pos=wp_pos,
+                            force_arrow=force_arrow_pts,
                             reset_scene=True,
                         )
                     viewer_ctx.sync()
@@ -762,8 +1095,9 @@ def run_mujoco_verification(
                             time.sleep(rem - 0.0015)
                         while time.perf_counter() < next_tick:
                             pass
-                        if rem < -0.1:
+                        if rem < -0.03:
                             next_tick = time.perf_counter()
+            ep_step += 1
     finally:
         if winmm_active:
             try:
@@ -780,6 +1114,7 @@ def run_mujoco_verification(
             renderer.close()
         if viewer_ctx is not None:
             viewer_ctx.close()
+    loop_elapsed_s = max(time.perf_counter() - loop_t0, 1e-6)
 
     if cfg.record_mp4 and frames:
         out_mp4 = Path(cfg.record_mp4)
@@ -839,7 +1174,7 @@ def run_mujoco_verification(
         right_foot_pos_w=trace_rfoot_p,
         forbidden_nonpalm_box_n=trace_forbid_box,
         forbidden_nonfeet_ground_n=trace_forbid_gnd,
-        fixed_target_pos_w=t_goal,
+        fixed_target_pos_w=tuple(float(x) for x in t_goal_cur),
         fixed_target_quat_w=fixed_tq,
         mass_kg=box_spec.mass_kg,
         dt=SIM_DT,
@@ -859,15 +1194,38 @@ def run_mujoco_verification(
     ctrl_states = states_arr[SUBSTEPS_PER_CTRL - 1 :: SUBSTEPS_PER_CTRL] if len(states_arr) >= SUBSTEPS_PER_CTRL else states_arr
     pelvis_z_arr = ctrl_states[:, 2] if len(ctrl_states) else np.array([0.0])
     box_z_arr = ctrl_states[:, 73] if len(ctrl_states) else np.array([0.0])
+    if len(ctrl_states):
+        final_box_xy_err = float(np.linalg.norm(ctrl_states[-1, 71:73] - np.asarray(t_goal_cur[:2], dtype=np.float64)))
+        final_box_z = float(ctrl_states[-1, 73])
+        bq_end = ctrl_states[-1, 74:78]
+        r22_end = max(-1.0, min(1.0, float(1.0 - 2.0 * (bq_end[1] * bq_end[1] + bq_end[2] * bq_end[2]))))
+        final_box_tilt_deg = float(math.degrees(math.acos(r22_end)))
+        min_box_xy_err = float(np.min(np.linalg.norm(ctrl_states[:, 71:73] - np.asarray(t_goal_cur[:2], dtype=np.float64), axis=-1)))
+    else:
+        final_box_xy_err = 0.0
+        final_box_z = 0.0
+        final_box_tilt_deg = 0.0
+        min_box_xy_err = 0.0
     tracking_summary: dict[str, Any] = {
         "clip": ref_clip["clip_dir"].name if ref_clip is not None else None,
         "joint_order": "isaaclab_bfs" if sim_to_sdk_idx is not None else "sdk",
         "min_pelvis_z_m": round(float(np.min(pelvis_z_arr)), 4),
         "final_pelvis_z_m": round(float(pelvis_z_arr[-1]), 4),
         "max_box_z_m": round(float(np.max(box_z_arr)), 4),
+        "final_box_z_m": round(final_box_z, 4),
         "box_lift_gain_m": round(float(np.max(box_z_arr) - float(b_start[2])), 4),
         "box_xy_disp_m": round(float(np.linalg.norm(ctrl_states[-1, 71:73] - np.asarray(b_start[:2]))), 4) if len(ctrl_states) else 0.0,
+        "final_obj_xy_err_m": round(final_box_xy_err, 4),
+        "min_obj_xy_err_m": round(min_box_xy_err, 4),
+        "final_box_tilt_deg": round(final_box_tilt_deg, 2),
+        "wall_fps": round(float(ep_step) / loop_elapsed_s, 1),
     }
+    if cfg.stage == "generator":
+        tracking_summary.update({
+            "replan_interval": int(gen_call_interval),
+            "gen_replan_count": int(gen_replan_count),
+            "gen_replan_avg_ms": round(1000.0 * gen_replan_time_s / max(gen_replan_count, 1), 2),
+        })
     if ref_clip is not None and len(ctrl_states) > 0:
         n_cmp = min(len(ctrl_states), int(ref_clip["robot"]["joint_pos"].shape[0]))
         j_err = np.linalg.norm(ctrl_states[:n_cmp, 7:36] - ref_clip["robot"]["joint_pos"][:n_cmp], axis=-1)

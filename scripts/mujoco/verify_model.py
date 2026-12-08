@@ -27,11 +27,11 @@ from pathlib import Path
 MODEL_PATH = r"verify_bundles\carrybox_v4_dynamimic_run01"
 # =============================================================================
 
-# Ensure local source/sugar_rl is importable without pip install or IsaacLab
+# Ensure local source/sugar_rl and source/sugar_il are importable without pip install or IsaacLab
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_SUGAR_RL_SRC = _REPO_ROOT / "source" / "sugar_rl"
-if str(_SUGAR_RL_SRC) not in sys.path:
-    sys.path.insert(0, str(_SUGAR_RL_SRC))
+for _src_dir in (_REPO_ROOT / "source" / "sugar_rl", _REPO_ROOT / "source" / "sugar_il"):
+    if _src_dir.is_dir() and str(_src_dir) not in sys.path:
+        sys.path.insert(0, str(_src_dir))
 
 from sugar_rl.dynamimic.bundle import resolve_model_input  # noqa: E402
 from sugar_rl.mujoco_verify.sim_runner import MuJoCoVerifyConfig, run_mujoco_verification  # noqa: E402
@@ -62,6 +62,24 @@ def main() -> None:
     parser.add_argument("--no-realtime", action="store_true", help="Disable realtime pacing in interactive viewer (run as fast as possible).")
     parser.add_argument("--loop", action="store_true", help="In reference mode, use interactive loop viewer.")
     parser.add_argument("--speed", type=float, default=1.0, help="Playback speed multiplier for interactive viewer.")
+    parser.add_argument(
+        "--sandbox",
+        action="store_true",
+        help="Run interactive viewer indefinitely for live generalization testing (mouse Ctrl+Right-Drag & keyboard I/J/K/L/P/B/T/R box perturbations).",
+    )
+    parser.add_argument(
+        "--box-push",
+        action="append",
+        default=[],
+        help="Reproducible external box push 't_s,fx_n,fy_n,dur_s' (repeatable, e.g. --box-push 2.0,0,-22,0.28).",
+    )
+    parser.add_argument(
+        "--replan-interval",
+        type=int,
+        default=8,
+        help="Generator replan interval in 50 Hz control steps (default: 8=0.16s/6.25Hz; baseline was 20=0.40s/2.5Hz).",
+    )
+    parser.add_argument("--seed", type=int, default=None, help="Optional RNG seed for reproducible Generator sampling.")
     parser.add_argument("--inspect-only", action="store_true", help="Only resolve & validate MODEL_PATH manifest.")
     args = parser.parse_args()
 
@@ -73,10 +91,10 @@ def main() -> None:
         explicit_box_spec_path=args.box_spec,
     )
 
-    # For standalone Refiner/Tracker checkpoints, attach reference trajectories & BoxSpec so MuJoCo can track a real clip
+    # For standalone Refiner/Tracker/Generator checkpoints, attach CarryBoxUnified scenarios & BoxSpec
     if args.ref_dir:
         resolved.reference_dir = Path(args.ref_dir).expanduser().resolve()
-    elif resolved.reference_dir is None and resolved.kind in ("refiner", "tracker"):
+    elif resolved.reference_dir is None and resolved.kind in ("refiner", "tracker", "generator"):
         default_ds = _REPO_ROOT / "data" / "CarryBoxUnified"
         if default_ds.is_dir():
             resolved.reference_dir = default_ds
@@ -125,6 +143,16 @@ def main() -> None:
     if not stages_to_run:
         raise RuntimeError(f"No runnable verification stages found for {resolved.input_path}.")
 
+    parsed_pushes: list[tuple[float, float, float, float]] = []
+    for spec in args.box_push or []:
+        parts = [float(x.strip()) for x in spec.split(",")]
+        if len(parts) == 3:
+            parsed_pushes.append((parts[0], parts[1], parts[2], 0.25))
+        elif len(parts) == 4:
+            parsed_pushes.append((parts[0], parts[1], parts[2], parts[3]))
+        else:
+            raise ValueError(f"Invalid --box-push '{spec}': expected 't_s,fx_n,fy_n[,dur_s]'")
+
     reports = {}
     all_passed = True
     for st in stages_to_run:
@@ -146,18 +174,27 @@ def main() -> None:
             quality=args.quality,
             clip_name=args.clip,
             joint_order=args.joint_order,
+            sandbox=bool(args.sandbox),
+            box_pushes=tuple(parsed_pushes),
+            replan_interval=int(args.replan_interval),
+            seed=args.seed,
         )
         rep = run_mujoco_verification(resolved, cfg)
         reports[st] = rep
         q_ok = bool(rep["qualification"]["passed"] and rep["qualification"]["measurement_valid"])
         p_ok = True if rep["parity"] is None else bool(rep["parity"]["passed"])
         tr = rep.get("tracking", {})
+        extra_gen = (
+            f" | replan={tr.get('replan_interval')}({tr.get('gen_replan_avg_ms')}ms)"
+            if "replan_interval" in tr
+            else ""
+        )
         print(
             f"[MuJoCoVerify:{st}] clip={tr.get('clip')} | joint_order={tr.get('joint_order')} | "
             f"steps={rep['control_steps']} | pelvis_z(min/end)={tr.get('min_pelvis_z_m')}/{tr.get('final_pelvis_z_m')}m | "
-            f"pelvis_err={tr.get('mean_pelvis_pos_err_m')}m | j_err={tr.get('mean_joint_pos_err_rad')}rad | "
             f"obj_err={tr.get('mean_obj_pos_err_m')}m | box_lift={tr.get('box_lift_gain_m')}m | "
-            f"steps_before_obj030={tr.get('steps_before_obj_err_030m')}"
+            f"end_xy={tr.get('final_obj_xy_err_m')}m (min={tr.get('min_obj_xy_err_m')}m) | "
+            f"end_tilt={tr.get('final_box_tilt_deg')}deg | fps={tr.get('wall_fps')}{extra_gen}"
         )
         print(
             f"[MuJoCoVerify:{st}] 5-stage_passed={q_ok} valid={rep['qualification']['measurement_valid']} "

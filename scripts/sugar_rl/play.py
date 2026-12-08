@@ -40,6 +40,7 @@ parser.add_argument("--rollout_dir", type=str, default=None, help="Directory to 
 parser.add_argument("--motion_folder", type=str, default=None, help="Path to motion folder for the environment.")
 parser.add_argument("--teacher_motion_folder", type=str, default=None, help="Path to teacher motion folder for the environment.")
 parser.add_argument("--teacher_ckpt", type=str, default=None, help="Path to teacher checkpoint for PPO-BC algorithm.")
+parser.add_argument("--seed", type=int, default=None, help="Optional RNG seed for play/rollout environment.")
 
 # append RSL-RL cli arguments
 cli_args.add_rsl_rl_args(parser)
@@ -156,6 +157,10 @@ def main():
         if hasattr(env_cfg, "commands") and hasattr(env_cfg.commands, "motion"):
             print(f"[INFO] Overriding teacher_motion_folder: {args_cli.teacher_motion_folder}")
             env_cfg.commands.motion.teacher_motion_folder = args_cli.teacher_motion_folder
+
+    if getattr(args_cli, "seed", None) is not None:
+        print(f"[INFO] Overriding env seed: {args_cli.seed}")
+        env_cfg.seed = int(args_cli.seed)
     
     agent_cfg: RslRlOnPolicyRunnerCfg = cli_args.parse_rsl_rl_cfg(args_cli.task, args_cli)
     agent_cfg.device = env_cfg.sim.device

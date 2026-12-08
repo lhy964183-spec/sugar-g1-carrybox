@@ -166,6 +166,24 @@ def main() -> None:
     parser.add_argument("--stages", type=str, default="refiner,tracker,generator")
     parser.add_argument("--resume", action="store_true", help="Resume unfinished stages and skip completed ones.")
     parser.add_argument(
+        "--perturbed-rollout-passes",
+        type=int,
+        default=1,
+        help="Number of extra P1 perturbed Tracker Rollout passes to merge with clean rollouts (0 = clean only).",
+    )
+    parser.add_argument(
+        "--generator-ema",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Enable EMA weights for Stage 3 Generator training (default: True for CarryBoxUnified P1).",
+    )
+    parser.add_argument(
+        "--generator-subdir",
+        type=str,
+        default="stage3_generator",
+        help="Subdirectory under work-dir for Stage 3 Generator outputs (e.g. stage3_generator_p1).",
+    )
+    parser.add_argument(
         "--no-refiner-rollout",
         action="store_true",
         help="Ablation: skip Refiner Rollout and feed raw dataset directly to Tracker.",
@@ -187,7 +205,9 @@ def main() -> None:
 
     refiner_log_dir = work_dir / "stage1_refiner"
     tracker_log_dir = work_dir / "stage2_tracker"
-    generator_log_dir = work_dir / "stage3_generator"
+    generator_log_dir = work_dir / str(args.generator_subdir)
+    perturbed_passes = max(0, int(args.perturbed_rollout_passes))
+    il_dataset_rebuilt = False
 
     refiner_rollout_dir = work_dir / "rollout_datasets" / "refiner"
     refiner_raw_dir = refiner_rollout_dir / "raw_npz"
@@ -414,15 +434,19 @@ def main() -> None:
         elif st == "tracker_rollout":
             play_done = tracker_rollout_dir / ".play_complete"
             ds_done = tracker_rollout_dir / ".il_dataset_complete"
-            if args.resume and ds_done.is_file() and _has_il_dataset(tracker_il_dataset_dir):
+            expected_ds_tag = f"perturbed_passes={perturbed_passes}"
+            ds_matches = ds_done.is_file() and (expected_ds_tag in ds_done.read_text(encoding="utf-8", errors="ignore"))
+            if args.resume and ds_matches and _has_il_dataset(tracker_il_dataset_dir):
                 print(
-                    f"[Baseline] Stage 2.5 tracker_rollout already completed ({tracker_il_dataset_dir}); skipping.",
+                    f"[Baseline] Stage 2.5 tracker_rollout already completed ({tracker_il_dataset_dir}, "
+                    f"{expected_ds_tag}); skipping.",
                     flush=True,
                 )
                 metrics["stages"][st] = {
                     "wall_clock_s": 0.0,
                     "skipped": True,
                     "reason": "already_completed",
+                    "perturbed_rollout_passes": perturbed_passes,
                     "il_dataset_dir": str(tracker_il_dataset_dir),
                 }
                 continue
@@ -481,19 +505,54 @@ def main() -> None:
                 str(motion_dir),
                 "--teacher_ckpt",
                 str(refiner_ckpt),
+                "--seed",
+                str(args.seed),
                 "--headless",
                 _KIT_ARGS,
             ]
+            perturbed_specs: list[tuple[Path, Path, list[str]]] = []
+            for p_idx in range(1, perturbed_passes + 1):
+                p_raw_dir = tracker_rollout_dir / f"raw_npz_perturbed_{p_idx}"
+                p_done = tracker_rollout_dir / f".play_perturbed_{p_idx}_complete"
+                p_cmd = [
+                    py,
+                    str(repo_root / "scripts/sugar_rl/play.py"),
+                    "--task",
+                    "Sugar-G129dof-CarryBoxUnified-Tracker-Rollout-Perturbed",
+                    "--num_envs",
+                    str(rollout_envs),
+                    "--checkpoint",
+                    str(tracker_ckpt),
+                    "--rollout_dir",
+                    str(p_raw_dir),
+                    "--motion_folder",
+                    str(tracker_motion_dir),
+                    "--teacher_motion_folder",
+                    str(motion_dir),
+                    "--teacher_ckpt",
+                    str(refiner_ckpt),
+                    "--seed",
+                    str(args.seed + 100 * p_idx),
+                    "--headless",
+                    _KIT_ARGS,
+                ]
+                perturbed_specs.append((p_raw_dir, p_done, p_cmd))
+
             proc_cmd = [
                 py,
                 str(repo_root / "scripts/sugar_rl/process_tracker_rollout.py"),
                 "--data_dir",
                 str(tracker_rollout_dir),
             ]
+            for p_raw_dir, _, _ in perturbed_specs:
+                proc_cmd.extend(["--extra_data_dir", str(p_raw_dir)])
+
+            all_rollout_cmds = [play_cmd] + [c for _, _, c in perturbed_specs] + [proc_cmd]
             if args.dry_run:
                 metrics["stages"][st] = {
                     "wall_clock_s": 0.0,
-                    "commands": [play_cmd, proc_cmd],
+                    "commands": all_rollout_cmds,
+                    "perturbed_rollout_passes": perturbed_passes,
                     "il_dataset_dir": str(tracker_il_dataset_dir),
                     "dry_run": True,
                 }
@@ -501,24 +560,37 @@ def main() -> None:
                 tracker_rollout_dir.mkdir(parents=True, exist_ok=True)
                 dt_play = 0.0
                 if args.resume and play_done.is_file() and (tracker_raw_dir / "trajectory_complete").is_dir():
-                    print(f"[Baseline] Reusing completed tracker raw rollout in {tracker_raw_dir}", flush=True)
+                    print(f"[Baseline] Reusing completed clean tracker raw rollout in {tracker_raw_dir}", flush=True)
                 else:
                     if tracker_raw_dir.exists():
                         shutil.rmtree(tracker_raw_dir)
                     if play_done.exists():
                         play_done.unlink()
-                    dt_play = _run_cmd(play_cmd, repo_root)
+                    dt_play += _run_cmd(play_cmd, repo_root)
                     play_done.write_text(f"checkpoint={tracker_ckpt}\n", encoding="utf-8")
+
+                for p_raw_dir, p_done, p_cmd in perturbed_specs:
+                    if args.resume and p_done.is_file() and (p_raw_dir / "trajectory_complete").is_dir():
+                        print(f"[Baseline] Reusing completed perturbed tracker raw rollout in {p_raw_dir}", flush=True)
+                    else:
+                        if p_raw_dir.exists():
+                            shutil.rmtree(p_raw_dir)
+                        if p_done.exists():
+                            p_done.unlink()
+                        dt_play += _run_cmd(p_cmd, repo_root)
+                        p_done.write_text(f"checkpoint={tracker_ckpt}\n", encoding="utf-8")
 
                 if tracker_il_dataset_dir.exists():
                     shutil.rmtree(tracker_il_dataset_dir)
                 if ds_done.exists():
                     ds_done.unlink()
                 dt_proc = _run_cmd(proc_cmd, repo_root)
-                ds_done.write_text(f"checkpoint={tracker_ckpt}\n", encoding="utf-8")
+                ds_done.write_text(f"checkpoint={tracker_ckpt}\n{expected_ds_tag}\n", encoding="utf-8")
+                il_dataset_rebuilt = True
                 metrics["stages"][st] = {
                     "wall_clock_s": round(dt_play + dt_proc, 2),
-                    "commands": [play_cmd, proc_cmd],
+                    "commands": all_rollout_cmds,
+                    "perturbed_rollout_passes": perturbed_passes,
                     "il_dataset_dir": str(tracker_il_dataset_dir),
                 }
 
@@ -534,7 +606,7 @@ def main() -> None:
                 for ep in (args.epochs, max(0, args.epochs - 1))
                 if (epoch_dir / f"epoch={ep}.ckpt").is_file()
             ]
-            if args.resume and done_ckpts:
+            if args.resume and done_ckpts and not il_dataset_rebuilt:
                 print(
                     f"[Baseline] Stage 3 generator already completed ({done_ckpts[0]}); skipping.",
                     flush=True,
@@ -553,6 +625,13 @@ def main() -> None:
                     "Complete Stage 2 Tracker + tracker_rollout first."
                 )
 
+            if il_dataset_rebuilt and (generator_log_dir / "checkpoints" / "latest.ckpt").is_file():
+                print(
+                    f"[Baseline] Note: il_dataset was just rebuilt; starting fresh or use --generator-subdir "
+                    f"to avoid mixing old normalizer/EMA checkpoints in {generator_log_dir}.",
+                    flush=True,
+                )
+
             cmd = [
                 py,
                 str(repo_root / "scripts/sugar_il/train.py"),
@@ -560,13 +639,14 @@ def main() -> None:
                 "train_generator_workspace.yaml",
                 "task=CarryBoxUnified",
                 "use_target=True",
+                f"training.use_ema={'True' if args.generator_ema else 'False'}",
                 f"dataset_path={il_dataset_dir}",
                 f"num_epochs={args.epochs}",
                 f"log_path={generator_log_dir}",
                 "checkpoint.save_last_ckpt=True",
                 "training.checkpoint_every=50",
             ]
-            if args.resume:
+            if args.resume and not il_dataset_rebuilt:
                 cmd.append("training.resume=True")
 
             if args.dry_run:

@@ -90,6 +90,7 @@ class GeneratorDataset(BaseLowdimDataset):
             use_last_action=None,
             use_target=None,
             val_zarr_paths=None,
+            obs_noise_std=None,
             ):
         
         super().__init__()
@@ -99,6 +100,7 @@ class GeneratorDataset(BaseLowdimDataset):
 
         self.image_size = image_size
         self.val_zarr_paths = list(val_zarr_paths) if val_zarr_paths else None
+        self.obs_noise_std = {str(k): float(v) for k, v in dict(obs_noise_std).items()} if obs_noise_std else None
         
         # Initialize storage lists
         self.replay_buffers = []
@@ -159,6 +161,7 @@ class GeneratorDataset(BaseLowdimDataset):
 
     def get_validation_dataset(self):
         val_set = copy.copy(self)
+        val_set.obs_noise_std = None
         val_set.samplers = []
         val_set.train_masks = []
         val_set.val_masks = []
@@ -286,6 +289,31 @@ class GeneratorDataset(BaseLowdimDataset):
         normalizer.fit(data=data, last_n_dims=1, mode=mode, **kwargs)
         return normalizer
 
+    def _apply_obs_noise(self, obs_dict: Dict[str, torch.Tensor]) -> None:
+        """Apply light train-only Gaussian noise to conditioning observations (never action targets or contact bit)."""
+        if not self.obs_noise_std:
+            return
+        for key in ("obj_pos_b", "obj_ori_b", "target_obj_pos_b", "target_obj_ori_b", "joint_pos", "project_gravity"):
+            std = self.obs_noise_std.get(key, 0.0)
+            if std > 0.0 and key in obs_dict:
+                obs_dict[key] = obs_dict[key] + torch.randn_like(obs_dict[key]) * std
+        if "last_action" in obs_dict:
+            std_j = self.obs_noise_std.get("last_action_joint", 0.0)
+            std_v = self.obs_noise_std.get("last_action_vel", 0.0)
+            std_all = self.obs_noise_std.get("last_action", 0.0)
+            if std_j > 0.0 or std_v > 0.0 or std_all > 0.0:
+                la = obs_dict["last_action"].clone()
+                if std_j > 0.0 or std_v > 0.0:
+                    if std_j > 0.0 and la.shape[-1] >= 29:
+                        la[..., :29] = la[..., :29] + torch.randn_like(la[..., :29]) * std_j
+                    if std_v > 0.0 and la.shape[-1] >= 35:
+                        la[..., 29:35] = la[..., 29:35] + torch.randn_like(la[..., 29:35]) * std_v
+                else:
+                    # Keep contact_label at index 35 clean when scalar last_action noise is provided
+                    end_idx = min(35, la.shape[-1])
+                    la[..., :end_idx] = la[..., :end_idx] + torch.randn_like(la[..., :end_idx]) * std_all
+                obs_dict["last_action"] = la
+
     def __getitem__(self, idx: int) -> Dict[str, torch.Tensor]:
         total_len = len(self)
         if idx < 0:
@@ -303,6 +331,8 @@ class GeneratorDataset(BaseLowdimDataset):
             
         data = self._sample_to_data(sample)
         torch_data = dict_apply(data, torch.from_numpy)
+        if self.obs_noise_std:
+            self._apply_obs_noise(torch_data["obs"])
         return torch_data
 
     def __len__(self):

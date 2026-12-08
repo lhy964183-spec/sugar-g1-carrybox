@@ -164,5 +164,16 @@ gym.register(
     },
 )
 
+gym.register(
+    id="Sugar-G129dof-CarryBoxUnified-Tracker-Rollout-Perturbed",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": f"{__name__}.carry_box_unified_tracker_env_cfg:RobotEnvCfg",
+        "play_env_cfg_entry_point": f"{__name__}.carry_box_unified_tracker_env_cfg:RobotPerturbedRolloutPlayEnvCfg",
+        "rsl_rl_cfg_entry_point": f"sugar_rl.tasks.locomanip.agents.rsl_rl_bcppo_cfg:BCPPORunnerCfg",
+    },
+)
+
 
 

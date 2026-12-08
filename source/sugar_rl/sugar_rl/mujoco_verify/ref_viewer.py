@@ -308,6 +308,7 @@ def append_video_style_overlays(
     right_foot_pts: Any = None,
     box_pts: Any = None,
     waypoint_pos: Any = None,
+    force_arrow: tuple[Any, Any] | None = None,
     reset_scene: bool = True,
 ) -> None:
     """Render video-matched 3D future-trajectory ribbons into a MuJoCo ``MjvScene``.
@@ -403,6 +404,25 @@ def append_video_style_overlays(
     # 3. Yellow floating waypoint/sub-goal sphere near ground
     if waypoint_pos is not None:
         _add_sphere(waypoint_pos, 0.022, (0.96, 0.86, 0.12, 0.95))
+
+    # 4. Bright red 3D external push-force arrow on the box when perturbation is active
+    if force_arrow is not None and n_geom + 1 < max_geoms:
+        f0 = np.asarray(force_arrow[0], dtype=np.float64).reshape(3)
+        f1 = np.asarray(force_arrow[1], dtype=np.float64).reshape(3)
+        if float(np.linalg.norm(f1 - f0)) >= 0.02:
+            arrow_rgba = (0.98, 0.12, 0.10, 0.96)
+            _add_sphere(f0, 0.020, arrow_rgba)
+            if n_geom < max_geoms:
+                mujoco.mjv_initGeom(
+                    scn.geoms[n_geom],
+                    mujoco.mjtGeom.mjGEOM_ARROW,
+                    np.zeros(3, dtype=np.float64),
+                    np.zeros(3, dtype=np.float64),
+                    ident,
+                    np.array(arrow_rgba, dtype=np.float32),
+                )
+                mujoco.mjv_connector(scn.geoms[n_geom], mujoco.mjtGeom.mjGEOM_ARROW, 0.015, f0, f1)
+                n_geom += 1
 
     scn.ngeom = n_geom
 
