@@ -118,13 +118,21 @@ def _load_first_reference_clip(ref_dir: Path, clip_name: str | None = None) -> d
     clip_dir = ref_dir if (ref_dir / "robot_50hz.npz").is_file() else None
     if clip_dir is None:
         if clip_name:
-            cand = ref_dir / clip_name
-            if (cand / "robot_50hz.npz").is_file():
-                clip_dir = cand
-            else:
+            for base_d in (ref_dir, ref_dir / "train", ref_dir / "val", ref_dir / "test"):
+                cand = base_d / clip_name
+                if (cand / "robot_50hz.npz").is_file():
+                    clip_dir = cand
+                    break
+            if clip_dir is None:
                 raise FileNotFoundError(f"Requested clip '{clip_name}' not found under {ref_dir}")
         else:
             cands = sorted(p for p in ref_dir.glob("data_*") if (p / "robot_50hz.npz").is_file())
+            if not cands:
+                for sub_d in (ref_dir / "train", ref_dir / "val", ref_dir / "test"):
+                    if sub_d.is_dir():
+                        cands = sorted(p for p in sub_d.glob("data_*") if (p / "robot_50hz.npz").is_file())
+                        if cands:
+                            break
             if not cands:
                 raise FileNotFoundError(f"No robot_50hz.npz found in {ref_dir}")
             clip_dir = cands[0]

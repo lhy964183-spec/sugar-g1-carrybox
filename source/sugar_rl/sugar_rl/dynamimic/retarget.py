@@ -260,6 +260,83 @@ def _foot_pose_from_center(
     return (cx + lat_x, cy + lat_y, z), yaw + side_sign * toe_out
 
 
+def _wrap_angle(a: float) -> float:
+    while a > math.pi:
+        a -= 2.0 * math.pi
+    while a < -math.pi:
+        a += 2.0 * math.pi
+    return a
+
+
+def _lerp_angle(a: float, b: float, u: float) -> float:
+    return a + _wrap_angle(b - a) * u
+
+
+def _build_hermite_walk_path(
+    x0: float,
+    y0: float,
+    yaw0: float,
+    x1: float,
+    y1: float,
+    yaw1: float,
+    *,
+    max_tangent_len: float | None = None,
+) -> tuple[Any, float, float]:
+    """Build a C1-smooth cubic Hermite walking curve ``path_fn(s) -> (x, y, yaw)``.
+
+    Uses an adaptive start tangent length ``t_len0`` that shrinks when ``yaw0`` points
+    away from the goal chord so the robot turns directly toward the target without
+    sharp double-inflection S-bends, while keeping a steady ``t_len1`` for square
+    final alignment onto the grasp/place face.
+    """
+    chord = math.hypot(x1 - x0, y1 - y0)
+    chord_yaw = math.atan2(y1 - y0, x1 - x0) if chord > 1e-4 else yaw1
+    misalign0 = abs(_wrap_angle(yaw0 - chord_yaw))
+    # Shrink start tangent smoothly when initially facing away from the goal chord
+    scale0 = max(0.24, 0.56 - 0.40 * misalign0)
+    t_len0 = max(0.16, scale0 * chord)
+    t_len1 = max(0.26, 0.64 * chord)
+    if max_tangent_len is not None:
+        cap = max(0.20, float(max_tangent_len))
+        t_len0 = min(t_len0, cap)
+        t_len1 = min(t_len1, cap)
+    dx0, dy0 = t_len0 * math.cos(yaw0), t_len0 * math.sin(yaw0)
+    dx1, dy1 = t_len1 * math.cos(yaw1), t_len1 * math.sin(yaw1)
+    tan_blend = min(1.0, chord / 0.55)
+
+    def _path(s: float) -> tuple[float, float, float]:
+        s = max(0.0, min(1.0, float(s)))
+        s2 = s * s
+        s3 = s2 * s
+        h00 = 2.0 * s3 - 3.0 * s2 + 1.0
+        h10 = s3 - 2.0 * s2 + s
+        h01 = -2.0 * s3 + 3.0 * s2
+        h11 = s3 - s2
+        x = h00 * x0 + h10 * dx0 + h01 * x1 + h11 * dx1
+        y = h00 * y0 + h10 * dy0 + h01 * y1 + h11 * dy1
+
+        dh00 = 6.0 * s2 - 6.0 * s
+        dh10 = 3.0 * s2 - 4.0 * s + 1.0
+        dh01 = -6.0 * s2 + 6.0 * s
+        dh11 = 3.0 * s2 - 2.0 * s
+        vx = dh00 * x0 + dh10 * dx0 + dh01 * x1 + dh11 * dx1
+        vy = dh00 * y0 + dh10 * dy0 + dh01 * y1 + dh11 * dy1
+
+        base_yaw = _lerp_angle(yaw0, yaw1, _smoothstep(s))
+        if math.hypot(vx, vy) > 0.12 and tan_blend > 1e-4:
+            tyaw = math.atan2(vy, vx)
+            yaw = _lerp_angle(base_yaw, tyaw, tan_blend)
+        else:
+            yaw = base_yaw
+        return (x, y, yaw)
+
+    n_samp = 48
+    pts = [_path(k / float(n_samp)) for k in range(n_samp + 1)]
+    arc_len = sum(math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]) for k in range(n_samp))
+    yaw_travel = sum(abs(_wrap_angle(pts[k + 1][2] - pts[k][2])) for k in range(n_samp))
+    return _path, arc_len, yaw_travel
+
+
 def _plan_bipedal_walk(
     path_fn: Any,
     total_len: float,
@@ -275,6 +352,7 @@ def _plan_bipedal_walk(
     stand_z: float = 0.742,
     sway_amp: float = 0.024,
     bob_amp: float = 0.009,
+    min_steps: int = 4,
 ) -> list[dict[str, Any]]:
     """Generate a physically grounded, zero-slip bipedal walk sequence along ``path_fn(s)``.
 
@@ -282,17 +360,27 @@ def _plan_bipedal_walk(
     while the swing foot arcs smoothly to its next planted target, with double-support
     weight transfer between steps and synchronized lateral CoM sway.
     """
-    n_steps = max(4, int(round(max(0.4, total_len) / max(0.14, step_len))))
+    n_steps = max(int(min_steps), int(round(max(0.30, total_len) / max(0.14, step_len))))
     sole_z = 0.035
 
     c0x, c0y, yaw0 = path_fn(0.0)
     l_pos, l_yaw = _foot_pose_from_center(c0x, c0y, yaw0, +1.0, start_half_width, start_toe_out, sole_z)
     r_pos, r_yaw = _foot_pose_from_center(c0x, c0y, yaw0, -1.0, start_half_width, start_toe_out, sole_z)
 
+    # Choose leading foot matching initial turn/lateral direction to prevent crossover steps:
+    # turning/drifting right (local_dy < 0 or d_yaw < 0) leads with right foot; left leads with left foot.
+    c1_chk, c2_chk, yaw_chk = path_fn(min(1.0, 1.0 / float(n_steps)))
+    d_yaw0 = _wrap_angle(yaw_chk - yaw0)
+    local_dy0 = -math.sin(yaw0) * (c1_chk - c0x) + math.cos(yaw0) * (c2_chk - c0y)
+    lead_right = (d_yaw0 < -0.04) or (abs(d_yaw0) <= 0.04 and local_dy0 < -0.02)
+
     # Sequence of alternating swing targets (n_steps forward placements + 1 closing step to square feet at s=1)
     steps: list[tuple[str, tuple[float, float, float], float, float]] = []
     for i in range(n_steps):
-        side = "left" if (i % 2 == 0) else "right"
+        if lead_right:
+            side = "right" if (i % 2 == 0) else "left"
+        else:
+            side = "left" if (i % 2 == 0) else "right"
         sign = 1.0 if side == "left" else -1.0
         s_target = min(1.0, (i + 1) / float(n_steps))
         is_final = i == n_steps - 1
@@ -330,7 +418,7 @@ def _plan_bipedal_walk(
         next_l_yaw = tgt_yaw if swing_side == "left" else cur_l_yaw
         next_r_yaw = tgt_yaw if swing_side == "right" else cur_r_yaw
         # Pelvis yaw averages the two foot headings (subtracting symmetric toe-out naturally)
-        next_pelvis_yaw = yaw1 if is_closing else 0.5 * (next_l_yaw + next_r_yaw)
+        next_pelvis_yaw = yaw1 if is_closing else _lerp_angle(next_l_yaw, next_r_yaw, 0.5)
 
         # Stance side sign (+1 = left stance / right swing, -1 = right stance / left swing)
         stance_sign = -1.0 if swing_side == "left" else +1.0
@@ -343,7 +431,7 @@ def _plan_bipedal_walk(
             u_all = _smoothstep((k + 1) / float(fps))
             px = _lerp(prev_pelvis_xy[0], next_pelvis_xy[0], u_all)
             py = _lerp(prev_pelvis_xy[1], next_pelvis_xy[1], u_all)
-            pyaw = _lerp(prev_pelvis_yaw, next_pelvis_yaw, u_all)
+            pyaw = _lerp_angle(prev_pelvis_yaw, next_pelvis_yaw, u_all)
 
             if k < ds_frames:
                 u_sw = 0.0
@@ -360,12 +448,12 @@ def _plan_bipedal_walk(
                 if swing_side == "left":
                     xy = _lerp3(cur_l_pos, tgt_pos, u_sw)
                     lf_p = (xy[0], xy[1], arc_z)
-                    lf_y = _lerp(cur_l_yaw, tgt_yaw, u_sw)
+                    lf_y = _lerp_angle(cur_l_yaw, tgt_yaw, u_sw)
                     rf_p, rf_y = cur_r_pos, cur_r_yaw
                 else:
                     xy = _lerp3(cur_r_pos, tgt_pos, u_sw)
                     rf_p = (xy[0], xy[1], arc_z)
-                    rf_y = _lerp(cur_r_yaw, tgt_yaw, u_sw)
+                    rf_y = _lerp_angle(cur_r_yaw, tgt_yaw, u_sw)
                     lf_p, lf_y = cur_l_pos, cur_l_yaw
                 lat_shift = eff_sway * stance_sign * (0.35 * (1.0 - u_sw) + 0.65 * swing_env)
 
@@ -411,14 +499,19 @@ def synthesize_full_cycle_carrybox_clip(
     box_yaw_rad: float = 0.0,
     seed: int = 0,
     source_joint_prior: list[float] | None = None,
+    approach_lateral_m: float = 0.0,
+    robot_init_yaw_offset_rad: float = 0.0,
+    target_yaw_delta_rad: float = 0.0,
+    step_cadence_scale: float = 1.0,
+    regime: str = "nominal",
 ) -> SynthesizedClip:
     """Synthesize a physically grounded, footstep-planned 50 Hz 5-stage CarryBox take.
 
     Stages (at 50 Hz, ``dt = 0.02 s``):
-    0. ``approach``: zero-slip alternating bipedal walk to ergonomic squat stance (box undisturbed)
+    0. ``approach``: zero-slip alternating bipedal walk (straight or curved/turning) to ergonomic squat stance
     1. ``grasp``: planted-foot ergonomic crouch (knees/toes clear of box) + smooth bilateral ±Y palm grasp
     2. ``lift``: level vertical lift to ``carry_height_m`` (tilt == 0 deg) pulling box closer to chest
-    3. ``carry``: zero-slip alternating bipedal transport along smooth steered path
+    3. ``carry``: zero-slip alternating bipedal transport along smooth steered/turning Hermite path
     4. ``place``: planted-foot ergonomic crouch lowering box gently to ``z_floor`` (<= 0.04 m/s touchdown)
     5. ``release``: symmetric >= 7 cm palm retreat, smooth stand-up, and >= 0.50 s calm rest
     """
@@ -440,18 +533,24 @@ def synthesize_full_cycle_carrybox_clip(
 
     fwd_x = math.cos(box_yaw_rad)
     fwd_y = math.sin(box_yaw_rad)
+    init_yaw = box_yaw_rad + float(robot_init_yaw_offset_rad)
+    end_yaw = box_yaw_rad + float(target_yaw_delta_rad)
+    end_fwd_x = math.cos(end_yaw)
+    end_fwd_y = math.sin(end_yaw)
 
-    # Box placed squarely along robot approach heading so robot faces -X face
-    box_start_x = (approach_dist_m + foot_standoff_x) * fwd_x
-    box_start_y = (approach_dist_m + foot_standoff_x) * fwd_y
+    # Robot starts at (0, 0) facing init_yaw; box sits ahead at (approach_dist_m, approach_lateral_m)
+    # in the box's aligned frame so curved/angled approaches straighten squarely onto the box's -X face.
+    grasp_rx = approach_dist_m * fwd_x - approach_lateral_m * fwd_y
+    grasp_ry = approach_dist_m * fwd_y + approach_lateral_m * fwd_x
+    box_start_x = grasp_rx + foot_standoff_x * fwd_x
+    box_start_y = grasp_ry + foot_standoff_x * fwd_y
     box_end_x = box_start_x + carry_dist_m * fwd_x - carry_lateral_m * fwd_y
     box_end_y = box_start_y + carry_dist_m * fwd_y + carry_lateral_m * fwd_x
     box_quat = quat_from_yaw_py(box_yaw_rad)
+    end_box_quat = quat_from_yaw_py(end_yaw)
 
-    grasp_rx = approach_dist_m * fwd_x
-    grasp_ry = approach_dist_m * fwd_y
-    end_rx = box_end_x - foot_standoff_x * fwd_x
-    end_ry = box_end_y - foot_standoff_x * fwd_y
+    end_rx = box_end_x - foot_standoff_x * end_fwd_x
+    end_ry = box_end_y - foot_standoff_x * end_fwd_y
 
     prior_joints = list(DEFAULT_JOINT_POS_LIST) if source_joint_prior is None else list(source_joint_prior)
     cur_joints = list(prior_joints)
@@ -572,33 +671,45 @@ def synthesize_full_cycle_carrybox_clip(
         return fk
 
     # ------------------------------------------------------------------
-    # Stage 0: Approach (zero-slip alternating footsteps + natural counter-arm swing)
+    # Stage 0: Approach (zero-slip alternating footsteps, straight or curved Hermite turn)
     # ------------------------------------------------------------------
-    def _approach_path(s: float) -> tuple[float, float, float]:
-        return (s * grasp_rx, s * grasp_ry, box_yaw_rad)
+    cadence = max(0.80, min(1.25, float(step_cadence_scale)))
+    app_fps = max(16, int(round(22 * cadence)))
+    if abs(approach_lateral_m) < 1e-4 and abs(robot_init_yaw_offset_rad) < 1e-4:
+        def _approach_path(s: float) -> tuple[float, float, float]:
+            return (s * grasp_rx, s * grasp_ry, box_yaw_rad)
+        approach_arc_len = float(approach_dist_m)
+        approach_min_steps = 4
+    else:
+        _approach_path, approach_arc_len, approach_yaw_travel = _build_hermite_walk_path(
+            0.0, 0.0, init_yaw, grasp_rx, grasp_ry, box_yaw_rad,
+            max_tangent_len=1.00 * max(0.35, approach_dist_m),
+        )
+        approach_min_steps = max(4, int(math.ceil(approach_yaw_travel / 0.14)))
 
     approach_frames = _plan_bipedal_walk(
         _approach_path,
-        total_len=approach_dist_m,
-        step_len=0.25,
+        total_len=approach_arc_len,
+        step_len=0.24,
         step_height=0.065,
-        frames_per_step=22,
+        frames_per_step=app_fps,
         start_half_width=0.1185,
-        mid_half_width=0.120,
+        mid_half_width=0.125,
         end_half_width=squat_half_width,
         start_toe_out=0.0,
         end_toe_out=squat_toe_out,
         stand_z=stand_z,
         sway_amp=0.024,
         bob_amp=0.009,
+        min_steps=approach_min_steps,
     )
-    # Natural relaxed hanging arm pose for walking & calm standing (avoids stiff outstretched arms)
+    # Natural relaxed hanging arm pose for walking & calm standing (0.22 rad roll keeps hands clear of thighs)
     relaxed_arms = list(prior_joints[15:29])
     relaxed_arms[0] = 0.16   # left_shoulder_pitch
-    relaxed_arms[1] = 0.16   # left_shoulder_roll
+    relaxed_arms[1] = 0.22   # left_shoulder_roll
     relaxed_arms[3] = 0.98   # left_elbow relaxed downward
     relaxed_arms[7] = 0.16   # right_shoulder_pitch
-    relaxed_arms[8] = -0.16  # right_shoulder_roll
+    relaxed_arms[8] = -0.22  # right_shoulder_roll
     relaxed_arms[10] = 0.98  # right_elbow relaxed downward
 
     box_start_pos = (box_start_x, box_start_y, z_floor)
@@ -648,12 +759,15 @@ def synthesize_full_cycle_carrybox_clip(
     for k in range(n_grasp_descend):
         u = _smoothstep((k + 1) / float(n_grasp_descend))
         rp, rq, wp = _squat_pose(grasp_rx, grasp_ry, box_yaw_rad, u)
-        # Arc hands gently outward around front box corners as robot crouches down
-        bow = 0.045 * math.sin(math.pi * u)
+        # Ergonomically reach hands forward (+X) & outward (±Y) early while crouching so wrists/hands
+        # stay 100% clear of both flaring thighs (hip_yaw_link) and front box corners (0 self-collision).
+        arc_env = math.sin(math.pi * (u ** 0.75))
+        bow_lat = 0.125 * arc_env
+        bow_fwd = 0.120 * arc_env
         lt_raw = _lerp3(approach_end_lpalm, lt_pre, u)
         rt_raw = _lerp3(approach_end_rpalm, rt_pre, u)
-        lt = (lt_raw[0] + bow * lat_dir_x, lt_raw[1] + bow * lat_dir_y, lt_raw[2])
-        rt = (rt_raw[0] - bow * lat_dir_x, rt_raw[1] - bow * lat_dir_y, rt_raw[2])
+        lt = (lt_raw[0] + bow_lat * lat_dir_x + bow_fwd * fwd_x, lt_raw[1] + bow_lat * lat_dir_y + bow_fwd * fwd_y, lt_raw[2])
+        rt = (rt_raw[0] - bow_lat * lat_dir_x + bow_fwd * fwd_x, rt_raw[1] - bow_lat * lat_dir_y + bow_fwd * fwd_y, rt_raw[2])
         _record_frame(
             rp, rq, grasp_lf_pos, grasp_lf_q, grasp_rf_pos, grasp_rf_q,
             box_start_pos, box_quat, False, "grasp", "retargeted",
@@ -700,33 +814,42 @@ def synthesize_full_cycle_carrybox_clip(
         )
 
     # ------------------------------------------------------------------
-    # Stage 3: Level Loaded Carry (zero-slip alternating footsteps, smooth steered heading)
+    # Stage 3: Level Loaded Carry (zero-slip alternating footsteps, smooth steered/turning Hermite path)
     # ------------------------------------------------------------------
-    carry_len = math.hypot(carry_dist_m, carry_lateral_m)
-    # Gentle smooth yaw turn into lateral drift (max +/- 0.25 rad) returning cleanly to box_yaw_rad
-    mid_yaw_delta = max(-0.26, min(0.26, 0.55 * math.atan2(carry_lateral_m, max(0.35, carry_dist_m))))
+    carry_fps = max(18, int(round(25 * cadence)))
+    if abs(target_yaw_delta_rad) < 1e-4 and abs(carry_lateral_m) <= 0.50:
+        carry_len = math.hypot(end_rx - grasp_rx, end_ry - grasp_ry)
+        mid_yaw_delta = max(-0.26, min(0.26, 0.55 * math.atan2(carry_lateral_m, max(0.35, carry_dist_m))))
 
-    def _carry_path(s: float) -> tuple[float, float, float]:
-        u = _smoothstep(s)
-        cx = _lerp(grasp_rx, end_rx, u)
-        cy = _lerp(grasp_ry, end_ry, u)
-        cyaw = box_yaw_rad + mid_yaw_delta * math.sin(math.pi * s)
-        return (cx, cy, cyaw)
+        def _carry_path(s: float) -> tuple[float, float, float]:
+            u = _smoothstep(s)
+            cx = _lerp(grasp_rx, end_rx, u)
+            cy = _lerp(grasp_ry, end_ry, u)
+            cyaw = box_yaw_rad + mid_yaw_delta * math.sin(math.pi * s)
+            return (cx, cy, cyaw)
+
+        carry_min_steps = max(4, int(math.ceil(2.0 * abs(mid_yaw_delta) / 0.18)))
+    else:
+        _carry_path, carry_len, carry_yaw_travel = _build_hermite_walk_path(
+            grasp_rx, grasp_ry, box_yaw_rad, end_rx, end_ry, end_yaw,
+        )
+        carry_min_steps = max(4, int(math.ceil(carry_yaw_travel / 0.14)))
 
     carry_frames = _plan_bipedal_walk(
         _carry_path,
         total_len=carry_len,
-        step_len=0.23,
+        step_len=0.22,
         step_height=0.050,
-        frames_per_step=25,
+        frames_per_step=carry_fps,
         start_half_width=squat_half_width,
-        mid_half_width=0.130,
+        mid_half_width=0.132,
         end_half_width=squat_half_width,
         start_toe_out=squat_toe_out,
         end_toe_out=squat_toe_out,
         stand_z=stand_z,
         sway_amp=0.022,
         bob_amp=0.007,
+        min_steps=carry_min_steps,
     )
     for fr in carry_frames:
         cyaw = fr["yaw"]
@@ -747,10 +870,10 @@ def synthesize_full_cycle_carrybox_clip(
 
     # Planted squat feet at placement location (exact match with final carry closing step!)
     place_lf_pos, place_lf_yaw = _foot_pose_from_center(
-        end_rx, end_ry, box_yaw_rad, +1.0, squat_half_width, squat_toe_out, sole_z
+        end_rx, end_ry, end_yaw, +1.0, squat_half_width, squat_toe_out, sole_z
     )
     place_rf_pos, place_rf_yaw = _foot_pose_from_center(
-        end_rx, end_ry, box_yaw_rad, -1.0, squat_half_width, squat_toe_out, sole_z
+        end_rx, end_ry, end_yaw, -1.0, squat_half_width, squat_toe_out, sole_z
     )
     place_lf_q = _qfrom_rpy(0.0, 0.0, place_lf_yaw)
     place_rf_q = _qfrom_rpy(0.0, 0.0, place_rf_yaw)
@@ -761,20 +884,20 @@ def synthesize_full_cycle_carrybox_clip(
     n_place = 70
     for k in range(n_place):
         u_soft = _smoothstep((k + 1) / float(n_place))
-        rp, rq, wp = _squat_pose(end_rx, end_ry, box_yaw_rad, u_soft)
+        rp, rq, wp = _squat_pose(end_rx, end_ry, end_yaw, u_soft)
         cur_standoff = _lerp(carry_standoff_x, foot_standoff_x, u_soft)
-        ox = end_rx + cur_standoff * fwd_x
-        oy = end_ry + cur_standoff * fwd_y
+        ox = end_rx + cur_standoff * end_fwd_x
+        oy = end_ry + cur_standoff * end_fwd_y
         oz = _lerp(carry_height_m, z_floor, u_soft)
         op = (ox, oy, oz)
         z_f = _lerp(0.10, grasp_z_frac, u_soft)
         lt, rt = compute_bilateral_palm_targets(
-            op, box_quat, box_spec, retreat_m=0.0, z_frac=z_f, x_offset_m=grasp_x_off
+            op, end_box_quat, box_spec, retreat_m=0.0, z_frac=z_f, x_offset_m=grasp_x_off
         )
         _record_frame(
             rp, rq, place_lf_pos, place_lf_q, place_rf_pos, place_rf_q,
-            op, box_quat, True, "place", "retargeted",
-            l_palm_target=lt, r_palm_target=rt, palm_ori_quat=box_quat, waist_pitch_prior=wp,
+            op, end_box_quat, True, "place", "retargeted",
+            l_palm_target=lt, r_palm_target=rt, palm_ori_quat=end_box_quat, waist_pitch_prior=wp,
         )
 
     # ------------------------------------------------------------------
@@ -789,38 +912,42 @@ def synthesize_full_cycle_carrybox_clip(
     for k in range(n_open):
         u_open = _smoothstep((k + 1) / float(n_open))
         retreat = 0.075 * u_open
-        rp, rq, wp = _squat_pose(end_rx, end_ry, box_yaw_rad, 1.0)
+        rp, rq, wp = _squat_pose(end_rx, end_ry, end_yaw, 1.0)
         lt, rt = compute_bilateral_palm_targets(
-            box_end_pos, box_quat, box_spec, retreat_m=retreat, z_frac=grasp_z_frac, x_offset_m=grasp_x_off
+            box_end_pos, end_box_quat, box_spec, retreat_m=retreat, z_frac=grasp_z_frac, x_offset_m=grasp_x_off
         )
         _record_frame(
             rp, rq, place_lf_pos, place_lf_q, place_rf_pos, place_rf_q,
-            box_end_pos, box_quat, False, "release", "procedural",
-            l_palm_target=lt, r_palm_target=rt, palm_ori_quat=box_quat, waist_pitch_prior=wp,
+            box_end_pos, end_box_quat, False, "release", "procedural",
+            l_palm_target=lt, r_palm_target=rt, palm_ori_quat=end_box_quat, waist_pitch_prior=wp,
         )
 
     open_arm_joints = list(cur_joints[15:29])
     open_waist_pitch = cur_joints[14]
 
-    # 5b. Smoothly stand back up while blending arms to natural relaxed pose (zero snap!)
+    # 5b. Smoothly stand back up while blending arms to natural relaxed pose (with slight outward
+    # shoulder-roll arc so rubber hands stay 100% clear of thighs during stand-up)
     for k in range(n_stand):
         u_st = _smoothstep((k + 1) / float(n_stand))
-        rp, rq, _ = _squat_pose(end_rx, end_ry, box_yaw_rad, 1.0 - u_st)
+        rp, rq, _ = _squat_pose(end_rx, end_ry, end_yaw, 1.0 - u_st)
         wp = _lerp(open_waist_pitch, 0.02, u_st)
         arm_blend = [_lerp(a, b, u_st) for a, b in zip(open_arm_joints, relaxed_arms)]
+        clear_roll = 0.16 * math.sin(math.pi * u_st)
+        arm_blend[1] += clear_roll   # left_shoulder_roll outward (+Y)
+        arm_blend[8] -= clear_roll   # right_shoulder_roll outward (-Y)
         _record_frame(
             rp, rq, place_lf_pos, place_lf_q, place_rf_pos, place_rf_q,
-            box_end_pos, box_quat, False, "release", "procedural",
+            box_end_pos, end_box_quat, False, "release", "procedural",
             waist_pitch_prior=wp,
             direct_arm_joints=arm_blend,
         )
 
     # 5c. Calm upright stationary rest (>= 0.50 s)
-    rp_rest, rq_rest, wp_rest = _squat_pose(end_rx, end_ry, box_yaw_rad, 0.0)
+    rp_rest, rq_rest, wp_rest = _squat_pose(end_rx, end_ry, end_yaw, 0.0)
     for _ in range(n_rest):
         _record_frame(
             rp_rest, rq_rest, place_lf_pos, place_lf_q, place_rf_pos, place_rf_q,
-            box_end_pos, box_quat, False, "release", "procedural",
+            box_end_pos, end_box_quat, False, "release", "procedural",
             waist_pitch_prior=wp_rest,
             direct_arm_joints=list(relaxed_arms),
         )
@@ -870,15 +997,20 @@ def synthesize_full_cycle_carrybox_clip(
         phase_ids=phase_seq,
         provenance_ids=prov_seq,
         fixed_target_pos=(box_end_x, box_end_y, z_floor),
-        fixed_target_quat=box_quat,
+        fixed_target_quat=end_box_quat,
         source_start_frame=0,
         feasible_ratio=feasible_count / max(1, T),
         metadata={
+            "regime": str(regime),
             "approach_dist_m": approach_dist_m,
+            "approach_lateral_m": float(approach_lateral_m),
+            "robot_init_yaw_offset_rad": float(robot_init_yaw_offset_rad),
             "carry_dist_m": carry_dist_m,
             "carry_lateral_m": carry_lateral_m,
             "carry_height_m": carry_height_m,
             "box_yaw_rad": box_yaw_rad,
+            "target_yaw_delta_rad": float(target_yaw_delta_rad),
+            "step_cadence_scale": float(step_cadence_scale),
             "seed": seed,
             "num_frames": T,
             "rng_check": rng.random(),
@@ -911,14 +1043,15 @@ def parse_omniretarget_qpos(path: Path | str) -> dict[str, Any]:
     }
 
 
-def export_motion_clip(clip: SynthesizedClip, clip_dir: Path | str) -> Path:
+def export_motion_clip(clip: SynthesizedClip, clip_dir: Path | str, *, compressed: bool = False) -> Path:
     """Export a ``SynthesizedClip`` into SUGAR's exact per-motion folder layout."""
     import numpy as np
 
     out_dir = Path(clip_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    savez_fn = np.savez_compressed if compressed else np.savez
 
-    np.savez(
+    savez_fn(
         out_dir / "robot_50hz.npz",
         joint_pos=np.asarray(clip.joint_pos, dtype=np.float32),
         joint_vel=np.asarray(clip.joint_vel, dtype=np.float32),
@@ -941,7 +1074,7 @@ def export_motion_clip(clip: SynthesizedClip, clip_dir: Path | str) -> Path:
 
     np.save(out_dir / "contact_labels_50hz.npy", np.asarray(clip.contact_labels, dtype=np.bool_))
 
-    np.savez(
+    savez_fn(
         out_dir / "phase_meta_50hz.npz",
         phase_id=np.asarray(clip.phase_ids, dtype=np.int32),
         provenance_id=np.asarray(clip.provenance_ids, dtype=np.int32),

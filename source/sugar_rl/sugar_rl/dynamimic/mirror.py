@@ -252,10 +252,9 @@ def mirror_synthesized_clip(
     meta["mirror_axis"] = "xz_plane_y_negate"
     meta["box_face_flip"] = False
     meta["mirror_source_clip"] = clip.clip_name
-    if "carry_lateral_m" in meta:
-        meta["carry_lateral_m"] = -float(meta["carry_lateral_m"])
-    if "box_yaw_rad" in meta:
-        meta["box_yaw_rad"] = -float(meta["box_yaw_rad"])
+    for _neg_k in ("carry_lateral_m", "box_yaw_rad", "approach_lateral_m", "robot_init_yaw_offset_rad", "target_yaw_delta_rad"):
+        if _neg_k in meta:
+            meta[_neg_k] = -float(meta[_neg_k])
 
     return SynthesizedClip(
         clip_name=m_name,

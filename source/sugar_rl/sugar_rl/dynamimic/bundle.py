@@ -328,10 +328,12 @@ def resolve_model_input(
             manifest=manifest,
         )
 
-    # Case 2: Reference trajectory folder (single clip with robot_50hz.npz or parent dir with data_*)
+    # Case 2: Reference trajectory folder (single clip with robot_50hz.npz or parent dir with data_* / train/data_*)
     if p.is_dir():
         has_single = (p / "robot_50hz.npz").is_file()
-        has_clips = any(p.glob("data_*"))
+        has_clips = any(p.glob("data_*")) or any(
+            (p / sp).is_dir() and any((p / sp).glob("data_*")) for sp in ("train", "val", "test")
+        )
         if has_single or has_clips:
             bs_p = Path(explicit_box_spec_path).resolve() if explicit_box_spec_path else None
             if bs_p is None:
