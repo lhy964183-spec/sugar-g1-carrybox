@@ -1,6 +1,6 @@
 """Unified CarryBox v3/v4 OmniRetarget ingestion, 5-stage synthesis & 50 Hz export.
 
-Implements Sections 2 and 3 of ``dynamimic_g1_carrybox_optimization_design.md``:
+Implements Sections 2 and 3 of `CarryBoxUnified specification`:
 - Subject-disjoint train / val / test split (``sub16/12/3/7`` | ``sub10`` | ``sub8``)
 - OmniRetarget ``qpos[T, 43]`` (30 Hz) parsing + candidate screening
 - Rigid ``T_{world <- canonical}`` box-on-floor alignment
@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from sugar_rl.dynamimic.names import (
+from sugar_rl.carrybox.names import (
     BoxSpec,
     CTRL_DT,
     DEFAULT_JOINT_POS_LIST,
@@ -33,7 +33,7 @@ from sugar_rl.dynamimic.names import (
     quat_apply_py,
     quat_normalize_py,
 )
-from sugar_rl.dynamimic.whole_body import (
+from sugar_rl.carrybox.whole_body import (
     WholeBodyIKTargets,
     _qfrom_rpy,
     compute_bilateral_palm_targets,

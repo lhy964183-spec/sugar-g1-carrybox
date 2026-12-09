@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Safe private GitHub sync script for SUGAR + DynaMimic CarryBox (Windows PowerShell).
+    Safe private GitHub sync script for SUGAR CarryBoxUnified (Windows PowerShell).
 
 .DESCRIPTION
     Implements Plan §4 & §7.1:
@@ -203,7 +203,7 @@ print("[git_sync] AST syntax check PASSED.")
     # 6. Commit staged changes if any
     $hasStaged = ($stagedFiles.Count -gt 0) -and (-not $DryRun)
     if ($hasStaged) {
-        $commitMsg = if ($Message) { $Message } else { "sync: CarryBoxUnified DynaMimic update ($(Get-Date -Format 'yyyy-MM-dd HH:mm'))" }
+        $commitMsg = if ($Message) { $Message } else { "sync: CarryBoxUnified update ($(Get-Date -Format 'yyyy-MM-dd HH:mm'))" }
         Write-Host "[git_sync] Committing $($stagedFiles.Count) file(s): $commitMsg"
         git commit -m $commitMsg
     } elseif ($DryRun) {

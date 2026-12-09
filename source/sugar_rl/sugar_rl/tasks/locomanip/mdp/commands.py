@@ -61,7 +61,7 @@ class MotionLoader:
         # Build optional SDK -> IsaacLab/PhysX joint permutation when robot uses URDF BFS joint order
         sdk_to_sim_idx: list[int] | None = None
         if robot_joint_names is not None:
-            from sugar_rl.dynamimic.names import JOINT_SDK_NAMES, build_joint_order_maps
+            from sugar_rl.carrybox.names import JOINT_SDK_NAMES, build_joint_order_maps
 
             sim_names = [str(n) for n in robot_joint_names]
             if tuple(sim_names[: len(JOINT_SDK_NAMES)]) != JOINT_SDK_NAMES:

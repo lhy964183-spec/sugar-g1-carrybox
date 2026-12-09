@@ -3,11 +3,11 @@
 Zero ``isaaclab``/``omni``/``torch`` dependencies so both Colab IsaacLab runners and
 local Windows MuJoCo offline verifiers share identical scenario & DR definitions.
 
-Implements Sections 3 & 8 of ``dynamimic_g1_carrybox_optimization_design.md``:
+Implements Sections 3 & 8 of `CarryBoxUnified specification`:
 - Frozen scenarios: ``train_reference.json``, ``val_reference.json``,
   ``val_autonomous.json``, ``test_autonomous.json``
 - Stratified DR table: deterministic paired samples across mass, friction,
-  box start yaw/offset, and target distance/lateral offset so DynaMimic and
+  box start yaw/offset, and target distance/lateral offset so CarryBoxUnified and
   SUGAR baseline are evaluated on identical physical conditions.
 """
 
@@ -21,7 +21,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from sugar_rl.dynamimic.names import BoxSpec
+from sugar_rl.carrybox.names import BoxSpec
 
 
 @dataclass(frozen=True)
@@ -113,7 +113,7 @@ class ScenarioRegistry:
 
 @dataclass(frozen=True)
 class StratifiedDREntry:
-    """Single paired domain-randomization condition for DynaMimic vs SUGAR evaluation."""
+    """Single paired domain-randomization condition for CarryBoxUnified vs SUGAR evaluation."""
 
     dr_id: int
     stratum: str                      # nominal | light_low_mu | heavy_low_mu | heavy_high_mu | yaw_perturbed

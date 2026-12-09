@@ -1,6 +1,6 @@
 # CarryBoxUnified 私有 GitHub 同步、Colab G4 训练与 Windows MuJoCo 离线验证指南
 
-本指南对应 `docs/dynamimic_g1_carrybox_optimization_design.md` 与 `docs/dynamimic_g1_carrybox_colab_mujoco_full_plan.md` 的落地实现，覆盖从本地代码同步到云端训练、再到本地无 IsaacLab 离线 MuJoCo 验证的完整闭环。
+本指南覆盖 SUGAR CarryBoxUnified（PPO Refiner / BCPPO Tracker / Diffusion Generator）从本地代码同步到云端训练、再到本地无 IsaacLab 离线 MuJoCo 验证的完整闭环。
 
 ---
 
@@ -16,12 +16,12 @@
 .\scripts\git_sync.ps1 -InitPrivateRepo -RepoName "SUGAR-CarryBox-Private" -DryRun
 
 # 正式创建 PRIVATE 仓库并首次同步
-.\scripts\git_sync.ps1 -InitPrivateRepo -RepoName "SUGAR-CarryBox-Private" -RunTests -Message "init: CarryBoxUnified DynaMimic"
+.\scripts\git_sync.ps1 -InitPrivateRepo -RepoName "SUGAR-CarryBox-Private" -RunTests -Message "init: CarryBoxUnified"
 ```
 
 ### 1.2 日常安全同步
 ```powershell
-.\scripts\git_sync.ps1 -RunTests -Message "feat: update dynamimic world model"
+.\scripts\git_sync.ps1 -RunTests -Message "feat: update carrybox pipeline"
 ```
 
 内置安全防线：
@@ -60,7 +60,7 @@ pip install -r locks\windows_mujoco_python311.txt
 将 Colab Cell 8 导出的离线验证包解压到 `verify_bundles/<run_id>`，**仅需修改 `scripts/mujoco/verify_model.py` 顶部唯一的 `MODEL_PATH` 常量**：
 
 ```python
-MODEL_PATH = r"verify_bundles\carrybox_v4_dynamimic_run01"
+MODEL_PATH = r"verify_bundles\carrybox_v5_run01"
 ```
 
 运行验证：

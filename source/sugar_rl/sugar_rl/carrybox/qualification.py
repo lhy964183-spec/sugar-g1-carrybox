@@ -1,7 +1,7 @@
 """Five-stage physical CarryBox qualification scorer and phase-structured control rewards.
 
-Implements Section 4 of ``dynamimic_g1_carrybox_optimization_design.md`` and Section 7.2 of
-``dynamimic_g1_carrybox_colab_mujoco_full_plan.md`` at 200 Hz substep granularity (0.005 s).
+Implements Section 4 of `CarryBoxUnified specification` and Section 7.2 of
+`CarryBoxUnified verification specification` at 200 Hz substep granularity (0.005 s).
 Zero ``isaaclab``/``omni`` imports so the exact same scorer runs identically in IsaacLab and MuJoCo.
 """
 
@@ -11,7 +11,7 @@ import math
 from dataclasses import asdict, dataclass, field
 from typing import Any, Sequence
 
-from sugar_rl.dynamimic.names import (
+from sugar_rl.carrybox.names import (
     BoxSpec,
     GRAVITY_Z,
     QUALIFICATION_STAGES,
@@ -724,87 +724,3 @@ def evaluate_episode_qualification(
         stages=stages,
         summary_metrics=summary,
     )
-
-
-# ---------------------------------------------------------------------------
-# Differentiable PyTorch phase-gated control rewards (Design Section 4)
-# ---------------------------------------------------------------------------
-def compute_carrybox_phase_rewards(
-    state: Any,
-    ref_state: Any,
-    contact_forces: Any,
-    phase_id: Any,
-    box_spec: BoxSpec,
-    tilt_std_rad: float = 0.12,
-) -> dict[str, Any]:
-    """Compute dimensionless phase-gated rewards on PyTorch tensors.
-
-    Args:
-        state: ``(..., 84)`` coupled state tensor.
-        ref_state: ``(..., 84)`` reference coupled state tensor.
-        contact_forces: ``(..., 5, 3)`` world-frame paired contact forces.
-        phase_id: ``(...,)`` integer phase index in ``0..5`` (``PHASE_NAMES``).
-        box_spec: Unified box specification.
-    """
-    import torch
-
-    q_r = state[..., 0:36]
-    ref_q_r = ref_state[..., 0:36]
-    box_pos = state[..., 71:74]
-    box_quat = state[..., 74:78]
-    ref_box_pos = ref_state[..., 71:74]
-    ref_box_quat = ref_state[..., 74:78]
-    box_vel = state[..., 78:81]
-    box_ang_b = state[..., 81:84]
-
-    # Uprightness reward 1 - e_z . (R e_z): distinguishes upright (0) from inverted (2)
-    w, x, y, z = box_quat[..., 0], box_quat[..., 1], box_quat[..., 2], box_quat[..., 3]
-    r22 = 1.0 - 2.0 * (x * x + y * y)  # e_z . (R e_z)
-    tilt_cost = (1.0 - r22).clamp(min=0.0)
-    r_level = torch.exp(-tilt_cost / max(tilt_std_rad * tilt_std_rad, 1e-6))
-
-    # Joint & box tracking
-    joint_err = torch.sum((q_r[..., 7:36] - ref_q_r[..., 7:36]) ** 2, dim=-1)
-    r_joint = torch.exp(-joint_err / (0.6**2))
-    box_pos_err = torch.sum((box_pos - ref_box_pos) ** 2, dim=-1)
-    r_box_pos = torch.exp(-box_pos_err / (0.25**2))
-
-    # Quaternion alignment (sign invariant)
-    q_dot = torch.sum(box_quat * ref_box_quat, dim=-1).abs().clamp(max=1.0)
-    ori_err = 2.0 * torch.acos(q_dot.clamp(max=1.0 - 1e-6))
-    r_box_ori = torch.exp(-(ori_err**2) / (0.4**2))
-
-    # Phase masks: 0=approach, 1=grasp, 2=lift, 3=carry, 4=place, 5=release
-    m_approach = (phase_id == 0).float()
-    m_hold = ((phase_id >= 1) & (phase_id <= 3)).float()
-    m_place_rel = (phase_id >= 4).float()
-
-    lp_norm = torch.linalg.norm(contact_forces[..., 2, :], dim=-1)
-    rp_norm = torch.linalg.norm(contact_forces[..., 3, :], dim=-1)
-    mg = box_spec.mass_kg * abs(GRAVITY_Z)
-    bilateral_ok = torch.sigmoid((lp_norm - 0.8 * mg) * 0.5) * torch.sigmoid((rp_norm - 0.8 * mg) * 0.5)
-
-    # Approach forbids premature touch; hold rewards bilateral clamping; place/release rewards stillness
-    r_no_early_touch = m_approach * torch.exp(-(lp_norm + rp_norm) / max(mg, 1.0))
-    r_bilateral = m_hold * bilateral_ok
-    r_rest = m_place_rel * torch.exp(-(torch.sum(box_vel**2, dim=-1) + 0.5 * torch.sum(box_ang_b**2, dim=-1)) / 0.02)
-
-    total = (
-        0.30 * r_joint
-        + 0.35 * r_box_pos
-        + 0.25 * r_box_ori
-        + 0.30 * r_level
-        + 0.25 * r_bilateral
-        + 0.15 * r_no_early_touch
-        + 0.25 * r_rest
-    )
-    return {
-        "total": total,
-        "joint": r_joint,
-        "box_pos": r_box_pos,
-        "box_ori": r_box_ori,
-        "level": r_level,
-        "bilateral": r_bilateral,
-        "no_early_touch": r_no_early_touch,
-        "rest": r_rest,
-    }

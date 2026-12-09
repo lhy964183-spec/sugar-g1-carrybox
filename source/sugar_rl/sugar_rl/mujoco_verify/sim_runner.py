@@ -26,8 +26,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sugar_rl.dynamimic.bundle import ResolvedModelInput
-from sugar_rl.dynamimic.names import (
+from sugar_rl.carrybox.bundle import ResolvedModelInput
+from sugar_rl.carrybox.names import (
     BoxSpec,
     CTRL_DT,
     DEFAULT_ACTION_SCALE_LIST,
@@ -45,7 +45,7 @@ from sugar_rl.dynamimic.names import (
     TRACKED_BODY_NAMES,
     get_isaaclab_bfs_joint_maps,
 )
-from sugar_rl.dynamimic.qualification import (
+from sugar_rl.carrybox.qualification import (
     QualificationThresholds,
     SubstepTrace,
     evaluate_episode_qualification,
@@ -292,7 +292,7 @@ def _build_fast_generator_predictor(generator_wrapper: Any, sample_obs: Any) -> 
 
 def _load_rsl_rl_policy(ckpt_path: Path, expected_obs_dim: int):
     import torch
-    from sugar_rl.dynamimic.training import DynaMimicActorCritic
+    from sugar_rl.carrybox.kinematics import RslRlActorCritic
 
     ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
     sd = ckpt["model_state_dict"]
@@ -302,7 +302,7 @@ def _load_rsl_rl_policy(ckpt_path: Path, expected_obs_dim: int):
         raise ValueError(f"Checkpoint {ckpt_path} actor input_dim={in_dim} != expected {expected_obs_dim}")
     out_dim = int(sd[actor_keys[-1]].shape[0])
     hidden = tuple(int(sd[k].shape[0]) for k in actor_keys[:-1])
-    policy = DynaMimicActorCritic(in_dim, in_dim, out_dim, hidden)
+    policy = RslRlActorCritic(in_dim, in_dim, out_dim, hidden)
     policy.load_state_dict({k: v for k, v in sd.items() if k.startswith("actor.") or k == "std"}, strict=False)
     policy.eval()
     return policy
@@ -374,8 +374,8 @@ def run_mujoco_verification(
     sim_to_sdk_idx: list[int] | None = None
     if needs_torch:
         import torch as _torch
-        from sugar_rl.dynamimic.obs_rebuild import ObsRebuilder, RefinerFutureRef
-        from sugar_rl.dynamimic.tracker_obs import TrackerNoiseCfg, TrackerObsBuilder
+        from sugar_rl.carrybox.obs_rebuild import ObsRebuilder, RefinerFutureRef
+        from sugar_rl.carrybox.tracker_obs import TrackerNoiseCfg, TrackerObsBuilder
 
         torch = _torch
         if cfg.joint_order == "isaaclab":
@@ -866,8 +866,8 @@ def run_mujoco_verification(
 
                 if cfg.stage == "generator" and generator_wrapper is not None and gen_obs_buf is not None:
                     from sugar_il.wrapper.sugar_il_wrapper import GeneratorObs
-                    from sugar_rl.dynamimic.dynamics import quat_apply_inv
-                    from sugar_rl.dynamimic.obs_rebuild import subtract_frame_transforms
+                    from sugar_rl.carrybox.kinematics import quat_apply_inv
+                    from sugar_rl.carrybox.obs_rebuild import subtract_frame_transforms
 
                     anc_p = body_pos_w[:, 7]
                     anc_q = body_quat_w[:, 7]
@@ -936,7 +936,7 @@ def run_mujoco_verification(
                 else:
                     cmd_36 = np.zeros(GENERATOR_CMD_DIM, dtype=np.float32)
                     if ref_clip is not None:
-                        from sugar_rl.dynamimic.names import quat_apply_inv_py
+                        from sugar_rl.carrybox.names import quat_apply_inv_py
 
                         i_ref = min(ref_clip["robot"]["joint_pos"].shape[0] - 1, step_idx)
                         cmd_36[0:29] = ref_clip["robot"]["joint_pos"][i_ref]

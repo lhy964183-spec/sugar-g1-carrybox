@@ -15,8 +15,8 @@ import math
 import time
 from pathlib import Path
 
-from sugar_rl.dynamimic.names import BoxSpec, SIM_DT
-from sugar_rl.dynamimic.qualification import (
+from sugar_rl.carrybox.names import BoxSpec, SIM_DT
+from sugar_rl.carrybox.qualification import (
     QualificationThresholds,
     SubstepTrace,
     evaluate_episode_qualification,

@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from sugar_rl.dynamimic.names import sha256_file
+from sugar_rl.carrybox.names import sha256_file
 
 
 def verify_mp4_decodable(mp4_path: Path) -> dict[str, Any]:
@@ -96,7 +96,7 @@ def main() -> None:
         import imageio
         import torch
         import sugar_rl.tasks  # noqa: F401
-        from sugar_rl.dynamimic.training import DynaMimicActorCritic
+        from sugar_rl.carrybox.kinematics import RslRlActorCritic
 
         default_tasks = {
             "refiner": "Sugar-G129dof-CarryBoxUnified-Refiner",
@@ -125,7 +125,7 @@ def main() -> None:
         actor_keys = sorted([k for k in sd if k.startswith("actor.") and k.endswith(".weight")], key=lambda x: int(x.split(".")[1]))
         hidden = tuple(int(sd[k].shape[0]) for k in actor_keys[:-1])
         act_dim = int(sd[actor_keys[-1]].shape[0])
-        policy = DynaMimicActorCritic(obs_dim, obs_dim, act_dim, hidden).to(env.unwrapped.device)
+        policy = RslRlActorCritic(obs_dim, obs_dim, act_dim, hidden).to(env.unwrapped.device)
         policy.load_state_dict({k: v for k, v in sd.items() if k.startswith("actor.") or k == "std"}, strict=False)
         policy.eval()
 

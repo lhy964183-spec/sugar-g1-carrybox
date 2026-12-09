@@ -24,7 +24,7 @@ from pathlib import Path
 #   - Reference trajectory dir (containing robot_50hz.npz or data_*)
 #   - Single Refiner / Tracker / Generator checkpoint file
 # =============================================================================
-MODEL_PATH = r"verify_bundles\carrybox_v4_dynamimic_run01"
+MODEL_PATH = r"verify_bundles\carrybox_v5_run01"
 # =============================================================================
 
 # Ensure local source/sugar_rl and source/sugar_il are importable without pip install or IsaacLab
@@ -33,7 +33,7 @@ for _src_dir in (_REPO_ROOT / "source" / "sugar_rl", _REPO_ROOT / "source" / "su
     if _src_dir.is_dir() and str(_src_dir) not in sys.path:
         sys.path.insert(0, str(_src_dir))
 
-from sugar_rl.dynamimic.bundle import resolve_model_input  # noqa: E402
+from sugar_rl.carrybox.bundle import resolve_model_input  # noqa: E402
 from sugar_rl.mujoco_verify.sim_runner import MuJoCoVerifyConfig, run_mujoco_verification  # noqa: E402
 
 

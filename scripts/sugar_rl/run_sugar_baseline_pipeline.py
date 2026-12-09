@@ -56,16 +56,6 @@ def _find_latest_model_ckpt(log_dir: Path) -> tuple[Path | None, int]:
     return best_path, best_iter
 
 
-def compute_same_quality_comparison(dynamimic_metrics: dict[str, Any], baseline_metrics: dict[str, Any]) -> dict[str, Any]:
-    dm_wall = max(1e-6, float(dynamimic_metrics.get("total_wall_clock_s", 0.0)))
-    bs_wall = float(baseline_metrics.get("total_wall_clock_s", 0.0))
-    return {
-        "dynamimic_wall_clock_s": dm_wall,
-        "baseline_wall_clock_s": bs_wall,
-        "wall_clock_speedup": round(bs_wall / dm_wall, 4) if bs_wall > 0 else None,
-    }
-
-
 def _build_rl_stage_cmd(
     *,
     py: str,
@@ -188,7 +178,6 @@ def main() -> None:
         action="store_true",
         help="Ablation: skip Refiner Rollout and feed raw dataset directly to Tracker.",
     )
-    parser.add_argument("--compare-with", type=str, default=None, help="Optional DynaMimic pipeline_metrics.json path.")
     parser.add_argument("--dry-run", action="store_true", help="Write command plan without launching IsaacLab.")
     args = parser.parse_args()
 
@@ -663,10 +652,6 @@ def main() -> None:
     metrics["total_wall_clock_s"] = round(
         sum(float(v.get("wall_clock_s", 0.0)) for v in metrics["stages"].values()), 2
     )
-    if args.compare_with and Path(args.compare_with).is_file():
-        dm = json.loads(Path(args.compare_with).read_text(encoding="utf-8"))
-        metrics["comparison"] = compute_same_quality_comparison(dm, metrics)
-
     out_path = work_dir / "baseline_metrics.json"
     out_path.write_text(json.dumps(metrics, indent=2, sort_keys=True), encoding="utf-8")
     print(f"[Baseline] Written -> {out_path}", flush=True)

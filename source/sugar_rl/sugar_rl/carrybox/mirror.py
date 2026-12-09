@@ -21,19 +21,19 @@ import pickle
 from pathlib import Path
 from typing import Any, Sequence
 
-from sugar_rl.dynamimic.names import (
+from sugar_rl.carrybox.names import (
     NUM_JOINTS,
     NUM_TRACKED_BODIES,
     quat_normalize_py,
 )
-from sugar_rl.dynamimic.retarget import (
+from sugar_rl.carrybox.retarget import (
     SynthesizedClip,
     _finite_diff_angvel,
     _finite_diff_vec,
     ensure_quat_continuity,
     quat_to_rotmat_list,
 )
-from sugar_rl.dynamimic.whole_body import (
+from sugar_rl.carrybox.whole_body import (
     check_kinematic_feasibility,
     g1_forward_kinematics,
 )
@@ -145,7 +145,7 @@ def mirror_action_29_torch(action: Any) -> Any:
 
 
 def mirror_coupled_state_84_torch(state: Any) -> Any:
-    """Mirror a ``(..., 84)`` DynaMimic coupled robot+box state tensor across the XZ plane."""
+    """Mirror a ``(..., 84)`` CarryBoxUnified coupled robot+box state tensor across the XZ plane."""
     import torch
 
     out = state.clone()

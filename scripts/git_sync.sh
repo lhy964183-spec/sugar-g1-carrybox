@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Safe private GitHub sync script for SUGAR + DynaMimic CarryBox (Linux/macOS/Colab).
+# Safe private GitHub sync script for SUGAR CarryBoxUnified (Linux/macOS/Colab).
 # Enforces Plan §4 & §7.1: PRIVATE repo verification via gh, notebook output stripping,
 # secret scanning, >50 MiB warn / >100 MiB block, divergence preservation & SHA check.
 set -euo pipefail
@@ -170,7 +170,7 @@ if [[ "${DRY_RUN}" -eq 1 ]]; then
 fi
 
 if [[ "${#STAGED_FILES[@]}" -gt 0 ]]; then
-  COMMIT_MSG="${MESSAGE:-sync: CarryBoxUnified DynaMimic update ($(date -u +%Y-%m-%dT%H:%M:%SZ))}"
+  COMMIT_MSG="${MESSAGE:-sync: CarryBoxUnified update ($(date -u +%Y-%m-%dT%H:%M:%SZ))}"
   git commit -m "${COMMIT_MSG}"
 else
   echo "[git_sync] Working tree clean; checking for unpushed commits..."

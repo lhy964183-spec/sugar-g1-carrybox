@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sugar_rl.dynamimic.names import (
+from sugar_rl.carrybox.names import (
     BoxSpec,
     CTRL_DT,
     DEFAULT_ACTION_SCALE_LIST,
@@ -47,7 +47,7 @@ from sugar_rl.dynamimic.names import (
     box_tilt_rad_py,
     quat_apply_py,
 )
-from sugar_rl.dynamimic.retarget import synthesize_full_cycle_carrybox_clip
+from sugar_rl.carrybox.retarget import synthesize_full_cycle_carrybox_clip
 from sugar_rl.mujoco_verify.scene_builder import build_carrybox_mjcf_xml
 
 
@@ -259,7 +259,7 @@ def discover_reference_clips(
 
     # Auto-resolve bundle_manifest.json if user points at a verification bundle dir
     if (p / "bundle_manifest.json").is_file():
-        from sugar_rl.dynamimic.bundle import resolve_model_input
+        from sugar_rl.carrybox.bundle import resolve_model_input
 
         resolved = resolve_model_input(p, strict_integrity=False, require_tracker_for_generator=False)
         if resolved.box_spec_path and resolved.box_spec_path.is_file():

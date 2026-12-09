@@ -1,4 +1,4 @@
-"""Canonical joint, body, contact, phase, actuator, and unified box specifications for G1 CarryBox DynaMimic.
+"""Canonical joint, body, contact, phase, actuator, and unified box specifications for G1 CarryBox CarryBoxUnified.
 
 This module intentionally uses only the Python standard library (plus optional numpy/torch helpers)
 so it can be imported safely in both IsaacLab (Linux GPU) and local Windows MuJoCo environments
@@ -187,7 +187,7 @@ ROOT_BODY_NAME: str = "pelvis"
 PALM_LINK_NAMES: tuple[str, str] = ("left_rubber_hand", "right_rubber_hand")
 FOOT_LINK_NAMES: tuple[str, str] = ("left_ankle_roll_link", "right_ankle_roll_link")
 
-# Five primary contact groups in DynaMimic world model & 200 Hz substep traces
+# Five primary contact groups in CarryBoxUnified world model & 200 Hz substep traces
 CONTACT_PAIR_NAMES: tuple[str, ...] = (
     "left_foot_ground",
     "right_foot_ground",
@@ -217,7 +217,7 @@ QUALIFICATION_STAGES: tuple[str, ...] = (
     "place_release",
 )
 
-# Coupled human-box DynaMimic state dimensions:
+# Coupled human-box CarryBoxUnified state dimensions:
 # q_r (36 = 3 root_pos + 4 root_quat_wxyz + 29 joint_pos)
 # v_r (35 = 3 root_lin_vel_w + 3 root_ang_vel_b + 29 joint_vel)
 # x_b (7  = 3 box_pos_w + 4 box_quat_wxyz)

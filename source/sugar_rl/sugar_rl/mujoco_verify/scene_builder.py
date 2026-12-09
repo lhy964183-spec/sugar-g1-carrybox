@@ -1,6 +1,6 @@
 """MJCF scene generator loading the REAL Unitree G1 29-DoF model & ``BoxSpec`` into MuJoCo.
 
-STRICT ISOLATION: Pure Python stdlib + ``sugar_rl.dynamimic.names`` only (zero
+STRICT ISOLATION: Pure Python stdlib + ``sugar_rl.carrybox.names`` only (zero
 ``isaaclab``, ``omni``, ``torch``, or ``mujoco`` top-level imports).
 
 Automatically locates ``descriptions/robots/g1/g1_29dof_rev_1_0.xml`` (with all 35
@@ -21,7 +21,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from sugar_rl.dynamimic.names import (
+from sugar_rl.carrybox.names import (
     BoxSpec,
     DEFAULT_ARMATURE_LIST,
     DEFAULT_EFFORT_LIMIT_LIST,

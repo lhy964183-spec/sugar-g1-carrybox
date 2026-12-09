@@ -1,4 +1,4 @@
-"""DynaMimic + Unified CarryBox package for Unitree G1 loco-manipulation.
+"""Unified CarryBox package for Unitree G1 loco-manipulation.
 
 Core pure-Python modules (``names``, ``qualification``, ``scene``, ``bundle``,
 ``whole_body``, ``retarget``) import ZERO ``isaaclab``/``omni``/``torch`` dependencies
@@ -7,21 +7,21 @@ PyTorch modules (``dynamics``, ``obs_rebuild``, ``tracker_obs``, ``runtime``, ``
 are imported lazily on demand or explicitly by callers.
 """
 
-from sugar_rl.dynamimic.bundle import (
+from sugar_rl.carrybox.bundle import (
     BUNDLE_MANIFEST_FILENAME,
     ResolvedModelInput,
     create_verification_bundle,
     resolve_model_input,
     validate_bundle_integrity,
 )
-from sugar_rl.dynamimic.mirror import (
+from sugar_rl.carrybox.mirror import (
     G1_MIRROR_BODY_PERM,
     G1_MIRROR_JOINT_PERM,
     G1_MIRROR_JOINT_SIGN,
     mirror_clip_dir,
     mirror_synthesized_clip,
 )
-from sugar_rl.dynamimic.names import (
+from sugar_rl.carrybox.names import (
     ANCHOR_BODY_NAME,
     BoxSpec,
     CONTACT_PAIR_NAMES,
@@ -50,14 +50,14 @@ from sugar_rl.dynamimic.names import (
     TRACKER_HISTORY_LENGTH,
     TRACKER_OBS_DIM,
 )
-from sugar_rl.dynamimic.qualification import (
+from sugar_rl.carrybox.qualification import (
     QualificationReport,
     QualificationThresholds,
     StageResult,
     SubstepTrace,
     evaluate_episode_qualification,
 )
-from sugar_rl.dynamimic.scene import (
+from sugar_rl.carrybox.scene import (
     ScenarioRegistry,
     ScenarioSpec,
     StratifiedDREntry,

@@ -1,8 +1,7 @@
-"""Exact 890-dim Refiner privileged observation rebuilder for DynaMimic.
+"""Exact 890-dim Refiner privileged observation rebuilder for offline verification.
 
 Reconstructs SUGAR's ``BaseObservationsCfg.PrivilegedCfg`` (890 dims) purely in
-PyTorch (zero ``isaaclab``/``omni`` imports) so both imagined DynaMimic world-model
-rollouts and offline MuJoCo verification produce bit-consistent observations.
+PyTorch (zero ``isaaclab``/``omni`` imports) so offline MuJoCo verification produces bit-consistent observations.
 
 Exact field order (verified against ``base_refiner_env_cfg.py`` & ``observations.py``):
  1. ``joint_pos_vel_future``      (8 * 58 = 464)
@@ -34,7 +33,7 @@ from typing import Any
 import torch
 import torch.nn as nn
 
-from sugar_rl.dynamimic.dynamics import (
+from sugar_rl.carrybox.kinematics import (
     g1_29dof_fk,
     quat_apply,
     quat_apply_inv,
@@ -43,7 +42,7 @@ from sugar_rl.dynamimic.dynamics import (
     quat_normalize,
     quat_to_rotmat,
 )
-from sugar_rl.dynamimic.names import (
+from sugar_rl.carrybox.names import (
     ANCHOR_BODY_NAME,
     COUPLED_STATE_DIM,
     DEFAULT_JOINT_POS_LIST,

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Build Unified CarryBox v3/v4 dataset, frozen scenarios, stratified DR & manifest.
+"""Build Unified CarryBox v3/v4/v5 dataset, frozen scenarios, stratified DR & manifest.
 
-Implements Sections 2 & 3 of ``dynamimic_g1_carrybox_optimization_design.md``.
-Supports both OmniRetarget archives and deterministic canonical synthesis for
-calibrated CarryBox cycles (approach 1.0-2.5 m -> grasp -> lift -> carry -> soft place + retreat).
+Supports both OmniRetarget archives and deterministic canonical C2 synthesis for
+calibrated CarryBox cycles (approach -> grasp -> lift -> carry -> soft place + retreat).
 """
 
 from __future__ import annotations
@@ -23,15 +22,15 @@ _SUGAR_RL_SRC = _REPO_ROOT / "source" / "sugar_rl"
 if _SUGAR_RL_SRC.is_dir() and str(_SUGAR_RL_SRC) not in sys.path:
     sys.path.insert(0, str(_SUGAR_RL_SRC))
 
-from sugar_rl.dynamimic.mirror import mirror_synthesized_clip
-from sugar_rl.dynamimic.names import BoxSpec, SUBJECT_SPLITS, sha256_file
-from sugar_rl.dynamimic.retarget import (
+from sugar_rl.carrybox.mirror import mirror_synthesized_clip
+from sugar_rl.carrybox.names import BoxSpec, SUBJECT_SPLITS, sha256_file
+from sugar_rl.carrybox.retarget import (
     export_motion_clip,
     infer_subject_split,
     parse_omniretarget_qpos,
     synthesize_full_cycle_carrybox_clip,
 )
-from sugar_rl.dynamimic.scene import (
+from sugar_rl.carrybox.scene import (
     ScenarioRegistry,
     ScenarioSpec,
     build_default_autonomous_scenarios,

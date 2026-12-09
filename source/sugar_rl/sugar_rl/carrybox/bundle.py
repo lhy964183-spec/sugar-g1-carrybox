@@ -3,7 +3,7 @@
 Zero ``isaaclab``/``omni``/``torch`` dependencies so local Windows MuJoCo verification
 scripts can inspect, validate, and resolve bundles purely offline.
 
-Implements Section 5.4 & 7.2 of ``dynamimic_g1_carrybox_colab_mujoco_full_plan.md``:
+Implements Section 5.4 & 7.2 of `CarryBoxUnified verification specification`:
 - Standard bundle layout:
   ``bundle_manifest.json``, ``metadata/``, ``assets/``, ``references/``,
   ``ckpts/``, ``parity/``, ``logs/``, ``videos/``
@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from sugar_rl.dynamimic.names import BoxSpec, sha256_file
+from sugar_rl.carrybox.names import BoxSpec, sha256_file
 
 BUNDLE_MANIFEST_FILENAME = "bundle_manifest.json"
 BUNDLE_SUBDIRS = ("metadata", "assets", "references", "ckpts", "parity", "logs", "videos")
@@ -140,7 +140,7 @@ def create_verification_bundle(
         "refiner_ckpt": (refiner_ckpt, "refiner.pt"),
         "tracker_ckpt": (tracker_ckpt, "tracker.pt"),
         "generator_ckpt": (generator_ckpt, "generator.ckpt"),
-        "wm_ckpt": (wm_ckpt, "wm_dynamimic.pt"),
+        "wm_ckpt": (wm_ckpt, "wm_carrybox.pt"),
     }
     for key, (src_opt, default_name) in ckpt_map.items():
         if src_opt is not None:

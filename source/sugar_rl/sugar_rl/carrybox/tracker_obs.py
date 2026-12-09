@@ -6,7 +6,6 @@ with zero ``isaaclab``/``omni`` dependencies, enforcing Section 6.4 parity seman
 - On reset, all 5 history slots are filled with frame 0
 - Uniform observation noise is sampled ONCE per newly arrived frame and reused
   verbatim as that frame shifts through the 5-frame history buffer
-- Supports differentiable history stepping for Stage 2 DynaMimic BPTT rollouts
 
 Exact field layout (verified against ``base_tracker_env_cfg.py`` & ``base_inference_env_cfg.py``):
 1. ``command`` (36): ``ref_joint_pos(29) + root_lin_vel_b(3) + root_ang_vel_b(3) + contact_label(1)``
@@ -27,8 +26,8 @@ from typing import Any
 
 import torch
 
-from sugar_rl.dynamimic.dynamics import quat_apply_inv, quat_normalize
-from sugar_rl.dynamimic.names import (
+from sugar_rl.carrybox.kinematics import quat_apply_inv, quat_normalize
+from sugar_rl.carrybox.names import (
     COUPLED_STATE_DIM,
     DEFAULT_JOINT_POS_LIST,
     GENERATOR_CMD_DIM,
@@ -36,7 +35,7 @@ from sugar_rl.dynamimic.names import (
     TRACKER_HISTORY_LENGTH,
     TRACKER_OBS_DIM,
 )
-from sugar_rl.dynamimic.obs_rebuild import (
+from sugar_rl.carrybox.obs_rebuild import (
     ANCHOR_TRACKED_INDEX,
     differentiable_g1_tracked_fk,
     quat_to_rot6d,

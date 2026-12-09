@@ -1,4 +1,4 @@
-"""Offline Windows MuJoCo verification package for SUGAR + DynaMimic CarryBoxUnified.
+"""Offline Windows MuJoCo verification package for SUGAR CarryBoxUnified.
 
 STRICT ISOLATION: Zero ``isaaclab`` or ``omni`` imports anywhere in this package so it
 runs natively in a lightweight Windows Python 3.11 ``.venv-mujoco`` environment.

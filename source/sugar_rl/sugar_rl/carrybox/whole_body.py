@@ -1,6 +1,6 @@
 """35-DoF whole-body kinematic solver and feasibility checker for Unitree G1 CarryBox.
 
-Implements Section 2.1 / 2.2 of ``dynamimic_g1_carrybox_optimization_design.md``:
+Implements Section 2.1 / 2.2 of `CarryBoxUnified specification`:
 - Whole-body 35-DoF floating-base (6) + joint (29) IK with soft source-pose prior
   and previous-frame warm-start
 - Analytic G1 forward kinematics (zero ``isaaclab``/``omni`` imports; pure NumPy/Python)
@@ -15,7 +15,7 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
-from sugar_rl.dynamimic.names import (
+from sugar_rl.carrybox.names import (
     BoxSpec,
     DEFAULT_EFFORT_LIMIT_LIST,
     DEFAULT_JOINT_POS_LIST,

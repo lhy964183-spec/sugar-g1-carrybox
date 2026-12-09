@@ -18,7 +18,7 @@ _SUGAR_RL_SRC = _REPO_ROOT / "source" / "sugar_rl"
 if str(_SUGAR_RL_SRC) not in sys.path:
     sys.path.insert(0, str(_SUGAR_RL_SRC))
 
-from sugar_rl.dynamimic.mirror import mirror_clip_dir
+from sugar_rl.carrybox.mirror import mirror_clip_dir
 
 
 def _is_already_mirrored(clip_dir: Path) -> bool:

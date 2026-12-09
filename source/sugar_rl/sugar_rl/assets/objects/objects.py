@@ -74,7 +74,7 @@ def make_unified_box_cfg(box_spec=None) -> RigidObjectCfg:
     contact sensors work identically across IsaacLab and MuJoCo.
     """
     import os
-    from sugar_rl.dynamimic.names import BoxSpec
+    from sugar_rl.carrybox.names import BoxSpec
 
     spec = box_spec if box_spec is not None else BoxSpec.default_carrybox()
     size_xyz = tuple(float(v) for v in spec.size_xyz)
