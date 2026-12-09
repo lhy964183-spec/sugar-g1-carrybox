@@ -23,7 +23,7 @@ from pathlib import Path
 # =============================================================================
 # >>> Default reference trajectory path (override via --path or --demo) <<<
 # =============================================================================
-REFERENCE_PATH = r"data\CarryBoxUnified"
+REFERENCE_PATH = r"data\CarryBoxUnified_v5"
 # =============================================================================
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]

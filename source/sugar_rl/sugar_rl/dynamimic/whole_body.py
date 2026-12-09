@@ -153,9 +153,10 @@ def g1_forward_kinematics(
     """Exact pure-Python FK matching G1 29-DoF URDF links and ``TRACKED_BODY_NAMES``.
 
     ``palm_offset_x=0.1035`` (0.0415 wrist->hand + 0.062 palm collider center),
-    ``palm_offset_y=-0.0270`` (+0.003 wrist->hand - 0.012 center - 0.018 half-thickness),
+    ``palm_offset_y=-0.0350`` (+0.003 wrist->hand - 0.020 center - 0.018 half-thickness),
     and ``palm_offset_z=0.004`` place the FK palm point directly on the inner contact plane
-    of the matched URDF & MuJoCo rubber palm collider box.
+    of the matched URDF (``g1_29dof_rev_1_0_with_rubber_hand.urdf``) & MuJoCo rubber palm
+    collider box (``pos="0.062 ±0.020 0.004"``, ``size="0.052 0.018 0.042"``).
     """
     p0 = (float(root_pos_w[0]), float(root_pos_w[1]), float(root_pos_w[2]))
     q0 = quat_normalize_py((float(root_quat_w[0]), float(root_quat_w[1]), float(root_quat_w[2]), float(root_quat_w[3])))
@@ -319,7 +320,7 @@ def solve_leg_ik(
     foot_pos_w: tuple[float, float, float],
     foot_quat_w: tuple[float, float, float, float],
     side: str,
-    max_iters: int = 6,
+    max_iters: int = 10,
 ) -> list[float]:
     """Exact 6-DoF leg IK placing ``ankle_roll_link`` at ``(foot_pos_w, foot_quat_w)``.
 
@@ -364,14 +365,15 @@ def solve_leg_ik(
     _, _, _, q_k = _leg_fk_single(p0, q0, q6, side)
     q6[4], q6[5] = _solve_ankle_orientation(q_k, ft_q, lims[4], lims[5])
 
-    # Fast 3x3 Gauss-Newton refinement on (hip_pitch, hip_roll, knee)
-    eps = 1.5e-3
-    damping = 1e-4
+    # Fast 3x3 Gauss-Newton refinement on (hip_pitch, hip_roll, knee) to 0.01 mm precision
+    # (eliminates sub-millimeter leg-IK stopping jitter and keeps foot sole exact on z = 0)
+    eps = 1.0e-3
+    damping = 1e-6
     active = (0, 1, 3)
     for _ in range(max_iters):
         p_ar, _, _, q_k = _leg_fk_single(p0, q0, q6, side)
         err = _vsub(ft_p, p_ar)
-        if _vnorm(err) < 4e-4:
+        if _vnorm(err) < 1e-5:
             break
         cols: list[tuple[float, float, float]] = []
         for k_idx in active:
@@ -446,9 +448,10 @@ def compute_bilateral_palm_targets(
     ``z_frac`` shifts the grasp patch slightly above box mid-height (e.g. +0.25 * hz)
     so the G1 rubber palms grip near the upper-middle side faces when squatting.
     """
-    # FK palm point already lies on the inner rubber palm contact surface; target exact flush
-    # contact (retreat_m == 0) so flat palms press cleanly onto ±Y box faces with zero air gap.
-    hy = box_spec.half_extents[1] + max(0.0, retreat_m)
+    # FK palm point already lies on the inner rubber palm contact surface (-0.0350 m in wrist
+    # frame, matching URDF & MuJoCo colliders). Positive retreat_m pulls palms away for approach/
+    # release; small negative retreat_m optionally applies controlled inward elastic clamping preload.
+    hy = max(0.02, box_spec.half_extents[1] + float(retreat_m))
     z_off = box_spec.half_extents[2] * z_frac
     left_local = (x_offset_m, +hy, z_off)
     right_local = (x_offset_m, -hy, z_off)

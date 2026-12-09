@@ -231,8 +231,105 @@ def resample_sequence_30_to_50hz(
 
 
 def _smoothstep(u: float) -> float:
+    """C2-continuous quintic Hermite step: s(0)=0, s(1)=1, s'(0)=s'(1)=0, s''(0)=s''(1)=0."""
     u = max(0.0, min(1.0, u))
-    return u * u * (3.0 - 2.0 * u)
+    return u * u * u * (10.0 + u * (-15.0 + 6.0 * u))
+
+
+def _c2_swing_arch(tau: float) -> float:
+    """C2-continuous minimum-peak-acceleration symmetric arch on [0, 1].
+
+    Satisfies a(0)=a'(0)=a''(0)=0, a(1)=a'(1)=a''(1)=0, and a(0.5)=1 with peak
+    |a''| = 18.46 (vs 133.1 for sin(pi*u)^1.15 and 29.6 for sin^3(pi*u)), eliminating
+    toe-off and touchdown knee acceleration spikes.
+    """
+    tau = max(0.0, min(1.0, float(tau)))
+    u = tau if tau <= 0.5 else (1.0 - tau)
+    d = 0.06
+    c = 0.25 - 0.75 * d  # 0.205 -> exact zero slope at u = 0.5
+
+    def _integrate(x: float) -> float:
+        v = 0.0
+        p = 0.0
+        for s0, s1, a0, sl in (
+            (0.0, d, 0.0, 1.0 / d),
+            (d, c, 1.0, 0.0),
+            (c, c + 2.0 * d, 1.0, -1.0 / d),
+            (c + 2.0 * d, 0.5, -1.0, 0.0),
+        ):
+            if x <= s0:
+                break
+            dx = min(x, s1) - s0
+            p += v * dx + 0.5 * a0 * dx * dx + (1.0 / 6.0) * sl * dx * dx * dx
+            v += a0 * dx + 0.5 * sl * dx * dx
+        return p
+
+    return _integrate(u) / _integrate(0.5)
+
+
+def _solve_clamped_cubic_spline_1d(
+    ts: list[float],
+    ys: list[float],
+    v0: float = 0.0,
+    vn: float = 0.0,
+) -> Any:
+    """Exact C2-continuous clamped cubic spline through ``(ts[i], ys[i])``."""
+    n = len(ts) - 1
+    if n <= 0:
+        y_const = float(ys[0]) if ys else 0.0
+        return lambda _t: y_const
+    h = [ts[i + 1] - ts[i] for i in range(n)]
+    size = n + 1
+    a = [0.0] * size
+    b = [0.0] * size
+    c = [0.0] * size
+    d = [0.0] * size
+
+    b[0] = 2.0 * h[0]
+    c[0] = h[0]
+    d[0] = 6.0 * ((ys[1] - ys[0]) / h[0] - v0)
+    for i in range(1, n):
+        a[i] = h[i - 1]
+        b[i] = 2.0 * (h[i - 1] + h[i])
+        c[i] = h[i]
+        d[i] = 6.0 * ((ys[i + 1] - ys[i]) / h[i] - (ys[i] - ys[i - 1]) / h[i - 1])
+    a[n] = h[n - 1]
+    b[n] = 2.0 * h[n - 1]
+    d[n] = 6.0 * (vn - (ys[n] - ys[n - 1]) / h[n - 1])
+
+    for i in range(1, size):
+        w = a[i] / b[i - 1]
+        b[i] -= w * c[i - 1]
+        d[i] -= w * d[i - 1]
+    m = [0.0] * size
+    m[n] = d[n] / b[n]
+    for i in range(n - 1, -1, -1):
+        m[i] = (d[i] - c[i] * m[i + 1]) / b[i]
+
+    def _eval(t: float) -> float:
+        if t <= ts[0]:
+            return ys[0]
+        if t >= ts[-1]:
+            return ys[-1]
+        lo, hi = 0, n - 1
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if ts[mid + 1] < t:
+                lo = mid + 1
+            else:
+                hi = mid
+        i = lo
+        hi_len = h[i]
+        dt_l = t - ts[i]
+        dt_r = ts[i + 1] - t
+        return (
+            m[i] * (dt_r ** 3) / (6.0 * hi_len)
+            + m[i + 1] * (dt_l ** 3) / (6.0 * hi_len)
+            + (ys[i] - m[i] * hi_len * hi_len / 6.0) * (dt_r / hi_len)
+            + (ys[i + 1] - m[i + 1] * hi_len * hi_len / 6.0) * (dt_l / hi_len)
+        )
+
+    return _eval
 
 
 def _lerp(a: float, b: float, t: float) -> float:
@@ -330,10 +427,33 @@ def _build_hermite_walk_path(
             yaw = base_yaw
         return (x, y, yaw)
 
-    n_samp = 48
-    pts = [_path(k / float(n_samp)) for k in range(n_samp + 1)]
-    arc_len = sum(math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]) for k in range(n_samp))
-    yaw_travel = sum(abs(_wrap_angle(pts[k + 1][2] - pts[k][2])) for k in range(n_samp))
+    n_samp = 64
+    raw_pts = [_path(k / float(n_samp)) for k in range(n_samp + 1)]
+    cum_len = [0.0]
+    for k in range(n_samp):
+        cum_len.append(cum_len[-1] + math.hypot(raw_pts[k + 1][0] - raw_pts[k][0], raw_pts[k + 1][1] - raw_pts[k][1]))
+    arc_len = cum_len[-1]
+    yaw_travel = sum(abs(_wrap_angle(raw_pts[k + 1][2] - raw_pts[k][2])) for k in range(n_samp))
+
+    # Arc-length reparameterization so uniform s in [0, 1] places footsteps at constant stride length
+    if arc_len > 1e-4:
+        def _uniform_path(s_arc: float) -> tuple[float, float, float]:
+            s_arc = max(0.0, min(1.0, float(s_arc)))
+            target_d = s_arc * arc_len
+            lo, hi = 0, n_samp
+            while lo < hi:
+                mid = (lo + hi) // 2
+                if cum_len[mid] < target_d:
+                    lo = mid + 1
+                else:
+                    hi = mid
+            idx = max(1, lo)
+            d0, d1 = cum_len[idx - 1], cum_len[idx]
+            frac = (target_d - d0) / max(1e-9, d1 - d0)
+            s_param = ((idx - 1) + frac) / float(n_samp)
+            return _path(s_param)
+        return _uniform_path, arc_len, yaw_travel
+
     return _path, arc_len, yaw_travel
 
 
@@ -341,24 +461,26 @@ def _plan_bipedal_walk(
     path_fn: Any,
     total_len: float,
     *,
-    step_len: float = 0.25,
-    step_height: float = 0.062,
-    frames_per_step: int = 22,
+    step_len: float = 0.215,
+    step_height: float = 0.050,
+    frames_per_step: int = 24,
     start_half_width: float = 0.1185,
     mid_half_width: float = 0.120,
     end_half_width: float = 0.148,
     start_toe_out: float = 0.0,
     end_toe_out: float = 0.10,
-    stand_z: float = 0.742,
-    sway_amp: float = 0.024,
-    bob_amp: float = 0.009,
+    stand_z: float = 0.728,
+    sway_amp: float = 0.020,
+    bob_amp: float = 0.005,
     min_steps: int = 4,
+    ds_frac: float = 0.12,
 ) -> list[dict[str, Any]]:
-    """Generate a physically grounded, zero-slip bipedal walk sequence along ``path_fn(s)``.
+    """Generate a C2-smooth, zero-slip bipedal walk sequence along ``path_fn(s)``.
 
-    Every single-support phase locks the stance foot completely motionless at ``z = 0.035``
-    while the swing foot arcs smoothly to its next planted target, with double-support
-    weight transfer between steps and synchronized lateral CoM sway.
+    Uses global C2 clamped cubic splines for continuous pelvis XY, heading, lateral CoM
+    sway, and arm-swing progression across all footsteps (no stop-and-go resets between
+    steps), paired with quintic horizontal foot swing and C2 minimum-acceleration vertical
+    foot lift so stance feet stay locked at ``z = 0.035`` with zero toe-off/touchdown spikes.
     """
     n_steps = max(int(min_steps), int(round(max(0.30, total_len) / max(0.14, step_len))))
     sole_z = 0.035
@@ -397,74 +519,124 @@ def _plan_bipedal_walk(
     close_pos, close_yaw = _foot_pose_from_center(c1x, c1y, yaw1, close_sign, end_half_width, end_toe_out, sole_z)
     steps.append((close_side, close_pos, close_yaw, 1.0))
 
-    frames: list[dict[str, Any]] = []
+    # Build global C2 knot schedules across all footsteps (continuous progression, 0 velocity at start/end)
     cur_l_pos, cur_l_yaw = l_pos, l_yaw
     cur_r_pos, cur_r_yaw = r_pos, r_yaw
-    prev_pelvis_xy = (c0x, c0y)
-    prev_pelvis_yaw = yaw0
-    prev_arm_sig = 0.0
+    t_knots = [0.0]
+    px_knots = [c0x]
+    py_knots = [c0y]
+    yaw_knots = [yaw0]
+    arm_knots = [0.0]
+    sway_ts = [0.0]
+    sway_ys = [0.0]
+    step_specs: list[dict[str, Any]] = []
 
     n_total_steps = len(steps)
+    t_cur = 0.0
     for step_idx, (swing_side, tgt_pos, tgt_yaw, _s_tgt) in enumerate(steps):
         is_closing = step_idx == n_total_steps - 1
-        fps = max(14, int(round(frames_per_step * (0.85 if is_closing else 1.0))))
-        ds_frames = max(3, int(round(0.20 * fps)))
+        fps = max(18, int(round(frames_per_step * (0.90 if is_closing else 1.0))))
+        ds_frames = max(3, int(round(ds_frac * fps)))
         sw_frames = max(1, fps - ds_frames)
 
-        # Target pelvis center at end of this step is midpoint of new foot placements
         next_l_pos = tgt_pos if swing_side == "left" else cur_l_pos
         next_r_pos = tgt_pos if swing_side == "right" else cur_r_pos
-        next_pelvis_xy = (0.5 * (next_l_pos[0] + next_r_pos[0]), 0.5 * (next_l_pos[1] + next_r_pos[1]))
+        next_px = 0.5 * (next_l_pos[0] + next_r_pos[0])
+        next_py = 0.5 * (next_l_pos[1] + next_r_pos[1])
         next_l_yaw = tgt_yaw if swing_side == "left" else cur_l_yaw
         next_r_yaw = tgt_yaw if swing_side == "right" else cur_r_yaw
-        # Pelvis yaw averages the two foot headings (subtracting symmetric toe-out naturally)
-        next_pelvis_yaw = yaw1 if is_closing else _lerp_angle(next_l_yaw, next_r_yaw, 0.5)
+        next_pyaw_raw = yaw1 if is_closing else _lerp_angle(next_l_yaw, next_r_yaw, 0.5)
+        next_pyaw = yaw_knots[-1] + _wrap_angle(next_pyaw_raw - yaw_knots[-1])
 
-        # Stance side sign (+1 = left stance / right swing, -1 = right stance / left swing)
         stance_sign = -1.0 if swing_side == "left" else +1.0
-        # Counter-arm swing signal: +1 when right leg swings forward (left arm swings forward)
         target_arm_sig = 0.0 if is_closing else (1.0 if swing_side == "right" else -1.0)
         eff_sway = sway_amp * (0.65 if is_closing else 1.0)
-        eff_step_h = step_height * (0.75 if is_closing else 1.0)
+
+        # Peak lateral CoM weight shift onto stance foot at mid-swing
+        sway_ts.append(t_cur + ds_frames + 0.5 * sw_frames)
+        sway_ys.append(eff_sway * stance_sign)
+
+        t_start = t_cur
+        t_cur += float(fps)
+        t_knots.append(t_cur)
+        px_knots.append(next_px)
+        py_knots.append(next_py)
+        yaw_knots.append(next_pyaw)
+        arm_knots.append(target_arm_sig)
+
+        step_specs.append(
+            {
+                "swing_side": swing_side,
+                "cur_l_pos": cur_l_pos,
+                "cur_l_yaw": cur_l_yaw,
+                "cur_r_pos": cur_r_pos,
+                "cur_r_yaw": cur_r_yaw,
+                "tgt_pos": tgt_pos,
+                "tgt_yaw": tgt_yaw,
+                "fps": fps,
+                "ds_frames": ds_frames,
+                "sw_frames": sw_frames,
+                "is_closing": is_closing,
+                "t_start": t_start,
+            }
+        )
+        cur_l_pos, cur_l_yaw = next_l_pos, next_l_yaw
+        cur_r_pos, cur_r_yaw = next_r_pos, next_r_yaw
+
+    sway_ts.append(t_cur)
+    sway_ys.append(0.0)
+
+    px_fn = _solve_clamped_cubic_spline_1d(t_knots, px_knots, 0.0, 0.0)
+    py_fn = _solve_clamped_cubic_spline_1d(t_knots, py_knots, 0.0, 0.0)
+    yaw_fn = _solve_clamped_cubic_spline_1d(t_knots, yaw_knots, 0.0, 0.0)
+    sway_fn = _solve_clamped_cubic_spline_1d(sway_ts, sway_ys, 0.0, 0.0)
+    arm_fn = _solve_clamped_cubic_spline_1d(t_knots, arm_knots, 0.0, 0.0)
+
+    frames: list[dict[str, Any]] = []
+    sway_norm = max(1e-4, float(sway_amp))
+    for sp in step_specs:
+        fps = sp["fps"]
+        ds_frames = sp["ds_frames"]
+        sw_frames = sp["sw_frames"]
+        swing_side = sp["swing_side"]
+        eff_step_h = step_height * (0.75 if sp["is_closing"] else 1.0)
+        t_start = sp["t_start"]
 
         for k in range(fps):
-            u_all = _smoothstep((k + 1) / float(fps))
-            px = _lerp(prev_pelvis_xy[0], next_pelvis_xy[0], u_all)
-            py = _lerp(prev_pelvis_xy[1], next_pelvis_xy[1], u_all)
-            pyaw = _lerp_angle(prev_pelvis_yaw, next_pelvis_yaw, u_all)
+            t_glob = t_start + float(k + 1)
+            px = px_fn(t_glob)
+            py = py_fn(t_glob)
+            pyaw = yaw_fn(t_glob)
+            lat_shift = sway_fn(t_glob)
+            arm_sig = arm_fn(t_glob)
 
             if k < ds_frames:
-                u_sw = 0.0
                 swing_env = 0.0
-                lf_p, lf_y = cur_l_pos, cur_l_yaw
-                rf_p, rf_y = cur_r_pos, cur_r_yaw
-                # Smoothly initiate weight shift onto stance foot during double support
-                ds_u = _smoothstep((k + 1) / float(ds_frames))
-                lat_shift = eff_sway * 0.35 * stance_sign * ds_u
+                lf_p, lf_y = sp["cur_l_pos"], sp["cur_l_yaw"]
+                rf_p, rf_y = sp["cur_r_pos"], sp["cur_r_yaw"]
             else:
-                u_sw = _smoothstep((k - ds_frames + 1) / float(sw_frames))
-                swing_env = math.sin(math.pi * u_sw)
-                arc_z = sole_z + eff_step_h * (swing_env ** 1.15)
+                tau = (k - ds_frames + 1) / float(sw_frames)
+                u_sw = _smoothstep(tau)
+                swing_env = _c2_swing_arch(tau)
+                arc_z = sole_z + eff_step_h * swing_env
                 if swing_side == "left":
-                    xy = _lerp3(cur_l_pos, tgt_pos, u_sw)
+                    xy = _lerp3(sp["cur_l_pos"], sp["tgt_pos"], u_sw)
                     lf_p = (xy[0], xy[1], arc_z)
-                    lf_y = _lerp_angle(cur_l_yaw, tgt_yaw, u_sw)
-                    rf_p, rf_y = cur_r_pos, cur_r_yaw
+                    lf_y = _lerp_angle(sp["cur_l_yaw"], sp["tgt_yaw"], u_sw)
+                    rf_p, rf_y = sp["cur_r_pos"], sp["cur_r_yaw"]
                 else:
-                    xy = _lerp3(cur_r_pos, tgt_pos, u_sw)
+                    xy = _lerp3(sp["cur_r_pos"], sp["tgt_pos"], u_sw)
                     rf_p = (xy[0], xy[1], arc_z)
-                    rf_y = _lerp_angle(cur_r_yaw, tgt_yaw, u_sw)
-                    lf_p, lf_y = cur_l_pos, cur_l_yaw
-                lat_shift = eff_sway * stance_sign * (0.35 * (1.0 - u_sw) + 0.65 * swing_env)
+                    rf_y = _lerp_angle(sp["cur_r_yaw"], sp["tgt_yaw"], u_sw)
+                    lf_p, lf_y = sp["cur_l_pos"], sp["cur_l_yaw"]
 
-            # Apply lateral CoM weight shift in pelvis frame
+            # Apply C2-continuous lateral CoM weight shift in pelvis frame
             rp_x = px - math.sin(pyaw) * lat_shift
             rp_y = py + math.cos(pyaw) * lat_shift
             rp_z = stand_z + bob_amp * swing_env
-            rp_roll = -0.016 * stance_sign * swing_env
+            rp_roll = -0.014 * (lat_shift / sway_norm)
             rp_pitch = 0.032
 
-            arm_sig = _lerp(prev_arm_sig, target_arm_sig, u_all)
             frames.append(
                 {
                     "rp": (rp_x, rp_y, rp_z),
@@ -477,12 +649,6 @@ def _plan_bipedal_walk(
                     "arm_sig": arm_sig,
                 }
             )
-
-        cur_l_pos, cur_l_yaw = next_l_pos, next_l_yaw
-        cur_r_pos, cur_r_yaw = next_r_pos, next_r_yaw
-        prev_pelvis_xy = next_pelvis_xy
-        prev_pelvis_yaw = next_pelvis_yaw
-        prev_arm_sig = target_arm_sig
 
     return frames
 
@@ -519,7 +685,8 @@ def synthesize_full_cycle_carrybox_clip(
     dt = CTRL_DT
     z_floor = box_spec.half_extents[2]
     sole_z = 0.035
-    stand_z = 0.742
+    # Calibrated ergonomic walking pelvis height (keeps trailing knee away from straight-leg singularity)
+    stand_z = 0.728
     squat_pelvis_z = 0.432
     squat_hip_back_x = 0.088
 
@@ -601,6 +768,7 @@ def synthesize_full_cycle_carrybox_clip(
         waist_pitch_prior: float = 0.02,
         direct_arm_joints: list[float] | None = None,
         arm_seed_override: list[float] | None = None,
+        arm_prior_override: list[float] | None = None,
     ) -> Any:
         nonlocal cur_joints, feasible_count
         # Deterministic per-frame seed (NEVER accumulate leg deltas across frames!)
@@ -618,6 +786,8 @@ def synthesize_full_cycle_carrybox_clip(
         frame_prior[12] = 0.0
         frame_prior[13] = 0.0
         frame_prior[14] = waist_pitch_prior
+        if arm_prior_override is not None:
+            frame_prior[15:29] = list(arm_prior_override)
 
         if l_palm_target is not None or r_palm_target is not None:
             targets = WholeBodyIKTargets(
@@ -674,7 +844,7 @@ def synthesize_full_cycle_carrybox_clip(
     # Stage 0: Approach (zero-slip alternating footsteps, straight or curved Hermite turn)
     # ------------------------------------------------------------------
     cadence = max(0.80, min(1.25, float(step_cadence_scale)))
-    app_fps = max(16, int(round(22 * cadence)))
+    app_fps = max(20, int(round(24 * cadence)))
     if abs(approach_lateral_m) < 1e-4 and abs(robot_init_yaw_offset_rad) < 1e-4:
         def _approach_path(s: float) -> tuple[float, float, float]:
             return (s * grasp_rx, s * grasp_ry, box_yaw_rad)
@@ -690,8 +860,8 @@ def synthesize_full_cycle_carrybox_clip(
     approach_frames = _plan_bipedal_walk(
         _approach_path,
         total_len=approach_arc_len,
-        step_len=0.24,
-        step_height=0.065,
+        step_len=0.215,
+        step_height=0.050,
         frames_per_step=app_fps,
         start_half_width=0.1185,
         mid_half_width=0.125,
@@ -699,8 +869,8 @@ def synthesize_full_cycle_carrybox_clip(
         start_toe_out=0.0,
         end_toe_out=squat_toe_out,
         stand_z=stand_z,
-        sway_amp=0.024,
-        bob_amp=0.009,
+        sway_amp=0.020,
+        bob_amp=0.005,
         min_steps=approach_min_steps,
     )
     # Natural relaxed hanging arm pose for walking & calm standing (0.22 rad roll keeps hands clear of thighs)
@@ -714,14 +884,17 @@ def synthesize_full_cycle_carrybox_clip(
 
     box_start_pos = (box_start_x, box_start_y, z_floor)
     last_fk = None
+    _sp_eps = math.sqrt(0.08)
     for fr in approach_frames:
         arm_j = list(relaxed_arms)
         sig = fr["arm_sig"]
-        # Natural opposite-phase walking arm swing (negative shoulder_pitch swings arm forward)
+        # Natural opposite-phase walking arm swing with C-infinity smooth elbow bend (no ReLU corner at sig=0)
+        s_pos = 0.5 * (math.sqrt(sig * sig + 0.08) + sig - _sp_eps)
+        s_neg = 0.5 * (math.sqrt(sig * sig + 0.08) - sig - _sp_eps)
         arm_j[0] = relaxed_arms[0] - 0.28 * sig
-        arm_j[3] = relaxed_arms[3] - 0.18 * max(0.0, sig)
+        arm_j[3] = relaxed_arms[3] - 0.18 * s_pos
         arm_j[7] = relaxed_arms[7] + 0.28 * sig
-        arm_j[10] = relaxed_arms[10] - 0.18 * max(0.0, -sig)
+        arm_j[10] = relaxed_arms[10] - 0.18 * s_neg
         last_fk = _record_frame(
             fr["rp"], fr["rq"],
             fr["lf_pos"], fr["lf_quat"], fr["rf_pos"], fr["rf_quat"],
@@ -757,28 +930,33 @@ def synthesize_full_cycle_carrybox_clip(
     )
 
     for k in range(n_grasp_descend):
-        u = _smoothstep((k + 1) / float(n_grasp_descend))
+        u_lin = (k + 1) / float(n_grasp_descend)
+        u = _smoothstep(u_lin)
         rp, rq, wp = _squat_pose(grasp_rx, grasp_ry, box_yaw_rad, u)
         # Ergonomically reach hands forward (+X) & outward (±Y) early while crouching so wrists/hands
-        # stay 100% clear of both flaring thighs (hip_yaw_link) and front box corners (0 self-collision).
-        arc_env = math.sin(math.pi * (u ** 0.75))
-        bow_lat = 0.125 * arc_env
-        bow_fwd = 0.120 * arc_env
+        # stay 100% clear of both flaring thighs (hip_yaw_link) and front box corners (0 self-collision),
+        # using a C2-smooth arch envelope (zero velocity/acceleration jump at start & end).
+        arc_env = _c2_swing_arch(u_lin)
+        bow_lat = 0.130 * arc_env
+        bow_fwd = 0.125 * arc_env
         lt_raw = _lerp3(approach_end_lpalm, lt_pre, u)
         rt_raw = _lerp3(approach_end_rpalm, rt_pre, u)
         lt = (lt_raw[0] + bow_lat * lat_dir_x + bow_fwd * fwd_x, lt_raw[1] + bow_lat * lat_dir_y + bow_fwd * fwd_y, lt_raw[2])
         rt = (rt_raw[0] - bow_lat * lat_dir_x + bow_fwd * fwd_x, rt_raw[1] - bow_lat * lat_dir_y + bow_fwd * fwd_y, rt_raw[2])
+        # Smoothly blend arm posture prior from relaxed_arms -> default prior so frame 0 has zero nullspace yank
+        arm_prior_k = [_lerp(a, b, u) for a, b in zip(relaxed_arms, prior_joints[15:29])]
         _record_frame(
             rp, rq, grasp_lf_pos, grasp_lf_q, grasp_rf_pos, grasp_rf_q,
             box_start_pos, box_quat, False, "grasp", "retargeted",
             l_palm_target=lt, r_palm_target=rt,
             palm_ori_quat=box_quat,
-            ori_blend=_smoothstep((u - 0.12) / 0.65),
+            ori_blend=_smoothstep((u_lin - 0.08) / 0.78),
             waist_pitch_prior=wp,
+            arm_prior_override=arm_prior_k,
         )
 
     for k in range(n_grasp_close):
-        u_close = _smoothstep(min(1.0, (k + 1) / 10.0))
+        u_close = _smoothstep(min(1.0, (k + 1) / 16.0))
         retreat = 0.065 * (1.0 - u_close)
         rp, rq, wp = _squat_pose(grasp_rx, grasp_ry, box_yaw_rad, 1.0)
         lt, rt = compute_bilateral_palm_targets(
@@ -786,7 +964,7 @@ def synthesize_full_cycle_carrybox_clip(
         )
         _record_frame(
             rp, rq, grasp_lf_pos, grasp_lf_q, grasp_rf_pos, grasp_rf_q,
-            box_start_pos, box_quat, u_close >= 0.90, "grasp", "retargeted",
+            box_start_pos, box_quat, u_close >= 0.92, "grasp", "retargeted",
             l_palm_target=lt, r_palm_target=rt, palm_ori_quat=box_quat, waist_pitch_prior=wp,
         )
 
@@ -816,15 +994,15 @@ def synthesize_full_cycle_carrybox_clip(
     # ------------------------------------------------------------------
     # Stage 3: Level Loaded Carry (zero-slip alternating footsteps, smooth steered/turning Hermite path)
     # ------------------------------------------------------------------
-    carry_fps = max(18, int(round(25 * cadence)))
+    carry_fps = max(21, int(round(26 * cadence)))
     if abs(target_yaw_delta_rad) < 1e-4 and abs(carry_lateral_m) <= 0.50:
         carry_len = math.hypot(end_rx - grasp_rx, end_ry - grasp_ry)
         mid_yaw_delta = max(-0.26, min(0.26, 0.55 * math.atan2(carry_lateral_m, max(0.35, carry_dist_m))))
 
         def _carry_path(s: float) -> tuple[float, float, float]:
-            u = _smoothstep(s)
-            cx = _lerp(grasp_rx, end_rx, u)
-            cy = _lerp(grasp_ry, end_ry, u)
+            # Uniform arc-length s (pelvis start/stop smoothing is handled by _plan_bipedal_walk's C2 spline)
+            cx = _lerp(grasp_rx, end_rx, s)
+            cy = _lerp(grasp_ry, end_ry, s)
             cyaw = box_yaw_rad + mid_yaw_delta * math.sin(math.pi * s)
             return (cx, cy, cyaw)
 
@@ -838,8 +1016,8 @@ def synthesize_full_cycle_carrybox_clip(
     carry_frames = _plan_bipedal_walk(
         _carry_path,
         total_len=carry_len,
-        step_len=0.22,
-        step_height=0.050,
+        step_len=0.20,
+        step_height=0.042,
         frames_per_step=carry_fps,
         start_half_width=squat_half_width,
         mid_half_width=0.132,
@@ -847,8 +1025,8 @@ def synthesize_full_cycle_carrybox_clip(
         start_toe_out=squat_toe_out,
         end_toe_out=squat_toe_out,
         stand_z=stand_z,
-        sway_amp=0.022,
-        bob_amp=0.007,
+        sway_amp=0.018,
+        bob_amp=0.004,
         min_steps=carry_min_steps,
     )
     for fr in carry_frames:
@@ -904,8 +1082,8 @@ def synthesize_full_cycle_carrybox_clip(
     # Stage 5: Symmetric Palm Retreat (>= 7 cm), Smooth Stand-Up & >= 0.50 s Rest
     # ------------------------------------------------------------------
     box_end_pos = (box_end_x, box_end_y, z_floor)
-    n_open = 15
-    n_stand = 25
+    n_open = 18
+    n_stand = 34
     n_rest = 26  # 0.52 s completely stationary rest window
 
     # 5a. Open both palms cleanly outward while still crouched
@@ -925,14 +1103,15 @@ def synthesize_full_cycle_carrybox_clip(
     open_arm_joints = list(cur_joints[15:29])
     open_waist_pitch = cur_joints[14]
 
-    # 5b. Smoothly stand back up while blending arms to natural relaxed pose (with slight outward
+    # 5b. Smoothly stand back up while blending arms to natural relaxed pose (with C2-smooth outward
     # shoulder-roll arc so rubber hands stay 100% clear of thighs during stand-up)
     for k in range(n_stand):
-        u_st = _smoothstep((k + 1) / float(n_stand))
+        u_lin = (k + 1) / float(n_stand)
+        u_st = _smoothstep(u_lin)
         rp, rq, _ = _squat_pose(end_rx, end_ry, end_yaw, 1.0 - u_st)
         wp = _lerp(open_waist_pitch, 0.02, u_st)
         arm_blend = [_lerp(a, b, u_st) for a, b in zip(open_arm_joints, relaxed_arms)]
-        clear_roll = 0.16 * math.sin(math.pi * u_st)
+        clear_roll = 0.16 * _c2_swing_arch(u_lin)
         arm_blend[1] += clear_roll   # left_shoulder_roll outward (+Y)
         arm_blend[8] -= clear_roll   # right_shoulder_roll outward (-Y)
         _record_frame(
