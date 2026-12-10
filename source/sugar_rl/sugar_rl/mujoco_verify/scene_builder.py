@@ -215,10 +215,8 @@ def _compose_official_g1_scene_xml(
         if child.tag in ("light", "geom"):
             main_wb.remove(child)
 
-    # Position pelvis, attach elevated 3/4 track_cam, restyle G1 (white/charcoal/orange feet), inject exact armature
+    # Position pelvis, attach elevated 3/4 track_cam, preserve official Unitree G1 colors, inject exact armature
     arm_by_name = dict(zip(JOINT_SDK_NAMES, DEFAULT_ARMATURE_LIST))
-    dark_meshes = {"pelvis", "pelvis_contour_link", "left_hip_pitch_link", "right_hip_pitch_link", "head_link", "logo_link"}
-    orange_foot_bodies = {"left_ankle_roll_link", "right_ankle_roll_link"}
     pelvis_el = main_wb.find("./body[@name='pelvis']")
     if pelvis_el is not None:
         pelvis_el.attrib["pos"] = _fmt3(robot_start_pos)
@@ -233,7 +231,6 @@ def _compose_official_g1_scene_xml(
             },
         )
         for b_el in pelvis_el.iter("body"):
-            bname = b_el.attrib.get("name", "")
             # Identify meshes that already have a dedicated group="1" visual geom on this body
             vis_meshes = {
                 g_el.attrib.get("mesh", "")
@@ -242,14 +239,8 @@ def _compose_official_g1_scene_xml(
             }
             for g_el in b_el.findall("geom"):
                 mname = g_el.attrib.get("mesh", "")
-                if bname in orange_foot_bodies:
-                    g_el.attrib["rgba"] = "0.86 0.45 0.08 1"
-                elif mname in dark_meshes or bname in ("pelvis", "left_hip_pitch_link", "right_hip_pitch_link"):
-                    g_el.attrib["rgba"] = "0.15 0.16 0.18 1"
-                else:
-                    g_el.attrib["rgba"] = "0.88 0.90 0.92 1"
-                # Move duplicate collision-only STL meshes to group="3" (hidden by default; physics unchanged!)
-                # Cuts rendered triangle count by ~50% (393k instead of ~750k) and removes z-fighting shimmer.
+                # Keep official g1_29dof_rev_1_0.xml rgba colors untouched; only hide duplicate
+                # collision-only STL meshes in group="3" (physics unchanged; avoids z-fighting shimmer).
                 if mname and mname in vis_meshes and g_el.attrib.get("group", "0") == "0":
                     g_el.attrib["group"] = "3"
         for j_el in pelvis_el.iter("joint"):
@@ -269,9 +260,11 @@ def _compose_official_g1_scene_xml(
                     wrist_el = b_el
                     break
             if wrist_el is not None:
-                # Remove inline non-colliding rubber_hand geom so it lives cleanly under the hand body
+                # Preserve exact official rgba from inline rubber_hand geom before moving under child body
+                hand_rgba = "0.7 0.7 0.7 1"
                 for g_el in list(wrist_el.findall("geom")):
                     if g_el.attrib.get("mesh") == f"{side}_rubber_hand":
+                        hand_rgba = g_el.attrib.get("rgba", hand_rgba)
                         wrist_el.remove(g_el)
                 hand_body = ET.SubElement(
                     wrist_el,
@@ -293,7 +286,7 @@ def _compose_official_g1_scene_xml(
                         "contype": "0",
                         "conaffinity": "0",
                         "group": "1",
-                        "rgba": "0.16 0.16 0.18 1",
+                        "rgba": hand_rgba,
                     },
                 )
                 ET.SubElement(
@@ -552,8 +545,8 @@ def build_carrybox_mjcf_xml(
   <asset>
     <texture name="grid_tex" type="2d" builtin="checker" width="512" height="512" rgb1="0.88 0.90 0.92" rgb2="0.78 0.81 0.85"/>
     <material name="floor_mat" texture="grid_tex" texrepeat="12 12" reflectance="0.08"/>
-    <material name="robot_body_mat" rgba="0.72 0.74 0.76 1"/>
-    <material name="robot_dark_mat" rgba="0.16 0.17 0.19 1"/>
+    <material name="robot_body_mat" rgba="0.7 0.7 0.7 1"/>
+    <material name="robot_dark_mat" rgba="0.2 0.2 0.2 1"/>
     <material name="box_cardboard_mat" rgba="0.76 0.57 0.36 1"/>
     <material name="box_tape_mat" rgba="0.93 0.87 0.72 1"/>
     <material name="box_front_mat" rgba="0.82 0.24 0.18 1"/>
