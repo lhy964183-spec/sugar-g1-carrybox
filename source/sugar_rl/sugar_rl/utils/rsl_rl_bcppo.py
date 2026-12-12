@@ -83,6 +83,29 @@ class BCPPO(PPO):
             self.teacher_std = None
             print("[Warning] No teacher_ckpt provided; distillation will be unavailable.")
 
+    def reduce_parameters(self):
+        """Collect non-None gradients from all GPUs and average them (safe during BC-only stage)."""
+        grads = [param.grad.view(-1) for param in self.policy.parameters() if param.grad is not None]
+        if self.rnd:
+            grads += [param.grad.view(-1) for param in self.rnd.parameters() if param.grad is not None]
+        if not grads:
+            return
+        all_grads = torch.cat(grads)
+        torch.distributed.all_reduce(all_grads, op=torch.distributed.ReduceOp.SUM)
+        all_grads /= self.gpu_world_size
+        offset = 0
+        for param in self.policy.parameters():
+            if param.grad is not None:
+                numel = param.numel()
+                param.grad.data.copy_(all_grads[offset : offset + numel].view_as(param.grad.data))
+                offset += numel
+        if self.rnd:
+            for param in self.rnd.parameters():
+                if param.grad is not None:
+                    numel = param.numel()
+                    param.grad.data.copy_(all_grads[offset : offset + numel].view_as(param.grad.data))
+                    offset += numel
+
     def update(self):  # noqa: C901
         # Keep learning rate fixed throughout BC-only, critic-warmup, and the BC->PPO blend;
         # only enable KL-adaptive LR once full PPO is active (alpha == 1.0, distill_weight == 0.0).

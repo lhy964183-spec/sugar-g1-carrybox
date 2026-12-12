@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -31,11 +32,28 @@ _MODEL_CKPT_RE = re.compile(r"^model_(\d+)\.pt$")
 _KIT_ARGS = "--kit_args=--/rtx/verifyDriverVersion/enabled=false"
 
 
-def _run_cmd(cmd: list[str], cwd: Path) -> float:
+def _run_cmd(cmd: list[str], cwd: Path, *, env: dict[str, str] | None = None) -> float:
     t0 = time.monotonic()
     print(f"[Baseline] Running: {' '.join(cmd)}", flush=True)
-    subprocess.run(cmd, cwd=str(cwd), check=True)
+    subprocess.run(cmd, cwd=str(cwd), env=env, check=True)
     return time.monotonic() - t0
+
+
+def _wrap_torchrun(py: str, num_gpus: int, master_port: int, script_and_args: list[str]) -> list[str]:
+    if num_gpus <= 1:
+        return [py, *script_and_args]
+    cmd = [
+        py,
+        "-m",
+        "torch.distributed.run",
+        "--standalone",
+        "--nnodes=1",
+        f"--nproc_per_node={num_gpus}",
+    ]
+    if master_port > 0:
+        cmd.extend(["--master_port", str(master_port)])
+    cmd.extend(script_and_args)
+    return cmd
 
 
 def _find_latest_model_ckpt(log_dir: Path) -> tuple[Path | None, int]:
@@ -68,6 +86,8 @@ def _build_rl_stage_cmd(
     log_dir: Path,
     motion_dir: Path,
     resume: bool,
+    num_gpus: int = 1,
+    master_port: int = 0,
     extra_args: list[str] | None = None,
 ) -> tuple[list[str] | None, dict[str, Any]]:
     """Build RSL-RL ``train.py`` command with optional resume & remaining-iter calculation.
@@ -93,8 +113,7 @@ def _build_rl_stage_cmd(
         meta["resumed_from"] = str(latest_ckpt)
         meta["start_iteration"] = latest_iter
 
-    cmd = [
-        py,
+    script_and_args = [
         str(repo_root / "scripts/sugar_rl/train.py"),
         "--task",
         task,
@@ -111,12 +130,15 @@ def _build_rl_stage_cmd(
         "--headless",
         _KIT_ARGS,
     ]
+    if num_gpus > 1:
+        script_and_args.append("--distributed")
     if save_interval is not None and save_interval > 0:
-        cmd.extend(["--save_interval", str(save_interval)])
+        script_and_args.extend(["--save_interval", str(save_interval)])
     if extra_args:
-        cmd.extend(extra_args)
+        script_and_args.extend(extra_args)
     if resume_args:
-        cmd.extend(resume_args)
+        script_and_args.extend(resume_args)
+    cmd = _wrap_torchrun(py, num_gpus, master_port, script_and_args)
     return cmd, meta
 
 
@@ -178,8 +200,44 @@ def main() -> None:
         action="store_true",
         help="Ablation: skip Refiner Rollout and feed raw dataset directly to Tracker.",
     )
+    parser.add_argument(
+        "--num-gpus",
+        type=int,
+        default=1,
+        help="Number of GPUs for Stage 1/2/3 DDP training (1=single-GPU, >=2=multi-GPU via torch.distributed.run). Rollouts stay single-GPU.",
+    )
+    parser.add_argument(
+        "--gpu-ids",
+        type=str,
+        default=None,
+        help="Optional comma-separated CUDA_VISIBLE_DEVICES IDs (e.g. '0,1').",
+    )
+    parser.add_argument(
+        "--master-port",
+        type=int,
+        default=0,
+        help="Optional rendezvous master_port for torch.distributed.run (0=auto via --standalone).",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Write command plan without launching IsaacLab.")
     args = parser.parse_args()
+
+    num_gpus = int(args.num_gpus)
+    if num_gpus < 1:
+        raise ValueError(f"--num-gpus must be >= 1, got {num_gpus}")
+    master_port = int(args.master_port)
+
+    train_env: dict[str, str] | None = None
+    rollout_env: dict[str, str] | None = None
+    if args.gpu_ids is not None:
+        gpu_id_list = [tok.strip() for tok in args.gpu_ids.split(",") if tok.strip()]
+        if len(gpu_id_list) < num_gpus:
+            raise ValueError(
+                f"--gpu-ids '{args.gpu_ids}' provides {len(gpu_id_list)} GPU(s), fewer than --num-gpus={num_gpus}."
+            )
+        train_env = dict(os.environ)
+        train_env["CUDA_VISIBLE_DEVICES"] = ",".join(gpu_id_list[:num_gpus])
+        rollout_env = dict(os.environ)
+        rollout_env["CUDA_VISIBLE_DEVICES"] = gpu_id_list[0]
 
     repo_root = Path(__file__).resolve().parents[2]
     work_dir = Path(args.work_dir).resolve()
@@ -227,6 +285,8 @@ def main() -> None:
                 log_dir=refiner_log_dir,
                 motion_dir=motion_dir,
                 resume=args.resume,
+                num_gpus=num_gpus,
+                master_port=master_port,
             )
             if cmd is None:
                 print(
@@ -244,7 +304,7 @@ def main() -> None:
                         f"(iter {meta['start_iteration']} -> {args.max_iterations})",
                         flush=True,
                     )
-                dt_s = _run_cmd(cmd, repo_root)
+                dt_s = _run_cmd(cmd, repo_root, env=train_env)
                 final_ckpt, final_iter = _find_latest_model_ckpt(refiner_log_dir)
                 metrics["stages"][st] = {
                     "wall_clock_s": round(dt_s, 2),
@@ -320,14 +380,14 @@ def main() -> None:
                         shutil.rmtree(refiner_raw_dir)
                     if play_done.exists():
                         play_done.unlink()
-                    dt_play = _run_cmd(play_cmd, repo_root)
+                    dt_play = _run_cmd(play_cmd, repo_root, env=rollout_env)
                     play_done.write_text(f"checkpoint={refiner_ckpt}\n", encoding="utf-8")
 
                 if refiner_rl_dataset_dir.exists():
                     shutil.rmtree(refiner_rl_dataset_dir)
                 if ds_done.exists():
                     ds_done.unlink()
-                dt_proc = _run_cmd(proc_cmd, repo_root)
+                dt_proc = _run_cmd(proc_cmd, repo_root, env=rollout_env)
                 ds_done.write_text(f"checkpoint={refiner_ckpt}\n", encoding="utf-8")
                 metrics["stages"][st] = {
                     "wall_clock_s": round(dt_play + dt_proc, 2),
@@ -368,6 +428,8 @@ def main() -> None:
                 log_dir=tracker_log_dir,
                 motion_dir=tracker_motion_dir,
                 resume=args.resume,
+                num_gpus=num_gpus,
+                master_port=master_port,
                 extra_args=[
                     "--teacher_motion_folder",
                     str(motion_dir),
@@ -408,7 +470,7 @@ def main() -> None:
                         f"[Baseline] Starting Stage 2 tracker (motion={tracker_motion_dir}, teacher={refiner_ckpt})",
                         flush=True,
                     )
-                dt_s = _run_cmd(cmd, repo_root)
+                dt_s = _run_cmd(cmd, repo_root, env=train_env)
                 final_ckpt, final_iter = _find_latest_model_ckpt(tracker_log_dir)
                 metrics["stages"][st] = {
                     "wall_clock_s": round(dt_s, 2),
@@ -555,7 +617,7 @@ def main() -> None:
                         shutil.rmtree(tracker_raw_dir)
                     if play_done.exists():
                         play_done.unlink()
-                    dt_play += _run_cmd(play_cmd, repo_root)
+                    dt_play += _run_cmd(play_cmd, repo_root, env=rollout_env)
                     play_done.write_text(f"checkpoint={tracker_ckpt}\n", encoding="utf-8")
 
                 for p_raw_dir, p_done, p_cmd in perturbed_specs:
@@ -566,14 +628,14 @@ def main() -> None:
                             shutil.rmtree(p_raw_dir)
                         if p_done.exists():
                             p_done.unlink()
-                        dt_play += _run_cmd(p_cmd, repo_root)
+                        dt_play += _run_cmd(p_cmd, repo_root, env=rollout_env)
                         p_done.write_text(f"checkpoint={tracker_ckpt}\n", encoding="utf-8")
 
                 if tracker_il_dataset_dir.exists():
                     shutil.rmtree(tracker_il_dataset_dir)
                 if ds_done.exists():
                     ds_done.unlink()
-                dt_proc = _run_cmd(proc_cmd, repo_root)
+                dt_proc = _run_cmd(proc_cmd, repo_root, env=rollout_env)
                 ds_done.write_text(f"checkpoint={tracker_ckpt}\n{expected_ds_tag}\n", encoding="utf-8")
                 il_dataset_rebuilt = True
                 metrics["stages"][st] = {
@@ -621,8 +683,7 @@ def main() -> None:
                     flush=True,
                 )
 
-            cmd = [
-                py,
+            il_script_and_args = [
                 str(repo_root / "scripts/sugar_il/train.py"),
                 "--config-name",
                 "train_generator_workspace.yaml",
@@ -636,12 +697,13 @@ def main() -> None:
                 "training.checkpoint_every=50",
             ]
             if args.resume and not il_dataset_rebuilt:
-                cmd.append("training.resume=True")
+                il_script_and_args.append("training.resume=True")
+            cmd = _wrap_torchrun(py, num_gpus, master_port, il_script_and_args)
 
             if args.dry_run:
                 metrics["stages"][st] = {"wall_clock_s": 0.0, "command": cmd, "dry_run": True}
             else:
-                dt_s = _run_cmd(cmd, repo_root)
+                dt_s = _run_cmd(cmd, repo_root, env=train_env)
                 metrics["stages"][st] = {"wall_clock_s": round(dt_s, 2), "command": cmd}
         else:
             raise ValueError(

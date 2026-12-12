@@ -9,19 +9,30 @@ fi
 TASK_NAME=$1
 CURRENT_TIME=$(date +"%Y%m%d_%H%M%S")
 EXP_NAME=${2:-$CURRENT_TIME}
+NUM_GPUS=${NUM_GPUS:-1}
 
+if [ "${NUM_GPUS}" -gt 1 ]; then
+    RL_LAUNCHER=(torchrun --standalone --nnodes=1 --nproc_per_node="${NUM_GPUS}")
+    RL_DIST_FLAG=(--distributed)
+    IL_LAUNCHER=(torchrun --standalone --nnodes=1 --nproc_per_node="${NUM_GPUS}")
+else
+    RL_LAUNCHER=(python)
+    RL_DIST_FLAG=()
+    IL_LAUNCHER=(python)
+fi
 
 # mkdir -p "outputs/ckpts/${TASK_NAME}"
 mkdir -p "outputs/${TASK_NAME}_${EXP_NAME}/ckpts"
 
 # training refiner
-python scripts/sugar_rl/train.py \
+"${RL_LAUNCHER[@]}" scripts/sugar_rl/train.py \
     --task "Sugar-G129dof-${TASK_NAME}-Refiner" \
     --num_envs 4096 \
     --log_dir "outputs/${TASK_NAME}_${EXP_NAME}/logs/refiner" \
     --max_iterations 30001 \
     --motion_folder "data/${TASK_NAME}" \
-    --headless
+    --headless \
+    "${RL_DIST_FLAG[@]}"
 
 cp "outputs/${TASK_NAME}_${EXP_NAME}/logs/refiner/model_30000.pt" "outputs/${TASK_NAME}_${EXP_NAME}/ckpts/refiner.pt"
 
@@ -40,7 +51,7 @@ python scripts/sugar_rl/process_refiner_rollout.py \
 
 
 # training tracker
-python scripts/sugar_rl/train.py \
+"${RL_LAUNCHER[@]}" scripts/sugar_rl/train.py \
     --task "Sugar-G129dof-${TASK_NAME}-Tracker" \
     --num_envs 4096 \
     --teacher_ckpt "outputs/${TASK_NAME}_${EXP_NAME}/ckpts/refiner.pt" \
@@ -48,7 +59,8 @@ python scripts/sugar_rl/train.py \
     --teacher_motion_folder "data/${TASK_NAME}" \
     --log_dir "outputs/${TASK_NAME}_${EXP_NAME}/logs/tracker" \
     --max_iterations 30001 \
-    --headless
+    --headless \
+    "${RL_DIST_FLAG[@]}"
 
 cp "outputs/${TASK_NAME}_${EXP_NAME}/logs/tracker/model_30000.pt" "outputs/${TASK_NAME}_${EXP_NAME}/ckpts/tracker.pt"
 
@@ -81,7 +93,7 @@ case "${TASK_NAME}" in
         ;;
 esac
 
-python scripts/sugar_il/train.py  --config-name train_generator_workspace.yaml task="${TASK_NAME}" use_target=${USE_TARGET} num_epochs=1001 log_path="outputs/${TASK_NAME}_${EXP_NAME}/logs/generator" dataset_path="outputs/${TASK_NAME}_${EXP_NAME}/rollout_datasets/tracker/il_dataset"
+"${IL_LAUNCHER[@]}" scripts/sugar_il/train.py  --config-name train_generator_workspace.yaml task="${TASK_NAME}" use_target=${USE_TARGET} num_epochs=1001 log_path="outputs/${TASK_NAME}_${EXP_NAME}/logs/generator" dataset_path="outputs/${TASK_NAME}_${EXP_NAME}/rollout_datasets/tracker/il_dataset"
 
 cp "outputs/${TASK_NAME}_${EXP_NAME}/logs/generator/epoch_checkpoints/epoch=1000.ckpt" "outputs/${TASK_NAME}_${EXP_NAME}/ckpts/generator.ckpt"
 

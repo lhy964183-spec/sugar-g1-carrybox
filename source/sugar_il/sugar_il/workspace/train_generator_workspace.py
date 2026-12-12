@@ -448,7 +448,16 @@ class TrainGeneratorWorkspace(BaseWorkspace):
                         finally:
                             self.model = model_ddp
 
+                if accelerator.num_processes > 1 and (
+                    (completed_epoch % cfg.training.sample_every) == 0
+                    or (completed_epoch % cfg.training.checkpoint_every) == 0
+                    or (completed_epoch % 100) == 0
+                ):
+                    accelerator.wait_for_everyone()
+
         self.wait_for_saving_thread()
+        if accelerator.num_processes > 1:
+            accelerator.wait_for_everyone()
         accelerator.end_training()
 
 @hydra.main(

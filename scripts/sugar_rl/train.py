@@ -228,14 +228,26 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
     agent_cfg.device = env_cfg.sim.device
 
     # multi-gpu training configuration
+    global_rank = 0
+    world_size = 1
     if args_cli.distributed:
+        torch.cuda.set_device(app_launcher.local_rank)
         env_cfg.sim.device = f"cuda:{app_launcher.local_rank}"
         agent_cfg.device = f"cuda:{app_launcher.local_rank}"
+
+        global_rank = int(os.environ.get("RANK", getattr(app_launcher, "global_rank", app_launcher.local_rank)))
+        world_size = int(os.environ.get("WORLD_SIZE", 1))
+        if world_size <= 1 and global_rank == 0:
+            print(
+                "[WARNING] --distributed is enabled without torchrun (WORLD_SIZE=1); running single-process.",
+                flush=True,
+            )
 
         # set seed to have diversity in different threads
         seed = agent_cfg.seed + app_launcher.local_rank
         env_cfg.seed = seed
         agent_cfg.seed = seed
+    is_main_process = global_rank == 0
 
     # specify directory for logging experiments
     log_root_path = os.path.join("logs", "rsl_rl", agent_cfg.experiment_name)
@@ -329,8 +341,8 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
             if resume_path is None:
                 resume_path = get_checkpoint_path(log_root_path, agent_cfg.load_run, agent_cfg.load_checkpoint)
 
-    # wrap for video recording
-    if args_cli.video:
+    # wrap for video recording (main process only in multi-GPU runs)
+    if args_cli.video and is_main_process:
         video_kwargs = {
             "video_folder": os.path.join(log_dir, "videos", "train"),
             "step_trigger": lambda step: step % args_cli.video_interval == 0,
@@ -387,23 +399,25 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
                 runner.alg.learning_rate = runner.alg.optimizer.param_groups[0]["lr"]
                 print(f"[INFO]: Restored algorithm learning_rate to {runner.alg.learning_rate}")
 
-    # dump the configuration into log-directory
-    dump_yaml(os.path.join(log_dir, "params", "env.yaml"), env_cfg)
-    dump_yaml(os.path.join(log_dir, "params", "agent.yaml"), agent_cfg)
-    # export_deploy_cfg(env.unwrapped, log_dir)
-    # copy the environment configuration file to the log directory
-    shutil.copy(
-        inspect.getfile(env_cfg.__class__),
-        os.path.join(log_dir, "params", os.path.basename(inspect.getfile(env_cfg.__class__))),
-    )
+    # dump the configuration into log-directory (main process only to avoid DDP file races)
+    if is_main_process:
+        dump_yaml(os.path.join(log_dir, "params", "env.yaml"), env_cfg)
+        dump_yaml(os.path.join(log_dir, "params", "agent.yaml"), agent_cfg)
+        # export_deploy_cfg(env.unwrapped, log_dir)
+        # copy the environment configuration file to the log directory
+        shutil.copy(
+            inspect.getfile(env_cfg.__class__),
+            os.path.join(log_dir, "params", os.path.basename(inspect.getfile(env_cfg.__class__))),
+        )
 
-    # run training
-    print(
-        f"[SUGAR-RL] Starting RSL-RL training: task={args_cli.task}, num_envs={env_cfg.scene.num_envs}, "
-        f"current_iter={runner.current_learning_iteration}, num_iterations={agent_cfg.max_iterations}, "
-        f"save_interval={agent_cfg.save_interval}, log_dir={log_dir}",
-        flush=True,
-    )
+        # run training
+        dist_info = f", world_size={world_size}" if args_cli.distributed else ""
+        print(
+            f"[SUGAR-RL] Starting RSL-RL training: task={args_cli.task}, num_envs={env_cfg.scene.num_envs}{dist_info}, "
+            f"current_iter={runner.current_learning_iteration}, num_iterations={agent_cfg.max_iterations}, "
+            f"save_interval={agent_cfg.save_interval}, log_dir={log_dir}",
+            flush=True,
+        )
     runner.learn(num_learning_iterations=agent_cfg.max_iterations, init_at_random_ep_len=True)
 
     # Flush TensorBoard / stdout before exit. In headless non-video mode on Blackwell/Colab,
@@ -418,8 +432,15 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
             pass
     sys.stdout.flush()
     sys.stderr.flush()
+    if args_cli.distributed and torch.distributed.is_available() and torch.distributed.is_initialized():
+        try:
+            torch.distributed.barrier()
+            torch.distributed.destroy_process_group()
+        except Exception:
+            pass
     if getattr(args_cli, "headless", False) and not getattr(args_cli, "video", False):
-        print(f"[SUGAR-RL] Training finished cleanly (log_dir={log_dir}); exiting headless process.", flush=True)
+        if is_main_process:
+            print(f"[SUGAR-RL] Training finished cleanly (log_dir={log_dir}); exiting headless process.", flush=True)
         os._exit(0)
 
     # close the simulator
