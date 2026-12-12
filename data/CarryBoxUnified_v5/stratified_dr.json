@@ -1,0 +1,585 @@
+{
+  "box_spec_sha256": "7b1890506c3e50d9ee82881aebdf6530a0f90566bf0c49d0ecf8f27a8701e5e8",
+  "entries": [
+    {
+      "box_xy_offset_m": [
+        0.0002,
+        0.0007
+      ],
+      "box_yaw_offset_rad": -0.0609,
+      "com_offset_m": [
+        -0.0083,
+        0.004,
+        0.0023
+      ],
+      "dr_id": 0,
+      "dynamic_friction": 0.7,
+      "mass_kg": 0.75,
+      "mass_scale": 1.0,
+      "restitution": 0.05,
+      "seed": 2026,
+      "static_friction": 0.8,
+      "stratum": "nominal",
+      "target_xy_offset_m": [
+        0.036,
+        -0.0397
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        0.0087,
+        -0.026
+      ],
+      "box_yaw_offset_rad": 0.0753,
+      "com_offset_m": [
+        0.0095,
+        -0.002,
+        0.0126
+      ],
+      "dr_id": 1,
+      "dynamic_friction": 0.4343,
+      "mass_kg": 0.5969,
+      "mass_scale": 0.7958,
+      "restitution": 0.0614,
+      "seed": 2043,
+      "static_friction": 0.4596,
+      "stratum": "light_low_mu",
+      "target_xy_offset_m": [
+        0.0228,
+        -0.0779
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        0.0429,
+        0.0305
+      ],
+      "box_yaw_offset_rad": 0.144,
+      "com_offset_m": [
+        -0.0127,
+        -0.0064,
+        0.0023
+      ],
+      "dr_id": 2,
+      "dynamic_friction": 0.4701,
+      "mass_kg": 1.0424,
+      "mass_scale": 1.3898,
+      "restitution": 0.0151,
+      "seed": 2060,
+      "static_friction": 0.5359,
+      "stratum": "heavy_low_mu",
+      "target_xy_offset_m": [
+        0.0999,
+        0.0027
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        -0.0475,
+        0.0211
+      ],
+      "box_yaw_offset_rad": 0.0232,
+      "com_offset_m": [
+        -0.003,
+        0.0034,
+        -0.0001
+      ],
+      "dr_id": 3,
+      "dynamic_friction": 0.8552,
+      "mass_kg": 0.9876,
+      "mass_scale": 1.3168,
+      "restitution": 0.0352,
+      "seed": 2077,
+      "static_friction": 0.8872,
+      "stratum": "heavy_high_mu",
+      "target_xy_offset_m": [
+        -0.0273,
+        -0.0156
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        0.0039,
+        0.0551
+      ],
+      "box_yaw_offset_rad": 0.2477,
+      "com_offset_m": [
+        0.0004,
+        0.0122,
+        0.003
+      ],
+      "dr_id": 4,
+      "dynamic_friction": 0.6651,
+      "mass_kg": 0.6637,
+      "mass_scale": 0.8849,
+      "restitution": 0.036,
+      "seed": 2094,
+      "static_friction": 0.7019,
+      "stratum": "yaw_perturbed",
+      "target_xy_offset_m": [
+        0.0192,
+        0.1447
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        0.0191,
+        0.0278
+      ],
+      "box_yaw_offset_rad": 0.0425,
+      "com_offset_m": [
+        0.0065,
+        -0.0028,
+        -0.0143
+      ],
+      "dr_id": 5,
+      "dynamic_friction": 0.7,
+      "mass_kg": 0.75,
+      "mass_scale": 1.0,
+      "restitution": 0.05,
+      "seed": 2111,
+      "static_friction": 0.8,
+      "stratum": "nominal",
+      "target_xy_offset_m": [
+        0.0023,
+        0.017
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        0.0215,
+        0.046
+      ],
+      "box_yaw_offset_rad": 0.0523,
+      "com_offset_m": [
+        -0.0029,
+        0.0199,
+        0.0019
+      ],
+      "dr_id": 6,
+      "dynamic_friction": 0.4502,
+      "mass_kg": 0.6158,
+      "mass_scale": 0.8211,
+      "restitution": 0.0561,
+      "seed": 2128,
+      "static_friction": 0.5199,
+      "stratum": "light_low_mu",
+      "target_xy_offset_m": [
+        0.0958,
+        -0.0498
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        0.0332,
+        -0.0491
+      ],
+      "box_yaw_offset_rad": -0.0892,
+      "com_offset_m": [
+        0.0138,
+        0.0121,
+        0.0171
+      ],
+      "dr_id": 7,
+      "dynamic_friction": 0.5152,
+      "mass_kg": 1.0323,
+      "mass_scale": 1.3764,
+      "restitution": 0.0241,
+      "seed": 2145,
+      "static_friction": 0.5397,
+      "stratum": "heavy_low_mu",
+      "target_xy_offset_m": [
+        -0.07,
+        0.0764
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        -0.0003,
+        -0.0066
+      ],
+      "box_yaw_offset_rad": 0.08,
+      "com_offset_m": [
+        -0.0063,
+        -0.0017,
+        0.0125
+      ],
+      "dr_id": 8,
+      "dynamic_friction": 0.7614,
+      "mass_kg": 1.008,
+      "mass_scale": 1.344,
+      "restitution": 0.0233,
+      "seed": 2162,
+      "static_friction": 0.81,
+      "stratum": "heavy_high_mu",
+      "target_xy_offset_m": [
+        0.0328,
+        -0.0933
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        0.0548,
+        -0.0033
+      ],
+      "box_yaw_offset_rad": -0.3444,
+      "com_offset_m": [
+        -0.0,
+        -0.0161,
+        0.0099
+      ],
+      "dr_id": 9,
+      "dynamic_friction": 0.7459,
+      "mass_kg": 0.7362,
+      "mass_scale": 0.9815,
+      "restitution": 0.0155,
+      "seed": 2179,
+      "static_friction": 0.765,
+      "stratum": "yaw_perturbed",
+      "target_xy_offset_m": [
+        -0.1307,
+        -0.0701
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        -0.003,
+        -0.0292
+      ],
+      "box_yaw_offset_rad": -0.0142,
+      "com_offset_m": [
+        0.013,
+        -0.0167,
+        0.0118
+      ],
+      "dr_id": 10,
+      "dynamic_friction": 0.7,
+      "mass_kg": 0.75,
+      "mass_scale": 1.0,
+      "restitution": 0.05,
+      "seed": 2196,
+      "static_friction": 0.8,
+      "stratum": "nominal",
+      "target_xy_offset_m": [
+        -0.05,
+        0.0081
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        0.0135,
+        -0.0345
+      ],
+      "box_yaw_offset_rad": 0.0505,
+      "com_offset_m": [
+        0.0081,
+        0.018,
+        -0.0003
+      ],
+      "dr_id": 11,
+      "dynamic_friction": 0.4494,
+      "mass_kg": 0.4965,
+      "mass_scale": 0.662,
+      "restitution": 0.0765,
+      "seed": 2213,
+      "static_friction": 0.4742,
+      "stratum": "light_low_mu",
+      "target_xy_offset_m": [
+        -0.0373,
+        0.0166
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        0.0376,
+        0.0005
+      ],
+      "box_yaw_offset_rad": 0.1375,
+      "com_offset_m": [
+        0.0131,
+        0.0113,
+        0.0166
+      ],
+      "dr_id": 12,
+      "dynamic_friction": 0.3753,
+      "mass_kg": 1.0516,
+      "mass_scale": 1.4022,
+      "restitution": 0.0353,
+      "seed": 2230,
+      "static_friction": 0.427,
+      "stratum": "heavy_low_mu",
+      "target_xy_offset_m": [
+        -0.0831,
+        0.0337
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        -0.0486,
+        -0.0394
+      ],
+      "box_yaw_offset_rad": -0.091,
+      "com_offset_m": [
+        -0.0046,
+        -0.0059,
+        0.0108
+      ],
+      "dr_id": 13,
+      "dynamic_friction": 0.8343,
+      "mass_kg": 0.9918,
+      "mass_scale": 1.3224,
+      "restitution": 0.026,
+      "seed": 2247,
+      "static_friction": 0.8736,
+      "stratum": "heavy_high_mu",
+      "target_xy_offset_m": [
+        0.0776,
+        -0.0897
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        -0.0004,
+        -0.0053
+      ],
+      "box_yaw_offset_rad": 0.3354,
+      "com_offset_m": [
+        0.0027,
+        -0.0117,
+        0.0049
+      ],
+      "dr_id": 14,
+      "dynamic_friction": 0.6276,
+      "mass_kg": 0.6433,
+      "mass_scale": 0.8577,
+      "restitution": 0.0182,
+      "seed": 2264,
+      "static_friction": 0.7031,
+      "stratum": "yaw_perturbed",
+      "target_xy_offset_m": [
+        0.0356,
+        -0.0988
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        -0.016,
+        0.0127
+      ],
+      "box_yaw_offset_rad": -0.0066,
+      "com_offset_m": [
+        0.0044,
+        -0.0131,
+        0.0059
+      ],
+      "dr_id": 15,
+      "dynamic_friction": 0.7,
+      "mass_kg": 0.75,
+      "mass_scale": 1.0,
+      "restitution": 0.05,
+      "seed": 2281,
+      "static_friction": 0.8,
+      "stratum": "nominal",
+      "target_xy_offset_m": [
+        0.0047,
+        -0.0466
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        0.0179,
+        -0.048
+      ],
+      "box_yaw_offset_rad": -0.0048,
+      "com_offset_m": [
+        0.0115,
+        0.0158,
+        -0.0145
+      ],
+      "dr_id": 16,
+      "dynamic_friction": 0.3463,
+      "mass_kg": 0.6246,
+      "mass_scale": 0.8327,
+      "restitution": 0.0513,
+      "seed": 2298,
+      "static_friction": 0.3596,
+      "stratum": "light_low_mu",
+      "target_xy_offset_m": [
+        0.0291,
+        -0.0563
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        -0.0117,
+        -0.0313
+      ],
+      "box_yaw_offset_rad": 0.1104,
+      "com_offset_m": [
+        0.015,
+        0.0126,
+        -0.0085
+      ],
+      "dr_id": 17,
+      "dynamic_friction": 0.3871,
+      "mass_kg": 1.0361,
+      "mass_scale": 1.3814,
+      "restitution": 0.032,
+      "seed": 2315,
+      "static_friction": 0.4372,
+      "stratum": "heavy_low_mu",
+      "target_xy_offset_m": [
+        -0.0651,
+        -0.0072
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        -0.0226,
+        -0.0405
+      ],
+      "box_yaw_offset_rad": 0.0074,
+      "com_offset_m": [
+        -0.0122,
+        -0.0018,
+        -0.0068
+      ],
+      "dr_id": 18,
+      "dynamic_friction": 0.8223,
+      "mass_kg": 0.9531,
+      "mass_scale": 1.2708,
+      "restitution": 0.0264,
+      "seed": 2332,
+      "static_friction": 0.9058,
+      "stratum": "heavy_high_mu",
+      "target_xy_offset_m": [
+        -0.0571,
+        -0.099
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        -0.0549,
+        0.0099
+      ],
+      "box_yaw_offset_rad": -0.2398,
+      "com_offset_m": [
+        -0.0117,
+        0.0086,
+        0.0022
+      ],
+      "dr_id": 19,
+      "dynamic_friction": 0.7681,
+      "mass_kg": 0.7601,
+      "mass_scale": 1.0135,
+      "restitution": 0.0109,
+      "seed": 2349,
+      "static_friction": 0.8001,
+      "stratum": "yaw_perturbed",
+      "target_xy_offset_m": [
+        0.0217,
+        0.0115
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        -0.0171,
+        -0.0123
+      ],
+      "box_yaw_offset_rad": 0.0109,
+      "com_offset_m": [
+        -0.012,
+        -0.0095,
+        0.0182
+      ],
+      "dr_id": 20,
+      "dynamic_friction": 0.7,
+      "mass_kg": 0.75,
+      "mass_scale": 1.0,
+      "restitution": 0.05,
+      "seed": 2366,
+      "static_friction": 0.8,
+      "stratum": "nominal",
+      "target_xy_offset_m": [
+        -0.0232,
+        0.0056
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        0.013,
+        0.0007
+      ],
+      "box_yaw_offset_rad": -0.0944,
+      "com_offset_m": [
+        -0.0063,
+        -0.0074,
+        -0.0096
+      ],
+      "dr_id": 21,
+      "dynamic_friction": 0.4619,
+      "mass_kg": 0.4821,
+      "mass_scale": 0.6428,
+      "restitution": 0.0578,
+      "seed": 2383,
+      "static_friction": 0.4869,
+      "stratum": "light_low_mu",
+      "target_xy_offset_m": [
+        -0.0446,
+        0.0675
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        -0.0485,
+        -0.0404
+      ],
+      "box_yaw_offset_rad": -0.0256,
+      "com_offset_m": [
+        0.0056,
+        0.0031,
+        0.0174
+      ],
+      "dr_id": 22,
+      "dynamic_friction": 0.4663,
+      "mass_kg": 0.879,
+      "mass_scale": 1.172,
+      "restitution": 0.0466,
+      "seed": 2400,
+      "static_friction": 0.4823,
+      "stratum": "heavy_low_mu",
+      "target_xy_offset_m": [
+        -0.0954,
+        -0.0754
+      ]
+    },
+    {
+      "box_xy_offset_m": [
+        0.0425,
+        -0.0184
+      ],
+      "box_yaw_offset_rad": 0.0345,
+      "com_offset_m": [
+        0.0144,
+        0.0151,
+        0.0075
+      ],
+      "dr_id": 23,
+      "dynamic_friction": 0.914,
+      "mass_kg": 1.0051,
+      "mass_scale": 1.3401,
+      "restitution": 0.0327,
+      "seed": 2417,
+      "static_friction": 0.9839,
+      "stratum": "heavy_high_mu",
+      "target_xy_offset_m": [
+        -0.0569,
+        -0.0075
+      ]
+    }
+  ],
+  "num_samples": 24,
+  "seed": 2026,
+  "sha256": "304a06a93f5794d7f83dbf1ceff264989ea4f660a91e500ce261ab543c0c2f11",
+  "version": "1.0"
+}

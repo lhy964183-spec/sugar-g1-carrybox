@@ -1,0 +1,1100 @@
+{
+  "box_spec_sha256": "7b1890506c3e50d9ee82881aebdf6530a0f90566bf0c49d0ecf8f27a8701e5e8",
+  "count": 39,
+  "name": "val_reference",
+  "scenarios": [
+    {
+      "approach_dist_m": 2.812,
+      "box_start_pos": [
+        -1.1226514331201398,
+        -3.199587904670427,
+        0.14
+      ],
+      "box_start_yaw": -2.248,
+      "carry_dist_m": 2.992,
+      "clip_name": "data_0000_sub10_carrybox_v5",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0000",
+      "robot_start_pos": [
+        7.003736282130929e-05,
+        0.0002265341400028952,
+        0.7279983823654953
+      ],
+      "robot_start_yaw": -3.144,
+      "scenario_id": "val_ref_0000",
+      "seed": 3846,
+      "split": "val_reference",
+      "target_pos": [
+        -1.99215406298728,
+        -6.33967216733825,
+        0.14
+      ],
+      "target_yaw": -1.4350000000000003
+    },
+    {
+      "approach_dist_m": 2.812,
+      "box_start_pos": [
+        -1.1226514331201398,
+        3.199587904670427,
+        0.14
+      ],
+      "box_start_yaw": 2.248,
+      "carry_dist_m": 2.992,
+      "clip_name": "data_0000_sub10_carrybox_v5_mirror",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0000",
+      "robot_start_pos": [
+        7.003736282130929e-05,
+        -0.0002265341400028952,
+        0.7279983823654953
+      ],
+      "robot_start_yaw": 3.144,
+      "scenario_id": "val_ref_0000_mirror",
+      "seed": 3846,
+      "split": "val_reference",
+      "target_pos": [
+        -1.99215406298728,
+        6.33967216733825,
+        0.14
+      ],
+      "target_yaw": 1.4350000000000003
+    },
+    {
+      "approach_dist_m": 1.422,
+      "box_start_pos": [
+        1.3233793537610716,
+        1.4546793756834968,
+        0.14
+      ],
+      "box_start_yaw": 0.427,
+      "carry_dist_m": 0.451,
+      "clip_name": "data_0001_sub10_carrybox_v5",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0001",
+      "robot_start_pos": [
+        -0.00011710467663134599,
+        0.0001712889979043765,
+        0.7279982011103452
+      ],
+      "robot_start_yaw": 1.131,
+      "scenario_id": "val_ref_0001",
+      "seed": 3859,
+      "split": "val_reference",
+      "target_pos": [
+        2.108269485620894,
+        0.8186255407692888,
+        0.14
+      ],
+      "target_yaw": 1.81
+    },
+    {
+      "approach_dist_m": 1.422,
+      "box_start_pos": [
+        1.3233793537610716,
+        -1.4546793756834968,
+        0.14
+      ],
+      "box_start_yaw": -0.427,
+      "carry_dist_m": 0.451,
+      "clip_name": "data_0001_sub10_carrybox_v5_mirror",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0001",
+      "robot_start_pos": [
+        -0.00011710467663134599,
+        -0.0001712889979043765,
+        0.7279982011103452
+      ],
+      "robot_start_yaw": -1.131,
+      "scenario_id": "val_ref_0001_mirror",
+      "seed": 3859,
+      "split": "val_reference",
+      "target_pos": [
+        2.108269485620894,
+        -0.8186255407692888,
+        0.14
+      ],
+      "target_yaw": -1.81
+    },
+    {
+      "approach_dist_m": 2.105,
+      "box_start_pos": [
+        -2.1731240664253013,
+        -1.3451422943031575,
+        0.14
+      ],
+      "box_start_yaw": -2.36,
+      "carry_dist_m": 1.529,
+      "clip_name": "data_0002_sub10_carrybox_v5",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0002",
+      "robot_start_pos": [
+        0.00012393152256139815,
+        0.00033902020393393906,
+        0.7279984683679033
+      ],
+      "robot_start_yaw": -3.252,
+      "scenario_id": "val_ref_0002",
+      "seed": 3872,
+      "split": "val_reference",
+      "target_pos": [
+        -3.835309302268757,
+        -1.8408662515051801,
+        0.14
+      ],
+      "target_yaw": -1.892
+    },
+    {
+      "approach_dist_m": 2.105,
+      "box_start_pos": [
+        -2.1731240664253013,
+        1.3451422943031575,
+        0.14
+      ],
+      "box_start_yaw": 2.36,
+      "carry_dist_m": 1.529,
+      "clip_name": "data_0002_sub10_carrybox_v5_mirror",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0002",
+      "robot_start_pos": [
+        0.00012393152256139815,
+        -0.00033902020393393906,
+        0.7279984683679033
+      ],
+      "robot_start_yaw": 3.252,
+      "scenario_id": "val_ref_0002_mirror",
+      "seed": 3872,
+      "split": "val_reference",
+      "target_pos": [
+        -3.835309302268757,
+        1.8408662515051801,
+        0.14
+      ],
+      "target_yaw": 1.892
+    },
+    {
+      "approach_dist_m": 0.918,
+      "box_start_pos": [
+        0.9411137503206073,
+        1.1686102468134882,
+        0.14
+      ],
+      "box_start_yaw": 0.374,
+      "carry_dist_m": 2.433,
+      "clip_name": "data_0003_sub10_carrybox_v5",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0003",
+      "robot_start_pos": [
+        -7.642337511949249e-05,
+        -0.00020770853621506828,
+        0.7279983651470696
+      ],
+      "robot_start_yaw": -0.04999999999999999,
+      "scenario_id": "val_ref_0003",
+      "seed": 3885,
+      "split": "val_reference",
+      "target_pos": [
+        3.5033170599107213,
+        1.2997559685335174,
+        0.14
+      ],
+      "target_yaw": -0.9189999999999999
+    },
+    {
+      "approach_dist_m": 0.918,
+      "box_start_pos": [
+        0.9411137503206073,
+        -1.1686102468134882,
+        0.14
+      ],
+      "box_start_yaw": -0.374,
+      "carry_dist_m": 2.433,
+      "clip_name": "data_0003_sub10_carrybox_v5_mirror",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0003",
+      "robot_start_pos": [
+        -7.642337511949249e-05,
+        0.00020770853621506828,
+        0.7279983651470696
+      ],
+      "robot_start_yaw": 0.04999999999999999,
+      "scenario_id": "val_ref_0003_mirror",
+      "seed": 3885,
+      "split": "val_reference",
+      "target_pos": [
+        3.5033170599107213,
+        -1.2997559685335174,
+        0.14
+      ],
+      "target_yaw": 0.9189999999999999
+    },
+    {
+      "approach_dist_m": 0.499,
+      "box_start_pos": [
+        -0.7040967235806226,
+        0.597042547766097,
+        0.14
+      ],
+      "box_start_yaw": 2.146,
+      "carry_dist_m": 1.052,
+      "clip_name": "data_0004_sub10_carrybox_v5",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0004",
+      "robot_start_pos": [
+        0.0003490580809695901,
+        -7.985650850412679e-05,
+        0.7279984177441068
+      ],
+      "robot_start_yaw": 1.6139999999999999,
+      "scenario_id": "val_ref_0004",
+      "seed": 3898,
+      "split": "val_reference",
+      "target_pos": [
+        -1.6489429154649304,
+        1.2382177762970514,
+        0.14
+      ],
+      "target_yaw": 2.0989999999999998
+    },
+    {
+      "approach_dist_m": 0.499,
+      "box_start_pos": [
+        -0.7040967235806226,
+        -0.597042547766097,
+        0.14
+      ],
+      "box_start_yaw": -2.146,
+      "carry_dist_m": 1.052,
+      "clip_name": "data_0004_sub10_carrybox_v5_mirror",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0004",
+      "robot_start_pos": [
+        0.0003490580809695901,
+        7.985650850412679e-05,
+        0.7279984177441068
+      ],
+      "robot_start_yaw": -1.6139999999999999,
+      "scenario_id": "val_ref_0004_mirror",
+      "seed": 3898,
+      "split": "val_reference",
+      "target_pos": [
+        -1.6489429154649304,
+        -1.2382177762970514,
+        0.14
+      ],
+      "target_yaw": -2.0989999999999998
+    },
+    {
+      "approach_dist_m": 2.977,
+      "box_start_pos": [
+        3.3893241838937485,
+        -0.06230229909862468,
+        0.14
+      ],
+      "box_start_yaw": 0.11,
+      "carry_dist_m": 1.882,
+      "clip_name": "data_0005_sub10_carrybox_v5",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0005",
+      "robot_start_pos": [
+        -5.5134464590675505e-06,
+        -0.0002189597614921292,
+        0.7279983551228494
+      ],
+      "robot_start_yaw": -0.366,
+      "scenario_id": "val_ref_0005",
+      "seed": 3911,
+      "split": "val_reference",
+      "target_pos": [
+        5.19902260328362,
+        0.695946097442905,
+        0.14
+      ],
+      "target_yaw": 0.49
+    },
+    {
+      "approach_dist_m": 2.977,
+      "box_start_pos": [
+        3.3893241838937485,
+        0.06230229909862468,
+        0.14
+      ],
+      "box_start_yaw": -0.11,
+      "carry_dist_m": 1.882,
+      "clip_name": "data_0005_sub10_carrybox_v5_mirror",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0005",
+      "robot_start_pos": [
+        -5.5134464590675505e-06,
+        0.0002189597614921292,
+        0.7279983551228494
+      ],
+      "robot_start_yaw": 0.366,
+      "scenario_id": "val_ref_0005_mirror",
+      "seed": 3911,
+      "split": "val_reference",
+      "target_pos": [
+        5.19902260328362,
+        -0.695946097442905,
+        0.14
+      ],
+      "target_yaw": -0.49
+    },
+    {
+      "approach_dist_m": 1.665,
+      "box_start_pos": [
+        1.7772420793954902,
+        -1.122972213024879,
+        0.14
+      ],
+      "box_start_yaw": -0.34,
+      "carry_dist_m": 0.327,
+      "clip_name": "data_0006_sub10_carrybox_v5",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0006",
+      "robot_start_pos": [
+        -9.931246944221247e-05,
+        0.00022880229667537774,
+        0.7279980982270701
+      ],
+      "robot_start_yaw": 0.128,
+      "scenario_id": "val_ref_0006",
+      "seed": 3924,
+      "split": "val_reference",
+      "target_pos": [
+        2.075184755166894,
+        -1.261247886786304,
+        0.14
+      ],
+      "target_yaw": 0.128
+    },
+    {
+      "approach_dist_m": 1.665,
+      "box_start_pos": [
+        1.7772420793954902,
+        1.122972213024879,
+        0.14
+      ],
+      "box_start_yaw": 0.34,
+      "carry_dist_m": 0.327,
+      "clip_name": "data_0006_sub10_carrybox_v5_mirror",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0006",
+      "robot_start_pos": [
+        -9.931246944221247e-05,
+        -0.00022880229667537774,
+        0.7279980982270701
+      ],
+      "robot_start_yaw": -0.128,
+      "scenario_id": "val_ref_0006_mirror",
+      "seed": 3924,
+      "split": "val_reference",
+      "target_pos": [
+        2.075184755166894,
+        1.261247886786304,
+        0.14
+      ],
+      "target_yaw": -0.128
+    },
+    {
+      "approach_dist_m": 1.558,
+      "box_start_pos": [
+        -1.746521147246165,
+        0.8514181594386743,
+        0.14
+      ],
+      "box_start_yaw": 2.688,
+      "carry_dist_m": 2.463,
+      "clip_name": "data_0007_sub10_carrybox_v5",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0007",
+      "robot_start_pos": [
+        -0.00010434859452334365,
+        0.00034010330560737206,
+        0.7279981833957239
+      ],
+      "robot_start_yaw": 2.688,
+      "scenario_id": "val_ref_0007",
+      "seed": 3937,
+      "split": "val_reference",
+      "target_pos": [
+        -4.034514587602542,
+        1.7787886446743166,
+        0.14
+      ],
+      "target_yaw": 2.688
+    },
+    {
+      "approach_dist_m": 2.385,
+      "box_start_pos": [
+        2.9541035485513403,
+        -0.3951863161046696,
+        0.14
+      ],
+      "box_start_yaw": -0.511,
+      "carry_dist_m": 2.418,
+      "clip_name": "data_0008_sub10_carrybox_v5",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0008",
+      "robot_start_pos": [
+        -0.0003443985720144316,
+        5.840443935576042e-06,
+        0.7279984533499616
+      ],
+      "robot_start_yaw": -1.276,
+      "scenario_id": "val_ref_0008",
+      "seed": 3950,
+      "split": "val_reference",
+      "target_pos": [
+        5.465217192667155,
+        -0.8607142597722819,
+        0.14
+      ],
+      "target_yaw": -1.79
+    },
+    {
+      "approach_dist_m": 2.385,
+      "box_start_pos": [
+        2.9541035485513403,
+        0.3951863161046696,
+        0.14
+      ],
+      "box_start_yaw": 0.511,
+      "carry_dist_m": 2.418,
+      "clip_name": "data_0008_sub10_carrybox_v5_mirror",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0008",
+      "robot_start_pos": [
+        -0.0003443985720144316,
+        -5.840443935576042e-06,
+        0.7279984533499616
+      ],
+      "robot_start_yaw": 1.276,
+      "scenario_id": "val_ref_0008_mirror",
+      "seed": 3950,
+      "split": "val_reference",
+      "target_pos": [
+        5.465217192667155,
+        0.8607142597722819,
+        0.14
+      ],
+      "target_yaw": 1.79
+    },
+    {
+      "approach_dist_m": 2.642,
+      "box_start_pos": [
+        -0.7591481961836366,
+        -2.998910971708085,
+        0.14
+      ],
+      "box_start_yaw": -1.611,
+      "carry_dist_m": 2.837,
+      "clip_name": "data_0009_sub10_carrybox_v5",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0009",
+      "robot_start_pos": [
+        9.644071291111154e-05,
+        0.0002152709574353759,
+        0.7279981113627965
+      ],
+      "robot_start_yaw": -0.713,
+      "scenario_id": "val_ref_0009",
+      "seed": 3963,
+      "split": "val_reference",
+      "target_pos": [
+        -0.05483709377509738,
+        -5.8665364477812885,
+        0.14
+      ],
+      "target_yaw": -2.8040000000000003
+    },
+    {
+      "approach_dist_m": 2.642,
+      "box_start_pos": [
+        -0.7591481961836366,
+        2.998910971708085,
+        0.14
+      ],
+      "box_start_yaw": 1.611,
+      "carry_dist_m": 2.837,
+      "clip_name": "data_0009_sub10_carrybox_v5_mirror",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0009",
+      "robot_start_pos": [
+        9.644071291111154e-05,
+        -0.0002152709574353759,
+        0.7279981113627965
+      ],
+      "robot_start_yaw": 0.713,
+      "scenario_id": "val_ref_0009_mirror",
+      "seed": 3963,
+      "split": "val_reference",
+      "target_pos": [
+        -0.05483709377509738,
+        5.8665364477812885,
+        0.14
+      ],
+      "target_yaw": 2.8040000000000003
+    },
+    {
+      "approach_dist_m": 2.878,
+      "box_start_pos": [
+        3.3061506978977957,
+        0.20074252860298689,
+        0.14
+      ],
+      "box_start_yaw": -0.112,
+      "carry_dist_m": 1.8,
+      "clip_name": "data_0010_sub10_carrybox_v5",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0010",
+      "robot_start_pos": [
+        -0.00033910598794471326,
+        -4.689405088257828e-05,
+        0.7279984482796075
+      ],
+      "robot_start_yaw": -1.131,
+      "scenario_id": "val_ref_0010",
+      "seed": 3976,
+      "split": "val_reference",
+      "target_pos": [
+        4.974836218789064,
+        -1.0677071678248364,
+        0.14
+      ],
+      "target_yaw": -1.1360000000000001
+    },
+    {
+      "approach_dist_m": 2.878,
+      "box_start_pos": [
+        3.3061506978977957,
+        -0.20074252860298689,
+        0.14
+      ],
+      "box_start_yaw": 0.112,
+      "carry_dist_m": 1.8,
+      "clip_name": "data_0010_sub10_carrybox_v5_mirror",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0010",
+      "robot_start_pos": [
+        -0.00033910598794471326,
+        4.689405088257828e-05,
+        0.7279984482796075
+      ],
+      "robot_start_yaw": 1.131,
+      "scenario_id": "val_ref_0010_mirror",
+      "seed": 3976,
+      "split": "val_reference",
+      "target_pos": [
+        4.974836218789064,
+        1.0677071678248364,
+        0.14
+      ],
+      "target_yaw": 1.1360000000000001
+    },
+    {
+      "approach_dist_m": 1.048,
+      "box_start_pos": [
+        -1.392297594275824,
+        0.6753165250264153,
+        0.14
+      ],
+      "box_start_yaw": 2.303,
+      "carry_dist_m": 0.528,
+      "clip_name": "data_0011_sub10_carrybox_v5",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0011",
+      "robot_start_pos": [
+        0.00034909839983461957,
+        -2.1688752024740088e-05,
+        0.727998465328138
+      ],
+      "robot_start_yaw": 1.8419999999999999,
+      "scenario_id": "val_ref_0011",
+      "seed": 3989,
+      "split": "val_reference",
+      "target_pos": [
+        -1.365238696659291,
+        1.4096004047757789,
+        0.14
+      ],
+      "target_yaw": 3.694
+    },
+    {
+      "approach_dist_m": 1.048,
+      "box_start_pos": [
+        -1.392297594275824,
+        -0.6753165250264153,
+        0.14
+      ],
+      "box_start_yaw": -2.303,
+      "carry_dist_m": 0.528,
+      "clip_name": "data_0011_sub10_carrybox_v5_mirror",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0011",
+      "robot_start_pos": [
+        0.00034909839983461957,
+        2.1688752024740088e-05,
+        0.727998465328138
+      ],
+      "robot_start_yaw": -1.8419999999999999,
+      "scenario_id": "val_ref_0011_mirror",
+      "seed": 3989,
+      "split": "val_reference",
+      "target_pos": [
+        -1.365238696659291,
+        -1.4096004047757789,
+        0.14
+      ],
+      "target_yaw": -3.694
+    },
+    {
+      "approach_dist_m": 1.62,
+      "box_start_pos": [
+        -0.8313920572071851,
+        -1.9315196730069317,
+        0.14
+      ],
+      "box_start_yaw": -1.671,
+      "carry_dist_m": 1.102,
+      "clip_name": "data_0012_sub10_carrybox_v5",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0012",
+      "robot_start_pos": [
+        -0.00012171033830370607,
+        0.0001622324225626879,
+        0.7279983861372198
+      ],
+      "robot_start_yaw": -2.4690000000000003,
+      "scenario_id": "val_ref_0012",
+      "seed": 4002,
+      "split": "val_reference",
+      "target_pos": [
+        -0.1376848871473526,
+        -3.108820977774568,
+        0.14
+      ],
+      "target_yaw": -0.43100000000000005
+    },
+    {
+      "approach_dist_m": 1.62,
+      "box_start_pos": [
+        -0.8313920572071851,
+        1.9315196730069317,
+        0.14
+      ],
+      "box_start_yaw": 1.671,
+      "carry_dist_m": 1.102,
+      "clip_name": "data_0012_sub10_carrybox_v5_mirror",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0012",
+      "robot_start_pos": [
+        -0.00012171033830370607,
+        -0.0001622324225626879,
+        0.7279983861372198
+      ],
+      "robot_start_yaw": 2.4690000000000003,
+      "scenario_id": "val_ref_0012_mirror",
+      "seed": 4002,
+      "split": "val_reference",
+      "target_pos": [
+        -0.1376848871473526,
+        3.108820977774568,
+        0.14
+      ],
+      "target_yaw": 0.43100000000000005
+    },
+    {
+      "approach_dist_m": 0.774,
+      "box_start_pos": [
+        0.25715455377520624,
+        1.1888286400792483,
+        0.14
+      ],
+      "box_start_yaw": 1.666,
+      "carry_dist_m": 1.024,
+      "clip_name": "data_0013_sub10_carrybox_v5",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0013",
+      "robot_start_pos": [
+        0.00040605304361499434,
+        1.293560767943723e-05,
+        0.7279983767258543
+      ],
+      "robot_start_yaw": 1.0339999999999998,
+      "scenario_id": "val_ref_0013",
+      "seed": 4015,
+      "split": "val_reference",
+      "target_pos": [
+        1.1841534214320948,
+        2.3060081687866294,
+        0.14
+      ],
+      "target_yaw": 0.5859999999999999
+    },
+    {
+      "approach_dist_m": 0.774,
+      "box_start_pos": [
+        0.25715455377520624,
+        -1.1888286400792483,
+        0.14
+      ],
+      "box_start_yaw": -1.666,
+      "carry_dist_m": 1.024,
+      "clip_name": "data_0013_sub10_carrybox_v5_mirror",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0013",
+      "robot_start_pos": [
+        0.00040605304361499434,
+        -1.293560767943723e-05,
+        0.7279983767258543
+      ],
+      "robot_start_yaw": -1.0339999999999998,
+      "scenario_id": "val_ref_0013_mirror",
+      "seed": 4015,
+      "split": "val_reference",
+      "target_pos": [
+        1.1841534214320948,
+        -2.3060081687866294,
+        0.14
+      ],
+      "target_yaw": -0.5859999999999999
+    },
+    {
+      "approach_dist_m": 2.598,
+      "box_start_pos": [
+        -0.7082759580955735,
+        2.9198484836004415,
+        0.14
+      ],
+      "box_start_yaw": 1.689,
+      "carry_dist_m": 0.825,
+      "clip_name": "data_0014_sub10_carrybox_v5",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0014",
+      "robot_start_pos": [
+        7.533518804730702e-05,
+        -0.0002856914589272965,
+        0.7279984243669805
+      ],
+      "robot_start_yaw": 0.5680000000000001,
+      "scenario_id": "val_ref_0014",
+      "seed": 4028,
+      "split": "val_reference",
+      "target_pos": [
+        -0.029023794752511045,
+        3.831311866624559,
+        0.14
+      ],
+      "target_yaw": 2.2640000000000002
+    },
+    {
+      "approach_dist_m": 2.598,
+      "box_start_pos": [
+        -0.7082759580955735,
+        -2.9198484836004415,
+        0.14
+      ],
+      "box_start_yaw": -1.689,
+      "carry_dist_m": 0.825,
+      "clip_name": "data_0014_sub10_carrybox_v5_mirror",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0014",
+      "robot_start_pos": [
+        7.533518804730702e-05,
+        0.0002856914589272965,
+        0.7279984243669805
+      ],
+      "robot_start_yaw": -0.5680000000000001,
+      "scenario_id": "val_ref_0014_mirror",
+      "seed": 4028,
+      "split": "val_reference",
+      "target_pos": [
+        -0.029023794752511045,
+        -3.831311866624559,
+        0.14
+      ],
+      "target_yaw": -2.2640000000000002
+    },
+    {
+      "approach_dist_m": 2.188,
+      "box_start_pos": [
+        2.8481038346665537,
+        -0.1906031137145285,
+        0.14
+      ],
+      "box_start_yaw": 0.381,
+      "carry_dist_m": 1.031,
+      "clip_name": "data_0015_sub10_carrybox_v5",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0015",
+      "robot_start_pos": [
+        -0.00025354186280618563,
+        0.0001028275834281532,
+        0.727998080587966
+      ],
+      "robot_start_yaw": 0.881,
+      "scenario_id": "val_ref_0015",
+      "seed": 4041,
+      "split": "val_reference",
+      "target_pos": [
+        4.088151226037069,
+        -0.5136580117662073,
+        0.14
+      ],
+      "target_yaw": -0.26
+    },
+    {
+      "approach_dist_m": 2.188,
+      "box_start_pos": [
+        2.8481038346665537,
+        0.1906031137145285,
+        0.14
+      ],
+      "box_start_yaw": -0.381,
+      "carry_dist_m": 1.031,
+      "clip_name": "data_0015_sub10_carrybox_v5_mirror",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0015",
+      "robot_start_pos": [
+        -0.00025354186280618563,
+        -0.0001028275834281532,
+        0.727998080587966
+      ],
+      "robot_start_yaw": -0.881,
+      "scenario_id": "val_ref_0015_mirror",
+      "seed": 4041,
+      "split": "val_reference",
+      "target_pos": [
+        4.088151226037069,
+        0.5136580117662073,
+        0.14
+      ],
+      "target_yaw": 0.26
+    },
+    {
+      "approach_dist_m": 1.562,
+      "box_start_pos": [
+        1.2333250619130411,
+        -1.7574820885736482,
+        0.14
+      ],
+      "box_start_yaw": -1.394,
+      "carry_dist_m": 1.38,
+      "clip_name": "data_0016_sub10_carrybox_v5",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0016",
+      "robot_start_pos": [
+        -0.00019461762216796066,
+        6.459252109606652e-05,
+        0.7279983649794953
+      ],
+      "robot_start_yaw": -1.609,
+      "scenario_id": "val_ref_0016",
+      "seed": 4054,
+      "split": "val_reference",
+      "target_pos": [
+        0.6264872474870085,
+        -3.2677525501078186,
+        0.14
+      ],
+      "target_yaw": -1.019
+    },
+    {
+      "approach_dist_m": 1.562,
+      "box_start_pos": [
+        1.2333250619130411,
+        1.7574820885736482,
+        0.14
+      ],
+      "box_start_yaw": 1.394,
+      "carry_dist_m": 1.38,
+      "clip_name": "data_0016_sub10_carrybox_v5_mirror",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0016",
+      "robot_start_pos": [
+        -0.00019461762216796066,
+        -6.459252109606652e-05,
+        0.7279983649794953
+      ],
+      "robot_start_yaw": 1.609,
+      "scenario_id": "val_ref_0016_mirror",
+      "seed": 4054,
+      "split": "val_reference",
+      "target_pos": [
+        0.6264872474870085,
+        3.2677525501078186,
+        0.14
+      ],
+      "target_yaw": 1.019
+    },
+    {
+      "approach_dist_m": 1.117,
+      "box_start_pos": [
+        1.4225696544589168,
+        -1.1972951090740482,
+        0.14
+      ],
+      "box_start_yaw": -1.33,
+      "carry_dist_m": 1.349,
+      "clip_name": "data_0017_sub10_carrybox_v5",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0017",
+      "robot_start_pos": [
+        -0.0001084671361762571,
+        -0.00032806172721254706,
+        0.7279984097055846
+      ],
+      "robot_start_yaw": -0.7140000000000001,
+      "scenario_id": "val_ref_0017",
+      "seed": 4067,
+      "split": "val_reference",
+      "target_pos": [
+        2.1006853052380325,
+        -2.4198535592793613,
+        0.14
+      ],
+      "target_yaw": -1.682
+    },
+    {
+      "approach_dist_m": 1.117,
+      "box_start_pos": [
+        1.4225696544589168,
+        1.1972951090740482,
+        0.14
+      ],
+      "box_start_yaw": 1.33,
+      "carry_dist_m": 1.349,
+      "clip_name": "data_0017_sub10_carrybox_v5_mirror",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0017",
+      "robot_start_pos": [
+        -0.0001084671361762571,
+        0.00032806172721254706,
+        0.7279984097055846
+      ],
+      "robot_start_yaw": 0.7140000000000001,
+      "scenario_id": "val_ref_0017_mirror",
+      "seed": 4067,
+      "split": "val_reference",
+      "target_pos": [
+        2.1006853052380325,
+        2.4198535592793613,
+        0.14
+      ],
+      "target_yaw": 1.682
+    },
+    {
+      "approach_dist_m": 1.446,
+      "box_start_pos": [
+        -0.4230233064721644,
+        1.820917703297257,
+        0.14
+      ],
+      "box_start_yaw": 1.596,
+      "carry_dist_m": 2.447,
+      "clip_name": "data_0018_sub10_carrybox_v5",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0018",
+      "robot_start_pos": [
+        0.00024811830679230665,
+        -0.00022846393305199036,
+        0.7279984461898632
+      ],
+      "robot_start_yaw": 1.118,
+      "scenario_id": "val_ref_0018",
+      "seed": 4080,
+      "split": "val_reference",
+      "target_pos": [
+        -1.3604119517131363,
+        4.245064466134297,
+        0.14
+      ],
+      "target_yaw": 2.758
+    },
+    {
+      "approach_dist_m": 1.446,
+      "box_start_pos": [
+        -0.4230233064721644,
+        -1.820917703297257,
+        0.14
+      ],
+      "box_start_yaw": -1.596,
+      "carry_dist_m": 2.447,
+      "clip_name": "data_0018_sub10_carrybox_v5_mirror",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0018",
+      "robot_start_pos": [
+        0.00024811830679230665,
+        0.00022846393305199036,
+        0.7279984461898632
+      ],
+      "robot_start_yaw": -1.118,
+      "scenario_id": "val_ref_0018_mirror",
+      "seed": 4080,
+      "split": "val_reference",
+      "target_pos": [
+        -1.3604119517131363,
+        -4.245064466134297,
+        0.14
+      ],
+      "target_yaw": -2.758
+    },
+    {
+      "approach_dist_m": 2.585,
+      "box_start_pos": [
+        -2.741125341253191,
+        -1.326672854753416,
+        0.14
+      ],
+      "box_start_yaw": -2.468,
+      "carry_dist_m": 2.397,
+      "clip_name": "data_0019_sub10_carrybox_v5",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0019",
+      "robot_start_pos": [
+        0.00010616076721282045,
+        0.0001733779817985605,
+        0.7279983666087897
+      ],
+      "robot_start_yaw": -3.441,
+      "scenario_id": "val_ref_0019",
+      "seed": 4093,
+      "split": "val_reference",
+      "target_pos": [
+        -5.156666522288493,
+        -2.1427186884677836,
+        0.14
+      ],
+      "target_yaw": -2.613
+    },
+    {
+      "approach_dist_m": 2.585,
+      "box_start_pos": [
+        -2.741125341253191,
+        1.326672854753416,
+        0.14
+      ],
+      "box_start_yaw": 2.468,
+      "carry_dist_m": 2.397,
+      "clip_name": "data_0019_sub10_carrybox_v5_mirror",
+      "mode": "reference",
+      "parent_id": "sub10_clip_0019",
+      "robot_start_pos": [
+        0.00010616076721282045,
+        -0.0001733779817985605,
+        0.7279983666087897
+      ],
+      "robot_start_yaw": 3.441,
+      "scenario_id": "val_ref_0019_mirror",
+      "seed": 4093,
+      "split": "val_reference",
+      "target_pos": [
+        -5.156666522288493,
+        2.1427186884677836,
+        0.14
+      ],
+      "target_yaw": 2.613
+    }
+  ],
+  "sha256": "b95081f3c19deceafbbfbac5d0a579d26d9487cf5b7300f21bdd0e0698936661"
+}

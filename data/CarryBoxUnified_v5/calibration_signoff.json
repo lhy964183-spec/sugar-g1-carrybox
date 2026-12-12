@@ -1,0 +1,141 @@
+{
+  "box_spec_sha256": "7b1890506c3e50d9ee82881aebdf6530a0f90566bf0c49d0ecf8f27a8701e5e8",
+  "created_at": "2026-12-08T08:00:13Z",
+  "num_traces": 1,
+  "pass_rate": 1.0,
+  "passed": true,
+  "reports": [
+    {
+      "backend": "synthetic",
+      "failure_reason": "",
+      "failure_stage": null,
+      "failure_substep": null,
+      "failure_time_s": null,
+      "invalid_reason": "",
+      "measurement_valid": true,
+      "num_substeps": 1040,
+      "parent_id": "",
+      "passed": true,
+      "reached_stage": "place_release",
+      "scenario_id": "synthetic_t4_free_robot",
+      "stages": {
+        "approach": {
+          "end_substep": 220,
+          "failure_reason": "",
+          "failure_substep": null,
+          "metrics": {
+            "heading_err_deg": 0.0,
+            "lateral_err_m": 0.0,
+            "max_box_shift_m": 0.0,
+            "net_progress_m": 1.05,
+            "stand_dist_m": 0.44999999999999996
+          },
+          "passed": true,
+          "stage": "approach",
+          "start_substep": 0
+        },
+        "carry": {
+          "end_substep": 840,
+          "failure_reason": "",
+          "failure_substep": null,
+          "metrics": {
+            "max_horiz_ang_vel_rad_s": 0.0,
+            "max_tilt_deg": 0.0,
+            "net_disp_m": 1.2999999999999998,
+            "p95_tilt_deg": 0.0
+          },
+          "passed": true,
+          "stage": "carry",
+          "start_substep": 330
+        },
+        "grasp": {
+          "end_substep": 249,
+          "failure_reason": "",
+          "failure_substep": null,
+          "metrics": {
+            "box_shift_m": 0.0,
+            "box_tilt_delta_deg": 0.0,
+            "box_yaw_delta_deg": 0.0,
+            "max_gap_m": 0.0005000000000000004,
+            "max_penetration_m": 0.0,
+            "mirror_err_m": 0.0,
+            "palm_normal_err_deg": 0.0,
+            "sync_dt_s": 0.0
+          },
+          "passed": true,
+          "stage": "grasp",
+          "start_substep": 220
+        },
+        "lift": {
+          "end_substep": 330,
+          "failure_reason": "",
+          "failure_substep": null,
+          "metrics": {
+            "max_clearance_m": 0.4833333333333337,
+            "max_palm_height_diff_m": 0.0,
+            "max_tilt_deg": 0.0
+          },
+          "passed": true,
+          "stage": "lift",
+          "start_substep": 249
+        },
+        "place_release": {
+          "end_substep": 1039,
+          "failure_reason": "",
+          "failure_substep": null,
+          "metrics": {
+            "final_planar_err_m": 0.0,
+            "final_yaw_err_deg": 0.0,
+            "impact_excess_impulse_ratio": 0.0,
+            "impact_peak_force_ratio": 1.0,
+            "landing_tilt_deg": 0.0,
+            "rest_max_ang_vel_rad_s": 0.0,
+            "rest_max_lin_vel_m_s": 0.0,
+            "rest_max_slip_m": 0.0,
+            "rest_max_tilt_deg": 0.0,
+            "touchdown_down_vel_m_s": 0.022359385698965544
+          },
+          "passed": true,
+          "stage": "place_release",
+          "start_substep": 840
+        }
+      },
+      "summary_metrics": {
+        "approach_heading_err_deg": 0.0,
+        "approach_lateral_err_m": 0.0,
+        "approach_max_box_shift_m": 0.0,
+        "approach_net_progress_m": 1.05,
+        "approach_stand_dist_m": 0.44999999999999996,
+        "carry_max_horiz_ang_vel_rad_s": 0.0,
+        "carry_max_tilt_deg": 0.0,
+        "carry_net_disp_m": 1.2999999999999998,
+        "carry_p95_tilt_deg": 0.0,
+        "grasp_box_shift_m": 0.0,
+        "grasp_box_tilt_delta_deg": 0.0,
+        "grasp_box_yaw_delta_deg": 0.0,
+        "grasp_max_gap_m": 0.0005000000000000004,
+        "grasp_max_penetration_m": 0.0,
+        "grasp_mirror_err_m": 0.0,
+        "grasp_palm_normal_err_deg": 0.0,
+        "grasp_sync_dt_s": 0.0,
+        "initial_box_tilt_deg": 0.0,
+        "initial_robot_box_dist_m": 1.5,
+        "lift_max_clearance_m": 0.4833333333333337,
+        "lift_max_palm_height_diff_m": 0.0,
+        "lift_max_tilt_deg": 0.0,
+        "place_final_planar_err_m": 0.0,
+        "place_final_yaw_err_deg": 0.0,
+        "place_impact_excess_impulse_ratio": 0.0,
+        "place_impact_peak_force_ratio": 1.0,
+        "place_landing_tilt_deg": 0.0,
+        "place_rest_max_ang_vel_rad_s": 0.0,
+        "place_rest_max_lin_vel_m_s": 0.0,
+        "place_rest_max_slip_m": 0.0,
+        "place_rest_max_tilt_deg": 0.0,
+        "place_touchdown_down_vel_m_s": 0.022359385698965544
+      },
+      "trace": "synthetic_t4_free_robot"
+    }
+  ],
+  "schema_version": "carrybox_calibration_signoff_v1"
+}

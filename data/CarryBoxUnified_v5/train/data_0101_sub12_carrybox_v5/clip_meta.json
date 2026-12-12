@@ -1,0 +1,34 @@
+{
+  "approach_dist_m": 2.552,
+  "approach_lateral_m": 1.046,
+  "box_face_flip": false,
+  "box_spec_sha256": "7b1890506c3e50d9ee82881aebdf6530a0f90566bf0c49d0ecf8f27a8701e5e8",
+  "box_yaw_rad": 1.331,
+  "carry_dist_m": 2.355,
+  "carry_height_m": 0.785,
+  "carry_lateral_m": 0.194,
+  "clip_name": "data_0101_sub12_carrybox_v5",
+  "feasible_ratio": 1.0,
+  "fixed_target_pos": [
+    0.05235623063714942,
+    5.435082595978968,
+    0.14
+  ],
+  "fixed_target_quat": [
+    0.6963479442283237,
+    0.0,
+    0.0,
+    0.7177043545701721
+  ],
+  "mirrored": false,
+  "num_frames": 919,
+  "parent_id": "sub12_clip_0101",
+  "regime": "curved_lateral_approach",
+  "rng_check": 0.4433381082458283,
+  "robot_init_yaw_offset_rad": -0.429,
+  "seed": 3339,
+  "source_start_frame": 0,
+  "split": "train",
+  "step_cadence_scale": 0.859,
+  "target_yaw_delta_rad": 0.27
+}
