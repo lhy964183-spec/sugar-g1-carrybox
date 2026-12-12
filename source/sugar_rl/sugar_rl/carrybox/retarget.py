@@ -381,18 +381,20 @@ def _build_hermite_walk_path(
 ) -> tuple[Any, float, float]:
     """Build a C1-smooth cubic Hermite walking curve ``path_fn(s) -> (x, y, yaw)``.
 
-    Uses an adaptive start tangent length ``t_len0`` that shrinks when ``yaw0`` points
-    away from the goal chord so the robot turns directly toward the target without
-    sharp double-inflection S-bends, while keeping a steady ``t_len1`` for square
-    final alignment onto the grasp/place face.
+    Uses symmetric adaptive tangent lengths ``t_len0`` and ``t_len1`` that shrink
+    when ``yaw0`` or ``yaw1`` deviates from ``chord_yaw`` so sharp turns do not form
+    backward hairpin cusps, paired with a smooth speed-gated tangent blend and
+    yaw-weighted progress reparameterization so every footstep spreads turn angle evenly.
     """
     chord = math.hypot(x1 - x0, y1 - y0)
     chord_yaw = math.atan2(y1 - y0, x1 - x0) if chord > 1e-4 else yaw1
     misalign0 = abs(_wrap_angle(yaw0 - chord_yaw))
-    # Shrink start tangent smoothly when initially facing away from the goal chord
-    scale0 = max(0.24, 0.56 - 0.40 * misalign0)
-    t_len0 = max(0.16, scale0 * chord)
-    t_len1 = max(0.26, 0.64 * chord)
+    misalign1 = abs(_wrap_angle(yaw1 - chord_yaw))
+    # Shrink both start and end tangents smoothly when facing away from the goal chord
+    scale0 = max(0.24, 0.56 - 0.38 * misalign0)
+    scale1 = max(0.24, 0.56 - 0.38 * misalign1)
+    t_len0 = max(0.14, scale0 * chord)
+    t_len1 = max(0.16, scale1 * chord)
     if max_tangent_len is not None:
         cap = max(0.20, float(max_tangent_len))
         t_len0 = min(t_len0, cap)
@@ -420,39 +422,48 @@ def _build_hermite_walk_path(
         vy = dh00 * y0 + dh10 * dy0 + dh01 * y1 + dh11 * dy1
 
         base_yaw = _lerp_angle(yaw0, yaw1, _smoothstep(s))
-        if math.hypot(vx, vy) > 0.12 and tan_blend > 1e-4:
+        spd = math.hypot(vx, vy)
+        w_spd = max(0.0, min(1.0, (spd - 0.10) / 0.25))
+        w_tan = tan_blend * w_spd
+        if w_tan > 1e-4:
             tyaw = math.atan2(vy, vx)
-            yaw = _lerp_angle(base_yaw, tyaw, tan_blend)
+            yaw = _lerp_angle(base_yaw, tyaw, w_tan)
         else:
             yaw = base_yaw
         return (x, y, yaw)
 
-    n_samp = 64
+    n_samp = 128
     raw_pts = [_path(k / float(n_samp)) for k in range(n_samp + 1)]
     cum_len = [0.0]
+    cum_prog = [0.0]
+    yaw_travel = 0.0
     for k in range(n_samp):
-        cum_len.append(cum_len[-1] + math.hypot(raw_pts[k + 1][0] - raw_pts[k][0], raw_pts[k + 1][1] - raw_pts[k][1]))
+        ds_xy = math.hypot(raw_pts[k + 1][0] - raw_pts[k][0], raw_pts[k + 1][1] - raw_pts[k][1])
+        ds_yaw = abs(_wrap_angle(raw_pts[k + 1][2] - raw_pts[k][2]))
+        cum_len.append(cum_len[-1] + ds_xy)
+        cum_prog.append(cum_prog[-1] + math.hypot(ds_xy, 0.85 * ds_yaw))
+        yaw_travel += ds_yaw
     arc_len = cum_len[-1]
-    yaw_travel = sum(abs(_wrap_angle(raw_pts[k + 1][2] - raw_pts[k][2])) for k in range(n_samp))
+    prog_len = cum_prog[-1]
 
-    # Arc-length reparameterization so uniform s in [0, 1] places footsteps at constant stride length
-    if arc_len > 1e-4:
+    # Combined translation + yaw progress reparameterization so sharp turns never compress into 1 step
+    if prog_len > 1e-4:
         def _uniform_path(s_arc: float) -> tuple[float, float, float]:
             s_arc = max(0.0, min(1.0, float(s_arc)))
-            target_d = s_arc * arc_len
+            target_d = s_arc * prog_len
             lo, hi = 0, n_samp
             while lo < hi:
                 mid = (lo + hi) // 2
-                if cum_len[mid] < target_d:
+                if cum_prog[mid] < target_d:
                     lo = mid + 1
                 else:
                     hi = mid
             idx = max(1, lo)
-            d0, d1 = cum_len[idx - 1], cum_len[idx]
+            d0, d1 = cum_prog[idx - 1], cum_prog[idx]
             frac = (target_d - d0) / max(1e-9, d1 - d0)
             s_param = ((idx - 1) + frac) / float(n_samp)
             return _path(s_param)
-        return _uniform_path, arc_len, yaw_travel
+        return _uniform_path, prog_len, yaw_travel
 
     return _path, arc_len, yaw_travel
 
@@ -855,7 +866,7 @@ def synthesize_full_cycle_carrybox_clip(
             0.0, 0.0, init_yaw, grasp_rx, grasp_ry, box_yaw_rad,
             max_tangent_len=1.00 * max(0.35, approach_dist_m),
         )
-        approach_min_steps = max(4, int(math.ceil(approach_yaw_travel / 0.14)))
+        approach_min_steps = max(4, int(math.ceil(approach_yaw_travel / 0.17)))
 
     approach_frames = _plan_bipedal_walk(
         _approach_path,
@@ -873,13 +884,13 @@ def synthesize_full_cycle_carrybox_clip(
         bob_amp=0.005,
         min_steps=approach_min_steps,
     )
-    # Natural relaxed hanging arm pose for walking & calm standing (0.22 rad roll keeps hands clear of thighs)
+    # Natural relaxed hanging arm pose for walking & calm standing (0.27 rad roll keeps hands clear of thighs on sharp turns)
     relaxed_arms = list(prior_joints[15:29])
     relaxed_arms[0] = 0.16   # left_shoulder_pitch
-    relaxed_arms[1] = 0.22   # left_shoulder_roll
+    relaxed_arms[1] = 0.27   # left_shoulder_roll
     relaxed_arms[3] = 0.98   # left_elbow relaxed downward
     relaxed_arms[7] = 0.16   # right_shoulder_pitch
-    relaxed_arms[8] = -0.22  # right_shoulder_roll
+    relaxed_arms[8] = -0.27  # right_shoulder_roll
     relaxed_arms[10] = 0.98  # right_elbow relaxed downward
 
     box_start_pos = (box_start_x, box_start_y, z_floor)
@@ -1011,7 +1022,7 @@ def synthesize_full_cycle_carrybox_clip(
         _carry_path, carry_len, carry_yaw_travel = _build_hermite_walk_path(
             grasp_rx, grasp_ry, box_yaw_rad, end_rx, end_ry, end_yaw,
         )
-        carry_min_steps = max(4, int(math.ceil(carry_yaw_travel / 0.14)))
+        carry_min_steps = max(4, int(math.ceil(carry_yaw_travel / 0.17)))
 
     carry_frames = _plan_bipedal_walk(
         _carry_path,
