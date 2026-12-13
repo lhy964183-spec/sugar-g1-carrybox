@@ -295,6 +295,23 @@ def _load_rsl_rl_policy(ckpt_path: Path, expected_obs_dim: int):
     from sugar_rl.carrybox.kinematics import RslRlActorCritic
 
     ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+    if isinstance(ckpt, dict) and "policy_state_dict" in ckpt:
+        from sugar_rl.supermimic.trainer import load_supermimic_policy_from_payload
+
+        pol = load_supermimic_policy_from_payload(ckpt, device="cpu", source_label=str(ckpt_path))
+        in_dim = int(pol.obs_dim)
+        if in_dim != expected_obs_dim:
+            raise ValueError(f"Checkpoint {ckpt_path} SuperMimic obs_dim={in_dim} != expected {expected_obs_dim}")
+
+        class _SuperMimicMuJoCoAdapter:
+            def __init__(self, mod):
+                self.mod = mod
+
+            def act_mean(self, obs_t):
+                return self.mod.act_inference(obs_t)
+
+        return _SuperMimicMuJoCoAdapter(pol)
+
     sd = ckpt["model_state_dict"]
     actor_keys = sorted([k for k in sd if k.startswith("actor.") and k.endswith(".weight")], key=lambda x: int(x.split(".")[1]))
     in_dim = int(sd[actor_keys[0]].shape[1])

@@ -142,6 +142,69 @@ def _build_rl_stage_cmd(
     return cmd, meta
 
 
+def _build_partymimic_stage_cmd(
+    *,
+    py: str,
+    repo_root: Path,
+    task: str,
+    num_envs: int,
+    target_iterations: int,
+    save_interval: int | None,
+    seed: int,
+    log_dir: Path,
+    motion_dir: Path,
+    resume: bool,
+    horizon: int = 32,
+    use_pipeline: bool = False,
+    extra_args: list[str] | None = None,
+) -> tuple[list[str] | None, dict[str, Any]]:
+    """Build SuperMimic/PartyMimic ``scripts/supermimic/train.py`` command."""
+    latest_ckpt, latest_iter = _find_latest_model_ckpt(log_dir) if resume else (None, -1)
+    if resume and latest_ckpt is not None and latest_iter >= max(0, target_iterations - 1):
+        return None, {
+            "skipped": True,
+            "reason": "already_completed",
+            "checkpoint": str(latest_ckpt),
+            "iteration": latest_iter,
+        }
+
+    meta: dict[str, Any] = {
+        "resumed_from": str(latest_ckpt) if (resume and latest_ckpt is not None) else None,
+        "start_iteration": latest_iter if (resume and latest_ckpt is not None) else 0,
+        "target_iterations": target_iterations,
+        "algo": "partymimic",
+    }
+    cmd = [
+        py,
+        str(repo_root / "scripts/supermimic/train.py"),
+        "--task",
+        task,
+        "--num_envs",
+        str(num_envs),
+        "--max_iterations",
+        str(target_iterations),
+        "--seed",
+        str(seed),
+        "--log_dir",
+        str(log_dir),
+        "--motion_folder",
+        str(motion_dir),
+        "--horizon",
+        str(horizon),
+        "--headless",
+        _KIT_ARGS,
+    ]
+    if save_interval is not None and save_interval > 0:
+        cmd.extend(["--save_interval", str(save_interval)])
+    if resume:
+        cmd.append("--auto_resume")
+    if use_pipeline:
+        cmd.append("--pipeline")
+    if extra_args:
+        cmd.extend(extra_args)
+    return cmd, meta
+
+
 def _expand_stages(requested: list[str], *, use_refiner_rollout: bool) -> list[str]:
     """Auto-insert ``refiner_rollout`` before ``tracker`` and ``tracker_rollout`` before ``generator``."""
     expanded: list[str] = []
@@ -218,6 +281,42 @@ def main() -> None:
         default=0,
         help="Optional rendezvous master_port for torch.distributed.run (0=auto via --standalone).",
     )
+    parser.add_argument(
+        "--rl-algo",
+        choices=["ppo", "partymimic"],
+        default="ppo",
+        help="Default RL optimizer for Stage 1 Refiner & Stage 2 Tracker (ppo or partymimic).",
+    )
+    parser.add_argument(
+        "--refiner-algo",
+        choices=["auto", "ppo", "partymimic"],
+        default="auto",
+        help="Override Stage 1 Refiner algorithm ('auto' inherits --rl-algo).",
+    )
+    parser.add_argument(
+        "--tracker-algo",
+        choices=["auto", "ppo", "partymimic"],
+        default="auto",
+        help="Override Stage 2 Tracker algorithm ('auto' inherits --rl-algo).",
+    )
+    parser.add_argument(
+        "--refiner-max-iterations",
+        type=int,
+        default=0,
+        help="Optional Stage 1 Refiner iteration override (0 uses --max-iterations).",
+    )
+    parser.add_argument(
+        "--tracker-max-iterations",
+        type=int,
+        default=0,
+        help="Optional Stage 2 Tracker iteration override (0 uses --max-iterations).",
+    )
+    parser.add_argument("--partymimic-horizon", type=int, default=32, help="PartyMimic WM BPTT horizon H.")
+    parser.add_argument(
+        "--partymimic-pipeline",
+        action="store_true",
+        help="Enable 2-GPU async Actor/WM (cuda:0) || BPTT/Critic (cuda:1) pipeline (auto on --num-gpus >= 2).",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Write command plan without launching IsaacLab.")
     args = parser.parse_args()
 
@@ -268,9 +367,16 @@ def main() -> None:
     tracker_raw_dir = tracker_rollout_dir / "raw_npz"
     tracker_il_dataset_dir = tracker_rollout_dir / "il_dataset"
 
+    refiner_algo = args.rl_algo if args.refiner_algo == "auto" else args.refiner_algo
+    tracker_algo = args.rl_algo if args.tracker_algo == "auto" else args.tracker_algo
+    refiner_iters = int(args.refiner_max_iterations) if int(args.refiner_max_iterations) > 0 else int(args.max_iterations)
+    tracker_iters = int(args.tracker_max_iterations) if int(args.tracker_max_iterations) > 0 else int(args.max_iterations)
+    use_pm_pipeline = bool(args.partymimic_pipeline or num_gpus >= 2)
+
     metrics: dict[str, Any] = {
         "pipeline": "sugar_baseline_carrybox_unified",
         "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "algo": {"refiner": refiner_algo, "tracker": tracker_algo},
         "args": vars(args),
         "stages_plan": stages_plan,
         "stages": {},
@@ -278,20 +384,36 @@ def main() -> None:
 
     for st in stages_plan:
         if st == "refiner":
-            cmd, meta = _build_rl_stage_cmd(
-                py=py,
-                repo_root=repo_root,
-                task="Sugar-G129dof-CarryBoxUnified-Refiner",
-                num_envs=args.num_envs,
-                target_iterations=args.max_iterations,
-                save_interval=args.save_interval,
-                seed=args.seed,
-                log_dir=refiner_log_dir,
-                motion_dir=motion_dir,
-                resume=args.resume,
-                num_gpus=num_gpus,
-                master_port=master_port,
-            )
+            if refiner_algo == "partymimic":
+                cmd, meta = _build_partymimic_stage_cmd(
+                    py=py,
+                    repo_root=repo_root,
+                    task="Sugar-G129dof-CarryBoxUnified-Refiner",
+                    num_envs=args.num_envs,
+                    target_iterations=refiner_iters,
+                    save_interval=args.save_interval,
+                    seed=args.seed,
+                    log_dir=refiner_log_dir,
+                    motion_dir=motion_dir,
+                    resume=args.resume,
+                    horizon=args.partymimic_horizon,
+                    use_pipeline=use_pm_pipeline,
+                )
+            else:
+                cmd, meta = _build_rl_stage_cmd(
+                    py=py,
+                    repo_root=repo_root,
+                    task="Sugar-G129dof-CarryBoxUnified-Refiner",
+                    num_envs=args.num_envs,
+                    target_iterations=refiner_iters,
+                    save_interval=args.save_interval,
+                    seed=args.seed,
+                    log_dir=refiner_log_dir,
+                    motion_dir=motion_dir,
+                    resume=args.resume,
+                    num_gpus=num_gpus,
+                    master_port=master_port,
+                )
             if cmd is None:
                 print(
                     f"[Baseline] Stage 1 refiner already completed at iter {meta['iteration']} "
@@ -337,15 +459,16 @@ def main() -> None:
             refiner_ckpt, _ = _find_latest_model_ckpt(refiner_log_dir)
             if refiner_ckpt is None:
                 if args.dry_run:
-                    refiner_ckpt = refiner_log_dir / f"model_{args.max_iterations}.pt"
+                    refiner_ckpt = refiner_log_dir / f"model_{refiner_iters}.pt"
                 else:
                     raise FileNotFoundError(
                         f"No Stage 1 Refiner checkpoint (model_*.pt) found in {refiner_log_dir} for Refiner Rollout."
                     )
 
+            ref_play_script = "scripts/supermimic/play.py" if refiner_algo == "partymimic" else "scripts/sugar_rl/play.py"
             play_cmd = [
                 py,
-                str(repo_root / "scripts/sugar_rl/play.py"),
+                str(repo_root / ref_play_script),
                 "--task",
                 "Sugar-G129dof-CarryBoxUnified-Refiner-Rollout",
                 "--num_envs",
@@ -404,7 +527,7 @@ def main() -> None:
             refiner_ckpt, _ = _find_latest_model_ckpt(refiner_log_dir)
             if refiner_ckpt is None:
                 if args.dry_run:
-                    refiner_ckpt = refiner_log_dir / f"model_{args.max_iterations}.pt"
+                    refiner_ckpt = refiner_log_dir / f"model_{refiner_iters}.pt"
                 else:
                     raise FileNotFoundError(
                         f"No Stage 1 Refiner checkpoint (model_*.pt) found in {refiner_log_dir}. "
@@ -421,26 +544,48 @@ def main() -> None:
                         "Run Stage 1.5 refiner_rollout first (or pass --no-refiner-rollout to ablate)."
                     )
 
-            cmd, meta = _build_rl_stage_cmd(
-                py=py,
-                repo_root=repo_root,
-                task="Sugar-G129dof-CarryBoxUnified-Tracker",
-                num_envs=args.num_envs,
-                target_iterations=args.max_iterations,
-                save_interval=args.save_interval,
-                seed=args.seed,
-                log_dir=tracker_log_dir,
-                motion_dir=tracker_motion_dir,
-                resume=args.resume,
-                num_gpus=num_gpus,
-                master_port=master_port,
-                extra_args=[
-                    "--teacher_motion_folder",
-                    str(motion_dir),
-                    "--teacher_ckpt",
-                    str(refiner_ckpt),
-                ],
-            )
+            if tracker_algo == "partymimic":
+                cmd, meta = _build_partymimic_stage_cmd(
+                    py=py,
+                    repo_root=repo_root,
+                    task="Sugar-G129dof-CarryBoxUnified-Tracker",
+                    num_envs=args.num_envs,
+                    target_iterations=tracker_iters,
+                    save_interval=args.save_interval,
+                    seed=args.seed,
+                    log_dir=tracker_log_dir,
+                    motion_dir=tracker_motion_dir,
+                    resume=args.resume,
+                    horizon=args.partymimic_horizon,
+                    use_pipeline=use_pm_pipeline,
+                    extra_args=[
+                        "--teacher_motion_folder",
+                        str(motion_dir),
+                        "--teacher_ckpt",
+                        str(refiner_ckpt),
+                    ],
+                )
+            else:
+                cmd, meta = _build_rl_stage_cmd(
+                    py=py,
+                    repo_root=repo_root,
+                    task="Sugar-G129dof-CarryBoxUnified-Tracker",
+                    num_envs=args.num_envs,
+                    target_iterations=tracker_iters,
+                    save_interval=args.save_interval,
+                    seed=args.seed,
+                    log_dir=tracker_log_dir,
+                    motion_dir=tracker_motion_dir,
+                    resume=args.resume,
+                    num_gpus=num_gpus,
+                    master_port=master_port,
+                    extra_args=[
+                        "--teacher_motion_folder",
+                        str(motion_dir),
+                        "--teacher_ckpt",
+                        str(refiner_ckpt),
+                    ],
+                )
             if cmd is None:
                 print(
                     f"[Baseline] Stage 2 tracker already completed at iter {meta['iteration']} "
@@ -525,14 +670,14 @@ def main() -> None:
 
             if tracker_ckpt is None:
                 if args.dry_run:
-                    tracker_ckpt = tracker_log_dir / f"model_{args.max_iterations}.pt"
+                    tracker_ckpt = tracker_log_dir / f"model_{tracker_iters}.pt"
                 else:
                     raise FileNotFoundError(
                         f"No Stage 2 Tracker checkpoint (model_*.pt) found in {tracker_log_dir} for Tracker Rollout."
                     )
             if refiner_ckpt is None:
                 if args.dry_run:
-                    refiner_ckpt = refiner_log_dir / f"model_{args.max_iterations}.pt"
+                    refiner_ckpt = refiner_log_dir / f"model_{refiner_iters}.pt"
                 else:
                     raise FileNotFoundError(
                         f"No Stage 1 Refiner checkpoint (model_*.pt) found in {refiner_log_dir} for Tracker Rollout."
@@ -543,9 +688,10 @@ def main() -> None:
                 if (not args.no_refiner_rollout and (args.dry_run or _has_rl_dataset(refiner_rl_dataset_dir)))
                 else motion_dir
             )
+            trk_play_script = "scripts/supermimic/play.py" if tracker_algo == "partymimic" else "scripts/sugar_rl/play.py"
             play_cmd = [
                 py,
-                str(repo_root / "scripts/sugar_rl/play.py"),
+                str(repo_root / trk_play_script),
                 "--task",
                 "Sugar-G129dof-CarryBoxUnified-Tracker-Rollout",
                 "--num_envs",
@@ -571,7 +717,7 @@ def main() -> None:
                 p_done = tracker_rollout_dir / f".play_perturbed_{p_idx}_complete"
                 p_cmd = [
                     py,
-                    str(repo_root / "scripts/sugar_rl/play.py"),
+                    str(repo_root / trk_play_script),
                     "--task",
                     "Sugar-G129dof-CarryBoxUnified-Tracker-Rollout-Perturbed",
                     "--num_envs",
