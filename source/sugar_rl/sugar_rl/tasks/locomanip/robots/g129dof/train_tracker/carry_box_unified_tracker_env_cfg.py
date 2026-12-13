@@ -6,7 +6,6 @@ from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.managers import TerminationTermCfg as DoneTerm
-from isaaclab.sensors import ContactSensorCfg
 from isaaclab.utils import configclass
 
 import sugar_rl.tasks.locomanip.mdp as mdp
@@ -26,19 +25,19 @@ from .base_tracker_env_cfg import (
 @configclass
 class RobotSceneCfg(BaseRobotSceneCfg):
     obj: RigidObjectCfg = UNIFIED_CARRYBOX_CFG.replace(prim_path="{ENV_REGEX_NS}/Obj")
-    box_ground_forces = ContactSensorCfg(
-        prim_path="{ENV_REGEX_NS}/Obj",
-        history_length=4,
-        track_air_time=True,
-        force_threshold=0.1,
-        debug_vis=False,
-    )
+    # Disable filtered sensors unused by CarryBoxUnified rewards/terminations to avoid extra 200 Hz PhysX work.
+    left_foot_forces = None
+    right_foot_forces = None
+    left_hip_forces = None
+    right_hip_forces = None
+    pelvis_forces = None
 
 
 @configclass
 class CommandsCfg(BaseCommandsCfg):
     def __post_init__(self):
         self.motion.use_fixed_take_target = True
+        self.motion.enable_adaptive_motion_sampling = True
 
 
 @configclass

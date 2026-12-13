@@ -5,7 +5,6 @@ from isaaclab.envs import ManagerBasedRLEnvCfg
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
-from isaaclab.sensors import ContactSensorCfg
 from isaaclab.utils import configclass
 
 import sugar_rl.tasks.locomanip.mdp as mdp
@@ -25,13 +24,12 @@ from .base_refiner_env_cfg import (
 @configclass
 class RobotSceneCfg(BaseRobotSceneCfg):
     obj: RigidObjectCfg = UNIFIED_CARRYBOX_CFG.replace(prim_path="{ENV_REGEX_NS}/Obj")
-    box_ground_forces = ContactSensorCfg(
-        prim_path="{ENV_REGEX_NS}/Obj",
-        history_length=4,
-        track_air_time=True,
-        force_threshold=0.1,
-        debug_vis=False,
-    )
+    # Disable filtered sensors unused by CarryBoxUnified rewards/terminations to avoid extra 200 Hz PhysX work.
+    left_foot_forces = None
+    right_foot_forces = None
+    left_hip_forces = None
+    right_hip_forces = None
+    pelvis_forces = None
 
 
 @configclass
@@ -40,10 +38,11 @@ class CommandsCfg(BaseCommandsCfg):
         self.motion.use_fixed_take_target = True
         # Progressive reference-state initialization: first 25% envs always start from t=0
         # (start_init_env_ratio=0.25), while remaining 75% practice all 5 stages (approach/grasp/
-        # lift/carry/place) from iter 0 and anneal toward rollout-pool states after 1000 iters.
+        # lift/carry/place) from iter 0 and anneal toward rollout-pool states after 500 iters.
         self.motion.init_with_ref = True
-        self.motion.pool_warmup_steps = 1000 * 24
-        self.motion.pool_minref_steps = 5000 * 24
+        self.motion.enable_adaptive_motion_sampling = True
+        self.motion.pool_warmup_steps = 500 * 24
+        self.motion.pool_minref_steps = 3000 * 24
         self.motion.pool_minref_ratio = 0.25
 
 
@@ -54,7 +53,8 @@ class ActionsCfg(BaseActionsCfg):
 
 @configclass
 class ObservationsCfg(BaseObservationsCfg):
-    pass
+    # Share the single PrivilegedCfg computation with BasePPORunnerCfg (obs_groups critic=['policy']).
+    critic = None
 
 
 @configclass

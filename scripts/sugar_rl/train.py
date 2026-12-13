@@ -99,8 +99,33 @@ if getattr(args_cli, "headless", False):
 sys.argv = [sys.argv[0]] + hydra_args
 
 # launch omniverse app
+# In distributed mode with non-contiguous CUDA_VISIBLE_DEVICES (e.g. "0,5"), Vulkan enumerates all physical GPUs
+# while PyTorch/PhysX use logical CUDA indices. Map Kit's active_gpu to the rank's physical GPU index while keeping
+# physics_gpu / cuda device on logical local_rank. Single-GPU (including Colab) is completely unaffected.
+_phys_vulkan_gpu: int | None = None
+if getattr(args_cli, "distributed", False):
+    _local_rank = int(os.environ.get("LOCAL_RANK", "0"))
+    _cuda_vis = [tok.strip() for tok in os.environ.get("CUDA_VISIBLE_DEVICES", "").split(",") if tok.strip()]
+    if 0 <= _local_rank < len(_cuda_vis) and _cuda_vis[_local_rank].isdigit():
+        _cand_phys = int(_cuda_vis[_local_rank])
+        if _cand_phys != _local_rank:
+            _phys_vulkan_gpu = _cand_phys
+
 print(f"[SUGAR-RL] Launching Isaac Sim AppLauncher (task={args_cli.task}, headless={args_cli.headless})...", flush=True)
-app_launcher = AppLauncher(args_cli)
+if _phys_vulkan_gpu is not None:
+    _orig_resolve_device = AppLauncher._resolve_device_settings
+
+    def _patched_resolve_device(self, launcher_args: dict):
+        _orig_resolve_device(self, launcher_args)
+        launcher_args["active_gpu"] = _phys_vulkan_gpu
+
+    AppLauncher._resolve_device_settings = _patched_resolve_device
+    try:
+        app_launcher = AppLauncher(args_cli)
+    finally:
+        AppLauncher._resolve_device_settings = _orig_resolve_device
+else:
+    app_launcher = AppLauncher(args_cli)
 simulation_app = app_launcher.app
 
 """Check for minimum supported RSL-RL version."""

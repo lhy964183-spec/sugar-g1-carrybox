@@ -6,7 +6,7 @@ import os
 import torch
 from collections.abc import Sequence
 from dataclasses import MISSING
-from typing import TYPE_CHECKING
+from typing import Any, Optional, TYPE_CHECKING
 import pickle
 import time
 
@@ -361,6 +361,11 @@ class MotionCommand(CommandTerm):
 
         self.motion_id = torch.randint(0, self.motion.num_motion, (self.num_envs,), device=self.device)
         self.time_steps = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
+        self._motion_fail_ema = torch.full((self.motion.num_motion,), 0.5, dtype=torch.float32, device=self.device)
+        self._cache_epoch: int = 0
+        self._cache_token: tuple[int, int] = (-1, -1)
+        self._step_cache: dict[str, Any] = {}
+        self._body_index_cache: dict[tuple[str, ...] | None, list[int]] = {}
         
         self.sit_contact_time = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
         self.obj_static_time = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
@@ -449,11 +454,13 @@ class MotionCommand(CommandTerm):
         self.obj_target_quat_w = torch.zeros(self.num_envs, 4, device=self.device)
         self.obj_target_quat_w[:, 0] = 1.0  # Initialize as the identity quaternion
         
-        # Visualization markers for the target object pose.
-        target_marker_cfg = FRAME_MARKER_CFG.copy()
-        target_marker_cfg.markers["frame"].scale = (0.1, 0.1, 0.1)  # Slightly smaller for distinction
-        target_marker_cfg.prim_path = "/Visuals/Command/target"
-        self.target_visualizer = VisualizationMarkers(target_marker_cfg)
+        # Visualization markers for the target object pose (skip USD stage creation in headless training).
+        self.target_visualizer = None
+        if self.cfg.debug_vis:
+            target_marker_cfg = FRAME_MARKER_CFG.copy()
+            target_marker_cfg.markers["frame"].scale = (0.1, 0.1, 0.1)  # Slightly smaller for distinction
+            target_marker_cfg.prim_path = "/Visuals/Command/target"
+            self.target_visualizer = VisualizationMarkers(target_marker_cfg)
         
 
         # =====================================================================
@@ -918,42 +925,39 @@ class MotionCommand(CommandTerm):
         
         # ========== 8. Contact labels ==========
 
+        sensors = self._env.scene.sensors
         # Both-hands label
-        left_hand_sensor = self._env.scene.sensors["left_hand_forces"]
-        right_hand_sensor = self._env.scene.sensors["right_hand_forces"]
-        
+        left_hand_sensor = sensors["left_hand_forces"]
+        right_hand_sensor = sensors["right_hand_forces"]
+
         left_hand_forces = left_hand_sensor.data.force_matrix_w_history[active_envs]
         right_hand_forces = right_hand_sensor.data.force_matrix_w_history[active_envs]
-        
+
         left_hand_max_force = torch.max(torch.norm(left_hand_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
         right_hand_max_force = torch.max(torch.norm(right_hand_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
         hands_contact_label = (left_hand_max_force > 0.1) & (right_hand_max_force > 0.1)
 
-        # Single-foot label
-        left_foot_sensor = self._env.scene.sensors["left_foot_forces"]
-        right_foot_sensor = self._env.scene.sensors["right_foot_forces"]
-        
-        left_foot_forces = left_foot_sensor.data.force_matrix_w_history[active_envs]
-        right_foot_forces = right_foot_sensor.data.force_matrix_w_history[active_envs]
-        
-        left_foot_max_force = torch.max(torch.norm(left_foot_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
-        right_foot_max_force = torch.max(torch.norm(right_foot_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
-        foot_contact_label = (left_foot_max_force > 0.1) | (right_foot_max_force > 0.1)
+        # Single-foot label (optional sensors)
+        if "left_foot_forces" in sensors and "right_foot_forces" in sensors:
+            left_foot_forces = sensors["left_foot_forces"].data.force_matrix_w_history[active_envs]
+            right_foot_forces = sensors["right_foot_forces"].data.force_matrix_w_history[active_envs]
+            left_foot_max_force = torch.max(torch.norm(left_foot_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
+            right_foot_max_force = torch.max(torch.norm(right_foot_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
+            foot_contact_label = (left_foot_max_force > 0.1) | (right_foot_max_force > 0.1)
+        else:
+            foot_contact_label = torch.zeros(len(active_envs), dtype=torch.bool, device=self.device)
 
-        # Hip/pelvis contact label
-        left_hip_sensor = self._env.scene.sensors["left_hip_forces"]
-        right_hip_sensor = self._env.scene.sensors["right_hip_forces"]
-        pelvis_sensor = self._env.scene.sensors["pelvis_forces"]
-        
-        left_hip_forces = left_hip_sensor.data.force_matrix_w_history[active_envs]
-        right_hip_forces = right_hip_sensor.data.force_matrix_w_history[active_envs]
-        pelvis_forces = pelvis_sensor.data.force_matrix_w_history[active_envs]
-        
-        left_hip_max_force = torch.max(torch.norm(left_hip_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
-        right_hip_max_force = torch.max(torch.norm(right_hip_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
-        pelvis_max_force = torch.max(torch.norm(pelvis_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
-
-        sit_contact_label = (left_hip_max_force > 0.1) | (right_hip_max_force > 0.1) | (pelvis_max_force > 0.1) 
+        # Hip/pelvis contact label (optional sensors)
+        if "left_hip_forces" in sensors and "right_hip_forces" in sensors and "pelvis_forces" in sensors:
+            left_hip_forces = sensors["left_hip_forces"].data.force_matrix_w_history[active_envs]
+            right_hip_forces = sensors["right_hip_forces"].data.force_matrix_w_history[active_envs]
+            pelvis_forces = sensors["pelvis_forces"].data.force_matrix_w_history[active_envs]
+            left_hip_max_force = torch.max(torch.norm(left_hip_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
+            right_hip_max_force = torch.max(torch.norm(right_hip_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
+            pelvis_max_force = torch.max(torch.norm(pelvis_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
+            sit_contact_label = (left_hip_max_force > 0.1) | (right_hip_max_force > 0.1) | (pelvis_max_force > 0.1)
+        else:
+            sit_contact_label = torch.zeros(len(active_envs), dtype=torch.bool, device=self.device) 
         
 
 
@@ -1254,9 +1258,14 @@ class MotionCommand(CommandTerm):
         # Free envs: sample from random timesteps
         if len(free_env_ids) > 0:
             if self.cfg.init_with_ref:
-                # 1. Sample (motion_id, timestep) uniformly from all available frames
-
-                self.motion_id[free_env_ids] = torch.randint(0, self.motion.num_motion, (len(free_env_ids),), device=self.device)
+                # 1. Sample (motion_id, timestep) from all available frames (failure-weighted when enabled)
+                if self.cfg.enable_adaptive_motion_sampling and not self.cfg.eval_mode and not self.cfg.rollout_traj:
+                    u_ratio = max(0.05, min(1.0, float(self.cfg.adaptive_motion_uniform_ratio)))
+                    fail_w = self._motion_fail_ema.clamp(min=0.02)
+                    probs = u_ratio / float(self.motion.num_motion) + (1.0 - u_ratio) * (fail_w / fail_w.sum())
+                    self.motion_id[free_env_ids] = torch.multinomial(probs, len(free_env_ids), replacement=True)
+                else:
+                    self.motion_id[free_env_ids] = torch.randint(0, self.motion.num_motion, (len(free_env_ids),), device=self.device)
                 max_timesteps = torch.clamp(self.motion.time_step_total_permotion[self.motion_id[free_env_ids]] - 48, min=1)
                 self.time_steps[free_env_ids] = (torch.rand(len(free_env_ids), device=self.device) * max_timesteps).long()
 
@@ -1414,9 +1423,25 @@ class MotionCommand(CommandTerm):
         # Mark candidates of reset envs as invalid
         if len(env_ids) > 0:
             self.candidate_valid[env_ids] = False
-        
+
+        # Update per-motion failure rate EMA before sampling replaces self.motion_id/self.time_steps
+        if self.cfg.enable_adaptive_motion_sampling and not self.cfg.rollout_traj and not self.cfg.eval_mode:
+            ran_envs = env_ids_tensor[self._env.episode_length_buf[env_ids_tensor] > 0]
+            if len(ran_envs) > 0:
+                ran_mids = self.motion_id[ran_envs]
+                failed = (self.time_steps[ran_envs] < (self.motion.time_step_total_permotion[ran_mids] - 2)).float()
+                counts = torch.zeros(self.motion.num_motion, dtype=torch.float32, device=self.device)
+                fail_sums = torch.zeros(self.motion.num_motion, dtype=torch.float32, device=self.device)
+                counts.index_add_(0, ran_mids, torch.ones_like(failed))
+                fail_sums.index_add_(0, ran_mids, failed)
+                touched = counts > 0
+                ema_alpha = 0.15
+                batch_fail = fail_sums[touched] / counts[touched]
+                self._motion_fail_ema[touched] = (1.0 - ema_alpha) * self._motion_fail_ema[touched] + ema_alpha * batch_fail
+
         # Step 1: sample motion_id/time_steps and set the data-source flag
         self._sample_init_state(env_ids_tensor)
+        self.invalidate_step_cache()
         
         # Record new reset information
         self.last_reset_timestep[env_ids] = self.time_steps[env_ids]
@@ -1522,11 +1547,12 @@ class MotionCommand(CommandTerm):
             self.generated_command_buffer['action'][env_ids_tensor] = 0.0
             self._generator_chunk_step[env_ids_tensor] = 0
             self._generator_needs_reset[env_ids_tensor] = True
+        self.invalidate_step_cache()
 
     def _update_target_visualization(self):
         """Update visualization markers for random targets."""
-        
-        # Update the frame marker to display the target pose
+        if self.target_visualizer is None:
+            return
         self.target_visualizer.visualize(
             translations=self.obj_target_pos_w,
             orientations=self.obj_target_quat_w
@@ -1624,6 +1650,7 @@ class MotionCommand(CommandTerm):
         # Done before Stage 2 snapshot so candidate_time_steps matches the post-step robot/object state.
         stepped_mask = self._env.episode_length_buf > 0
         self.time_steps[stepped_mask] += 1
+        self.invalidate_step_cache()
 
         # Stage 2: save candidate snapshots k steps before the validation step and start recording trajectories
         if (self.count % update_interval == update_interval - self.validation_k) and self.count > (warmup_steps - self.validation_k):
@@ -1719,6 +1746,28 @@ class MotionCommand(CommandTerm):
             )
 
 
+    def get_step_cache(self) -> dict[Any, Any]:
+        """Return per-step cache auto-invalidated on step advance or reset/timestep mutation."""
+        token = (int(getattr(self._env, "common_step_counter", 0)), self._cache_epoch)
+        if token != self._cache_token:
+            self._step_cache.clear()
+            self._cache_token = token
+        return self._step_cache
+
+    def invalidate_step_cache(self) -> None:
+        """Invalidate cached per-step motion/sim slices after state or timestep changes."""
+        self._cache_epoch += 1
+        self._step_cache.clear()
+
+    def get_robot_anchor_inv_rot_mat(self) -> torch.Tensor:
+        """Cached 3x3 world-to-robot-anchor rotation matrix for velocity transforms."""
+        cache = self.get_step_cache()
+        mat = cache.get("robot_anchor_inv_rot_mat")
+        if mat is None:
+            mat = matrix_from_quat(quat_inv(self.robot_anchor_quat_w))
+            cache["robot_anchor_inv_rot_mat"] = mat
+        return mat
+
     @property
     def active_teacher_motion(self) -> MotionLoader:
         """Return teacher_motion when configured, otherwise fall back to student motion."""
@@ -1726,11 +1775,13 @@ class MotionCommand(CommandTerm):
 
     def get_future_index(self, future_frames=None, use_teacher: bool = False): # Indices used for the main data; clamps against active_teacher_motion when use_teacher=True.
         # Used for the teacher when training the refiner and for distillation, with length refiner_future_frames.
-        
-        if future_frames is None:
-            num_future_frames = self.cfg.future_frames
-        else:
-            num_future_frames = future_frames
+        num_future_frames = self.cfg.future_frames if future_frames is None else future_frames
+        cache = self.get_step_cache()
+        key = ("future_index", int(num_future_frames), bool(use_teacher))
+        cached = cache.get(key)
+        if cached is not None:
+            return cached
+
         # Get motion length for each env from the corresponding motion loader
         target_motion = self.active_teacher_motion if use_teacher else self.motion
         motion_lengths = target_motion.time_step_total_permotion[self.motion_id]  # (num_envs,)
@@ -1742,12 +1793,19 @@ class MotionCommand(CommandTerm):
         # Clamp to the valid range for each motion
         future_timesteps = future_timesteps.clamp(min=0).clamp_max(motion_lengths.unsqueeze(-1) - 1)
         batch_motion_ids = self.motion_id.unsqueeze(-1).expand(-1, num_future_frames)  # (num_envs, 5)
-        return (batch_motion_ids, future_timesteps)
+        res = (batch_motion_ids, future_timesteps)
+        cache[key] = res
+        return res
 
     @property
     def _clamped_time_steps(self) -> torch.Tensor:
-        max_steps = self.motion.time_step_total_permotion[self.motion_id] - 1
-        return self.time_steps.clamp(min=0).clamp_max(max_steps)
+        cache = self.get_step_cache()
+        ts = cache.get("_clamped_time_steps")
+        if ts is None:
+            max_steps = self.motion.time_step_total_permotion[self.motion_id] - 1
+            ts = self.time_steps.clamp(min=0).clamp_max(max_steps)
+            cache["_clamped_time_steps"] = ts
+        return ts
 
     @property
     def command(self) -> torch.Tensor: 
@@ -1824,7 +1882,12 @@ class MotionCommand(CommandTerm):
 
     @property
     def body_pos_w(self) -> torch.Tensor:
-        return self.motion.body_pos_w[self.motion_id, self._clamped_time_steps] + self._env.scene.env_origins[:, None, :]
+        cache = self.get_step_cache()
+        v = cache.get("body_pos_w")
+        if v is None:
+            v = self.motion.body_pos_w[self.motion_id, self._clamped_time_steps] + self._env.scene.env_origins[:, None, :]
+            cache["body_pos_w"] = v
+        return v
 
     @property
     def body_pos_w_future(self) -> torch.Tensor:
@@ -1835,7 +1898,12 @@ class MotionCommand(CommandTerm):
 
     @property
     def body_quat_w(self) -> torch.Tensor:
-        return self.motion.body_quat_w[self.motion_id, self._clamped_time_steps]
+        cache = self.get_step_cache()
+        v = cache.get("body_quat_w")
+        if v is None:
+            v = self.motion.body_quat_w[self.motion_id, self._clamped_time_steps]
+            cache["body_quat_w"] = v
+        return v
     
     @property
     def body_quat_w_future(self) -> torch.Tensor:
@@ -1845,15 +1913,30 @@ class MotionCommand(CommandTerm):
 
     @property
     def body_lin_vel_w(self) -> torch.Tensor:
-        return self.motion.body_lin_vel_w[self.motion_id, self._clamped_time_steps]
+        cache = self.get_step_cache()
+        v = cache.get("body_lin_vel_w")
+        if v is None:
+            v = self.motion.body_lin_vel_w[self.motion_id, self._clamped_time_steps]
+            cache["body_lin_vel_w"] = v
+        return v
 
     @property
     def body_ang_vel_w(self) -> torch.Tensor:
-        return self.motion.body_ang_vel_w[self.motion_id, self._clamped_time_steps]
+        cache = self.get_step_cache()
+        v = cache.get("body_ang_vel_w")
+        if v is None:
+            v = self.motion.body_ang_vel_w[self.motion_id, self._clamped_time_steps]
+            cache["body_ang_vel_w"] = v
+        return v
 
     @property
     def anchor_pos_w(self) -> torch.Tensor:
-        return self.motion.body_pos_w[self.motion_id, self._clamped_time_steps, self.motion_anchor_body_index] + self._env.scene.env_origins
+        cache = self.get_step_cache()
+        v = cache.get("anchor_pos_w")
+        if v is None:
+            v = self.motion.body_pos_w[self.motion_id, self._clamped_time_steps, self.motion_anchor_body_index] + self._env.scene.env_origins
+            cache["anchor_pos_w"] = v
+        return v
     
     @property
     def anchor_pos_w_final(self) -> torch.Tensor:
@@ -1862,7 +1945,12 @@ class MotionCommand(CommandTerm):
 
     @property
     def anchor_quat_w(self) -> torch.Tensor:
-        return self.motion.body_quat_w[self.motion_id, self._clamped_time_steps, self.motion_anchor_body_index]
+        cache = self.get_step_cache()
+        v = cache.get("anchor_quat_w")
+        if v is None:
+            v = self.motion.body_quat_w[self.motion_id, self._clamped_time_steps, self.motion_anchor_body_index]
+            cache["anchor_quat_w"] = v
+        return v
 
     @property
     def anchor_quat_w_final(self) -> torch.Tensor:
@@ -1930,11 +2018,21 @@ class MotionCommand(CommandTerm):
 
     @property
     def robot_body_pos_w(self) -> torch.Tensor:
-        return self.robot.data.body_pos_w[:, self.body_indexes]
+        cache = self.get_step_cache()
+        v = cache.get("robot_body_pos_w")
+        if v is None:
+            v = self.robot.data.body_pos_w[:, self.body_indexes]
+            cache["robot_body_pos_w"] = v
+        return v
 
     @property
     def robot_body_quat_w(self) -> torch.Tensor:
-        return self.robot.data.body_quat_w[:, self.body_indexes]
+        cache = self.get_step_cache()
+        v = cache.get("robot_body_quat_w")
+        if v is None:
+            v = self.robot.data.body_quat_w[:, self.body_indexes]
+            cache["robot_body_quat_w"] = v
+        return v
 
     @property
     def robot_body_lin_vel_w(self) -> torch.Tensor:
@@ -1946,11 +2044,21 @@ class MotionCommand(CommandTerm):
 
     @property
     def robot_anchor_pos_w(self) -> torch.Tensor:
-        return self.robot.data.body_pos_w[:, self.robot_anchor_body_index]
+        cache = self.get_step_cache()
+        v = cache.get("robot_anchor_pos_w")
+        if v is None:
+            v = self.robot.data.body_pos_w[:, self.robot_anchor_body_index]
+            cache["robot_anchor_pos_w"] = v
+        return v
 
     @property
     def robot_anchor_quat_w(self) -> torch.Tensor:
-        return self.robot.data.body_quat_w[:, self.robot_anchor_body_index]
+        cache = self.get_step_cache()
+        v = cache.get("robot_anchor_quat_w")
+        if v is None:
+            v = self.robot.data.body_quat_w[:, self.robot_anchor_body_index]
+            cache["robot_anchor_quat_w"] = v
+        return v
     
     @property
     def robot_base_quat_w(self) -> torch.Tensor:
@@ -2000,23 +2108,48 @@ class MotionCommand(CommandTerm):
 
     @property
     def obj_ref_pos_w(self) -> torch.Tensor:
-        return self.motion.obj_pos[self.motion_id, self._clamped_time_steps] + self._env.scene.env_origins
+        cache = self.get_step_cache()
+        v = cache.get("obj_ref_pos_w")
+        if v is None:
+            v = self.motion.obj_pos[self.motion_id, self._clamped_time_steps] + self._env.scene.env_origins
+            cache["obj_ref_pos_w"] = v
+        return v
     
     @property
     def obj_ref_quat_w(self) -> torch.Tensor:
-        return self.motion.obj_quat[self.motion_id, self._clamped_time_steps]
+        cache = self.get_step_cache()
+        v = cache.get("obj_ref_quat_w")
+        if v is None:
+            v = self.motion.obj_quat[self.motion_id, self._clamped_time_steps]
+            cache["obj_ref_quat_w"] = v
+        return v
 
     @property
     def obj_ref_lin_vel_w(self) -> torch.Tensor:
-        return self.motion.obj_lin_vel[self.motion_id, self._clamped_time_steps]
+        cache = self.get_step_cache()
+        v = cache.get("obj_ref_lin_vel_w")
+        if v is None:
+            v = self.motion.obj_lin_vel[self.motion_id, self._clamped_time_steps]
+            cache["obj_ref_lin_vel_w"] = v
+        return v
 
     @property
     def obj_ref_ang_vel_w(self) -> torch.Tensor:
-        return self.motion.obj_ang_vel[self.motion_id, self._clamped_time_steps]
+        cache = self.get_step_cache()
+        v = cache.get("obj_ref_ang_vel_w")
+        if v is None:
+            v = self.motion.obj_ang_vel[self.motion_id, self._clamped_time_steps]
+            cache["obj_ref_ang_vel_w"] = v
+        return v
 
     @property
     def contact_label(self) -> torch.Tensor:
-        return self.motion.contact_label[self.motion_id, self._clamped_time_steps]
+        cache = self.get_step_cache()
+        v = cache.get("contact_label")
+        if v is None:
+            v = self.motion.contact_label[self.motion_id, self._clamped_time_steps]
+            cache["contact_label"] = v
+        return v
 
     @property
     def phase_id(self) -> torch.Tensor:
@@ -2085,5 +2218,8 @@ class MotionCommandCfg(CommandTermCfg):
 
     # Unified CarryBox: preserve complete-take fixed destination target across cropped windows
     use_fixed_take_target: bool = False
+    # Optional failure-weighted adaptive motion sampling (70% hard-clip focus + 30% uniform floor)
+    enable_adaptive_motion_sampling: bool = False
+    adaptive_motion_uniform_ratio: float = 0.30
     
     

@@ -238,6 +238,10 @@ def main() -> None:
         train_env["CUDA_VISIBLE_DEVICES"] = ",".join(gpu_id_list[:num_gpus])
         rollout_env = dict(os.environ)
         rollout_env["CUDA_VISIBLE_DEVICES"] = gpu_id_list[0]
+    if num_gpus > 1:
+        train_env = dict(os.environ) if train_env is None else train_env
+        train_env.setdefault("NCCL_P2P_DISABLE", "1")
+        train_env.setdefault("NCCL_IB_DISABLE", "1")
 
     repo_root = Path(__file__).resolve().parents[2]
     work_dir = Path(args.work_dir).resolve()

@@ -12,6 +12,8 @@ EXP_NAME=${2:-$CURRENT_TIME}
 NUM_GPUS=${NUM_GPUS:-1}
 
 if [ "${NUM_GPUS}" -gt 1 ]; then
+    export NCCL_P2P_DISABLE="${NCCL_P2P_DISABLE:-1}"
+    export NCCL_IB_DISABLE="${NCCL_IB_DISABLE:-1}"
     RL_LAUNCHER=(torchrun --standalone --nnodes=1 --nproc_per_node="${NUM_GPUS}")
     RL_DIST_FLAG=(--distributed)
     IL_LAUNCHER=(torchrun --standalone --nnodes=1 --nproc_per_node="${NUM_GPUS}")

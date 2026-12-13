@@ -13,7 +13,14 @@ if TYPE_CHECKING:
 
 
 def _get_body_indexes(command: MotionCommand, body_names: list[str] | None) -> list[int]:
-    return [i for i, name in enumerate(command.cfg.body_names) if (body_names is None) or (name in body_names)]
+    key = tuple(body_names) if body_names is not None else None
+    cache = getattr(command, "_body_index_cache", None)
+    if cache is not None and key in cache:
+        return cache[key]
+    idxs = [i for i, name in enumerate(command.cfg.body_names) if (body_names is None) or (name in body_names)]
+    if cache is not None:
+        cache[key] = idxs
+    return idxs
 
 
 def motion_global_anchor_position_error_exp(env: ManagerBasedRLEnv, command_name: str, std: float) -> torch.Tensor:
@@ -94,46 +101,38 @@ def motion_global_obj_angular_velocity_error_exp(env: ManagerBasedRLEnv, command
     return torch.exp(-error / std**2)
 
 
+def _get_obj2body_transforms(command: MotionCommand):
+    cache = command.get_step_cache()
+    res = cache.get("rew_obj2body")
+    if res is None:
+        num_bodies = len(command.cfg.body_names)
+        obj2body_pos, obj2body_ori = subtract_frame_transforms(
+            command.robot_body_pos_w,
+            command.robot_body_quat_w,
+            command.obj_pos_w[:, None, :].repeat(1, num_bodies, 1),
+            command.obj_quat_w[:, None, :].repeat(1, num_bodies, 1),
+        )
+        ref_obj2body_pos, ref_obj2body_ori = subtract_frame_transforms(
+            command.body_pos_w,
+            command.body_quat_w,
+            command.obj_ref_pos_w[:, None, :].repeat(1, num_bodies, 1),
+            command.obj_ref_quat_w[:, None, :].repeat(1, num_bodies, 1),
+        )
+        res = (obj2body_pos, obj2body_ori, ref_obj2body_pos, ref_obj2body_ori)
+        cache["rew_obj2body"] = res
+    return res
+
+
 def obj2body_pos_error_exp(env: ManagerBasedRLEnv, command_name: str, std: float) -> torch.Tensor:
     command: MotionCommand = env.command_manager.get_term(command_name)
-
-    num_bodies = len(command.cfg.body_names)
-    obj2body_pos, _ = subtract_frame_transforms(
-        command.robot_body_pos_w,
-        command.robot_body_quat_w,
-        command.obj_pos_w[:, None, :].repeat(1, num_bodies, 1),
-        command.obj_quat_w[:, None, :].repeat(1, num_bodies, 1),
-    )
-
-    ref_obj2body_pos, _ = subtract_frame_transforms(
-        command.body_pos_w,
-        command.body_quat_w,
-        command.obj_ref_pos_w[:, None, :].repeat(1, num_bodies, 1),
-        command.obj_ref_quat_w[:, None, :].repeat(1, num_bodies, 1),
-    )
-
+    obj2body_pos, _, ref_obj2body_pos, _ = _get_obj2body_transforms(command)
     error = torch.mean(torch.sum(torch.square(obj2body_pos - ref_obj2body_pos), dim=-1), dim=-1)
     return torch.exp(-error / std**2)
 
 
 def obj2body_ori_error_exp(env: ManagerBasedRLEnv, command_name: str, std: float) -> torch.Tensor:
     command: MotionCommand = env.command_manager.get_term(command_name)
-
-    num_bodies = len(command.cfg.body_names)
-    _, obj2body_ori = subtract_frame_transforms(
-        command.robot_body_pos_w,
-        command.robot_body_quat_w,
-        command.obj_pos_w[:, None, :].repeat(1, num_bodies, 1),
-        command.obj_quat_w[:, None, :].repeat(1, num_bodies, 1),
-    )
-
-    _, ref_obj2body_ori = subtract_frame_transforms(
-        command.body_pos_w,
-        command.body_quat_w,
-        command.obj_ref_pos_w[:, None, :].repeat(1, num_bodies, 1),
-        command.obj_ref_quat_w[:, None, :].repeat(1, num_bodies, 1),
-    )
-
+    _, obj2body_ori, _, ref_obj2body_ori = _get_obj2body_transforms(command)
     error = torch.mean((quat_error_magnitude(obj2body_ori, ref_obj2body_ori) ** 2), dim=-1)
     return torch.exp(-error / std**2)
 
