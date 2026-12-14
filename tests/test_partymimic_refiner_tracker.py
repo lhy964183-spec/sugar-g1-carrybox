@@ -433,27 +433,28 @@ def test_4_pipeline_dry_run(tmp_dir: pathlib.Path) -> None:
 
 def test_5_p1_upper_limb_anti_jitter_regularization() -> None:
     cfg = SuperMimicTrainCfg()
-    assert abs(cfg.arm_explore_std_init - 0.15) < 1e-6
-    assert abs(cfg.residual_rate_weight - 0.12) < 1e-6
-    assert abs(cfg.residual_jerk_weight - 0.15) < 1e-6
-    assert abs(cfg.palm_slip_weight - 0.60) < 1e-6
+    assert abs(cfg.arm_explore_std_init - 0.18) < 1e-6
+    assert abs(cfg.explore_std_final_scale - 0.22) < 1e-6
+    assert abs(cfg.residual_rate_weight - 0.07) < 1e-6
+    assert abs(cfg.residual_jerk_weight - 0.08) < 1e-6
+    assert abs(cfg.palm_slip_weight - 0.50) < 1e-6
 
     fk = FastTreeKinematics(device=DEVICE)
     task = SugarHOITask(fk, "Sugar-G129dof-CarryBoxUnified-Refiner", stage="refiner")
-    assert abs(task.palm_slip_weight - 0.60) < 1e-6
+    assert abs(task.palm_slip_weight - 0.50) < 1e-6
 
     expected_extra_rate = {
-        "left_elbow_joint": 3.0,
-        "left_shoulder_pitch_joint": 2.0,
+        "left_elbow_joint": 1.8,
+        "left_shoulder_pitch_joint": 1.4,
         "left_wrist_roll_joint": 1.5,
         "left_wrist_pitch_joint": 1.5,
         "left_ankle_roll_joint": 1.2,
         "left_hip_pitch_joint": 0.0,
     }
     expected_res_smooth = {
-        "left_elbow_joint": 2.5,
-        "left_shoulder_pitch_joint": 2.0,
-        "left_wrist_roll_joint": 1.5,
+        "left_elbow_joint": 1.6,
+        "left_shoulder_pitch_joint": 1.35,
+        "left_wrist_roll_joint": 1.25,
         "left_wrist_pitch_joint": 1.0,
         "left_ankle_roll_joint": 1.0,
         "left_hip_pitch_joint": 1.0,
@@ -496,11 +497,142 @@ def test_5_p1_upper_limb_anti_jitter_regularization() -> None:
     assert torch.max(torch.abs(r_no_img_1 - r_no_img_0)).item() == 0.0, "imagination_shaping=False reward altered!"
     assert (r_img_0 - r_img_1).min().item() > 1e-4, "extra_rate_weights did not penalize elbow jump!"
 
+    # Verify anisotropic box-frame palm lock: +4 cm vertical Z box shift incurs strictly larger
+    # reward drop than +4 cm lateral Y shift during contact (c_label=1.0), while imagination_shaping=False
+    # stays invariant to extra_rate/palm shaping differences.
+    from sugar_rl.supermimic.hoi_task import RefFrame
+
+    ref_c1 = RefFrame(
+        joint_pos=ref_cur.joint_pos,
+        joint_vel=ref_cur.joint_vel,
+        body_pos_w=ref_cur.body_pos_w,
+        body_quat_w=ref_cur.body_quat_w,
+        body_lin_vel_w=ref_cur.body_lin_vel_w,
+        body_ang_vel_w=ref_cur.body_ang_vel_w,
+        obj_pos_w=ref_cur.obj_pos_w,
+        obj_quat_w=ref_cur.obj_quat_w,
+        obj_lin_vel_w=ref_cur.obj_lin_vel_w,
+        obj_ang_vel_w=ref_cur.obj_ang_vel_w,
+        contact_label=torch.ones_like(ref_cur.contact_label),
+    )
+    s_aligned = SugarHOITask.pack_state(
+        ref_c1.body_pos_w[:, 0],
+        ref_c1.body_quat_w[:, 0],
+        ref_c1.joint_pos,
+        ref_c1.body_lin_vel_w[:, 0],
+        ref_c1.body_ang_vel_w[:, 0],
+        ref_c1.joint_vel,
+        ref_c1.obj_pos_w,
+        ref_c1.obj_quat_w,
+        ref_c1.obj_lin_vel_w,
+        ref_c1.obj_ang_vel_w,
+    )
+    s_shift_y = s_aligned.clone()
+    s_shift_y[:, 72] = s_shift_y[:, 72] + 0.04
+    s_shift_z = s_aligned.clone()
+    s_shift_z[:, 73] = s_shift_z[:, 73] + 0.04
+
+    r_base_no, _, _ = bridge.task.compute_reward_and_termination(
+        s_aligned, s_aligned, prev_a, prev_a, ref_cur=ref_c1, imagination_shaping=False
+    )
+    r_dy_no, _, _ = bridge.task.compute_reward_and_termination(
+        s_shift_y, s_shift_y, prev_a, prev_a, ref_cur=ref_c1, imagination_shaping=False
+    )
+    r_base_img, _, _ = bridge.task.compute_reward_and_termination(
+        s_aligned, s_aligned, prev_a, prev_a, ref_cur=ref_c1, imagination_shaping=True
+    )
+    r_dy_img, _, _ = bridge.task.compute_reward_and_termination(
+        s_shift_y, s_shift_y, prev_a, prev_a, ref_cur=ref_c1, imagination_shaping=True
+    )
+    r_dz_img, _, _ = bridge.task.compute_reward_and_termination(
+        s_shift_z, s_shift_z, prev_a, prev_a, ref_cur=ref_c1, imagination_shaping=True
+    )
+    drop_y = (r_base_img - r_dy_img).mean().item()
+    drop_z = (r_base_img - r_dz_img).mean().item()
+    assert torch.isfinite(r_base_no).all() and torch.isfinite(r_dy_no).all()
+    assert drop_z > drop_y > 0.0, f"Expected vertical Z palm penalty > Y pinch penalty, got Z={drop_z:.6f}, Y={drop_y:.6f}"
+
+    # Verify reference-acceleration-exempt `step_res_jerk` in SuperMimicTrainer._img_step_core:
+    # when policy tracks ref_da accurately across steps with nonzero reference acceleration, jerk_diff == 0.
+    with tempfile.TemporaryDirectory() as j_tmp:
+        j_cfg = SuperMimicTrainCfg(
+            steps_per_env=8,
+            replay_capacity=16,
+            wm_hidden_dims=(64, 64),
+            policy_arch="mlp",
+            policy_hidden_dims=(64, 32),
+            save_interval=2,
+            enable_tensorboard=False,
+            compile_models=False,
+        )
+        j_trainer = SuperMimicTrainer(bridge, log_dir=pathlib.Path(j_tmp), cfg=j_cfg)
+
+        class _RefStepPolicy(nn.Module):
+            use_ref_residual = False
+
+            def __init__(self, a_scale: torch.Tensor):
+                super().__init__()
+                self.a_scale = a_scale
+                self.step_vel = torch.zeros(2, 29, device=a_scale.device)
+                self.cur_res = torch.zeros(2, 29, device=a_scale.device)
+
+            def forward_mean_and_residual(self, _obs, update_rms: bool = False):
+                self.cur_res = self.cur_res + (self.step_vel * 0.02) / self.a_scale.clamp_min(1e-4).unsqueeze(0)
+                return self.cur_res, self.cur_res
+
+        ref_pol = _RefStepPolicy(j_trainer._learner_fk.action_scale)
+        j_trainer._raw_policy = ref_pol
+        s_0 = bridge.state.clone()
+        fk_0 = j_trainer._learner_task.run_fk(s_0, with_quat=False, with_anchor_quat=False)
+        prev_a_j = torch.zeros(2, 29, device=DEVICE)
+        prev_res_j = torch.zeros(2, 29, device=DEVICE)
+        prev_rd_j = torch.zeros(2, 29, device=DEVICE)
+        air_j = torch.zeros(2, 2, device=DEVICE)
+        pfg_j = torch.ones(2, 2, device=DEVICE)
+        xi_j = bridge.extract_xi()
+        fut_jpos = ref_c1.joint_pos.unsqueeze(1).expand(-1, 8, -1)
+        fut_jvel = ref_c1.joint_vel.unsqueeze(1).expand(-1, 8, -1)
+        fut_anc_pos = ref_c1.body_pos_w[:, 7].unsqueeze(1).expand(-1, 8, -1)
+        fut_anc_quat = ref_c1.body_quat_w[:, 7].unsqueeze(1).expand(-1, 8, -1)
+        fut_obj_pos = ref_c1.obj_pos_w.unsqueeze(1).expand(-1, 8, -1)
+        fut_obj_quat = ref_c1.obj_quat_w.unsqueeze(1).expand(-1, 8, -1)
+        fut_obj_v = ref_c1.obj_lin_vel_w.unsqueeze(1).expand(-1, 8, -1)
+        fut_obj_w = ref_c1.obj_ang_vel_w.unsqueeze(1).expand(-1, 8, -1)
+
+        fk_tpos, fk_tmat = fk_0.tracked_pos_w, fk_0.tracked_rotmat_w
+        fk_tvel, fk_tang = fk_0.tracked_lin_vel_w, fk_0.tracked_ang_vel_w
+        fk_cpos, fk_cvel = fk_0.contact_pos_w, fk_0.contact_lin_vel_w
+        fk_rmat = fk_0.root_rotmat_w
+
+        jerk_vals = []
+        rate_vals = []
+        for tau, vel_scale in enumerate((0.5, 1.0, 2.0)):  # nonzero reference acceleration between tau=1 and tau=2
+            step_jvel = torch.full_like(ref_c1.joint_vel, vel_scale)
+            ref_pol.step_vel = step_jvel
+            out_step = j_trainer._img_step_core(
+                s_0, prev_a_j, fk_tpos, fk_tmat, fk_tvel, fk_tang, fk_cpos, fk_cvel, fk_rmat,
+                prev_res_j, prev_rd_j,
+                j_trainer._learner_one_scalar if tau == 0 else j_trainer._learner_zero_scalar,
+                j_trainer._learner_one_scalar if tau >= 2 else j_trainer._learner_zero_scalar,
+                air_j, pfg_j, torch.full((2,), tau, dtype=torch.long, device=DEVICE), xi_j,
+                ref_c1.joint_pos, step_jvel,
+                ref_c1.body_pos_w, ref_c1.body_quat_w, None, ref_c1.body_lin_vel_w, ref_c1.body_ang_vel_w,
+                ref_c1.obj_pos_w, ref_c1.obj_quat_w, ref_c1.obj_lin_vel_w, ref_c1.obj_ang_vel_w,
+                ref_c1.contact_label, None, None, None,
+                fut_jpos, fut_jvel, fut_anc_pos, fut_anc_quat, fut_obj_pos, fut_obj_quat, fut_obj_v, fut_obj_w,
+                skip_step_reward=True,
+            )
+            prev_a_j, prev_res_j, prev_rd_j = out_step[9], out_step[10], out_step[11]
+            rate_vals.append(float(out_step[17].max().item()))
+            jerk_vals.append(float(out_step[18].max().item()))
+        assert rate_vals[1] < 1e-10 and rate_vals[2] < 1e-10, f"Expected zero rate_diff along ref vel, got {rate_vals}"
+        assert jerk_vals[2] < 1e-10, f"Expected zero step_res_jerk along ref acc, got {jerk_vals}"
+
     # Verify .to(cpu) moves _res_smooth_joint_weights cleanly for 2-GPU pipeline transfer
     task.to("cpu")
     assert task._res_smooth_joint_weights.device.type == "cpu"
 
-    print("[PASS] Test 5: P1 upper-limb anti-jitter weights, defaults, parity, and .to(device) verified")
+    print("[PASS] Test 5: P1 anti-jitter + vertical palm lock + ref-acc-exempt jerk + .to(device) verified")
 
 
 def main() -> None:

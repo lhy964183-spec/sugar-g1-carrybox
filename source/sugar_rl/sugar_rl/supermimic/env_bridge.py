@@ -213,7 +213,10 @@ class MotionReferenceAdapter:
         self.anc_pg_z_ref: Tensor | None = None
 
         if anchor_only and hasattr(motion_loader, "_body_pos_w") and hasattr(motion_loader, "_body_indexes"):
-            raw_anc_idx = int(motion_loader._body_indexes[anchor_body_idx])
+            if motion_loader._body_pos_w.shape[2] == len(motion_loader._body_indexes):
+                raw_anc_idx = int(anchor_body_idx)
+            else:
+                raw_anc_idx = int(motion_loader._body_indexes[anchor_body_idx])
             self.body_pos_w: Tensor | None = None
             self.body_quat_w: Tensor | None = None
             self.body_lin_vel_w: Tensor | None = None

@@ -180,26 +180,16 @@ def subtract_frame_transforms(
 
 
 def sugar_anchor_vel_rotmat(anchor_quat_w: Tensor) -> Tensor:
-    """Exact reproduction of SUGAR's `observations.py` velocity projection matrix.
+    """World-to-robot-anchor rotation matrix matching `MotionCommand.get_robot_anchor_inv_rot_mat()`.
 
-    In `observations.py` (lines 118-121, 531-539), SUGAR computes:
-        quat_inv = robot_anchor_quat_w.clone()
-        quat_inv[:, :3] = -quat_inv[:, :3]
-        rot_mat = matrix_from_quat(quat_inv)
-    Reproducing this identically guarantees zero discrepancy between IsaacLab's
-    `PrivilegedCfg` / `TeacherCfg` observations and world-model imagination observations.
+    Computes `matrix_from_quat(quat_inv(robot_anchor_quat_w))` (= `R_anchor^T`).
     """
-    q_quirk = torch.cat([-anchor_quat_w[..., :3], anchor_quat_w[..., 3:]], dim=-1)
-    return quat_to_rotmat(q_quirk)
+    return quat_to_rotmat(quat_conj(anchor_quat_w))
 
 
 def sugar_anchor_vel_rotmat_from_mat(anchor_rotmat_w: Tensor) -> Tensor:
-    """Exact quaternion-free algebraic identity for `sugar_anchor_vel_rotmat`: `D @ R_anchor^T @ D`, `D = diag(1, 1, -1)`."""
-    Rt = anchor_rotmat_w.transpose(-1, -2)
-    r0 = torch.cat([Rt[..., 0, :2], -Rt[..., 0, 2:3]], dim=-1)
-    r1 = torch.cat([Rt[..., 1, :2], -Rt[..., 1, 2:3]], dim=-1)
-    r2 = torch.cat([-Rt[..., 2, :2], Rt[..., 2, 2:3]], dim=-1)
-    return torch.stack([r0, r1, r2], dim=-2)
+    """Exact matrix inverse `R_anchor^T` matching `sugar_anchor_vel_rotmat`."""
+    return anchor_rotmat_w.transpose(-1, -2)
 
 
 def axis_angle_to_quat(aa: Tensor) -> Tensor:

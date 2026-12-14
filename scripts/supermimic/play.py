@@ -153,6 +153,7 @@ def main() -> None:
         print(f"[SuperMimic Play] Sim2Real causal actuator delay enabled: p_20ms={p_d1:.2f}, p_40ms={p_d2:.2f}")
 
     timestep = 0
+    clean_exit = False
     try:
         while simulation_app.is_running():
             start_time = time.time()
@@ -183,19 +184,36 @@ def main() -> None:
                         prev2_act[done_env] = rst_act
                 obs_pol = obs_dict["policy"]
 
+            unwrapped_env = env.unwrapped
+            if hasattr(unwrapped_env, "command_manager") and "motion" in unwrapped_env.command_manager.active_terms:
+                motion_cmd = unwrapped_env.command_manager.get_term("motion")
+                if getattr(motion_cmd, "rollout_finished", False):
+                    print("[SuperMimic Play] Motion rollout finished cleanly.", flush=True)
+                    clean_exit = True
+                    break
+
             if args_cli.video:
                 timestep += 1
                 if timestep >= args_cli.video_length:
                     print(f"[SuperMimic Play] Finished recording {timestep} video steps.")
+                    clean_exit = True
                     break
 
             sleep_time = dt - (time.time() - start_time)
             if args_cli.real_time and sleep_time > 0:
                 time.sleep(sleep_time)
+        else:
+            clean_exit = True
     except SystemExit as exit_exc:
         # `MotionCommand` raises SystemExit once all rollout trajectories have been saved cleanly
-        print(f"[SuperMimic Play] Rollout completed cleanly: {exit_exc}")
+        print(f"[SuperMimic Play] Rollout completed cleanly: {exit_exc}", flush=True)
+        clean_exit = True
     finally:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        if clean_exit and getattr(args_cli, "headless", False) and not getattr(args_cli, "video", False):
+            print("[SuperMimic Play] Rollout/play finished cleanly; exiting headless process.", flush=True)
+            os._exit(0)
         env.close()
 
 

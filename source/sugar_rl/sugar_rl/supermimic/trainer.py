@@ -84,16 +84,16 @@ class SuperMimicTrainCfg:
     legs_use_residual: bool = False                  # Keep leg balance completely free of reference joint bias
     init_noise_std: float = 0.20
     leg_explore_std_init: float = 0.12
-    arm_explore_std_init: float = 0.15
+    arm_explore_std_init: float = 0.18
     explore_std_scale: float = 1.0                   # Global multiplier (<1.0 for low-noise fine-tuning)
-    explore_std_final_scale: float = 0.05            # Anneal collection noise low to avoid late noise-reliance
+    explore_std_final_scale: float = 0.22            # Keep healthy late exploration for 1000-iter Refiner & 2000-iter Tracker runs
     imagination_horizon: int = 32                    # H=32 step differentiable imagination rollout
     imag_microbatches: int = 1                       # Split `policy_batch_size` into M microbatches for VRAM budget
     policy_updates_per_iter: int = 8
     policy_batch_size: int = 2048
     frontier_sample_frac: float = 0.40               # 40% imagination starts prioritize highest reached trajectory steps
-    residual_rate_weight: float = 0.12               # 1st-order action smoothness weight (reference-velocity exempt)
-    residual_jerk_weight: float = 0.15               # 2nd-order action jerk smoothness weight
+    residual_rate_weight: float = 0.07               # 1st-order action smoothness weight (reference-velocity exempt)
+    residual_jerk_weight: float = 0.08               # 2nd-order action jerk smoothness weight (reference-acc exempt)
     torso_sway_weight: float = 0.0                   # Extra local roll/pitch sway penalty in BPTT imagination
     stand_still_weight: float = 0.0                  # Anti-tiptoe foot-grounding & zero-vel stance penalty during static refs
     flat_feet_weight: float = 0.0                    # Stance foot sole roll/pitch alignment penalty against reference
@@ -101,7 +101,7 @@ class SuperMimicTrainCfg:
     action_delay2_prob: float = 0.0                  # Per-rollout prob of 2-step (40ms) causal action delay in Tracker BPTT
     delay_warmup_iters: int = 0                      # Linearly ramp causal delay probs over first N iters (0 = immediate)
     cmd_noise_scale: float = 1.0                     # Tracker 36-D command noise multiplier
-    palm_slip_weight: float = 0.60                   # Tangential palm-on-box zero-slip penalty weight during contact
+    palm_slip_weight: float = 0.50                   # Tangential palm-on-box zero-slip penalty weight during contact
     grav_bias_lim: float = 0.03                      # Episodic IMU projected-gravity tilt bias (+-0.03 ~ +-1.7 deg)
     cam_delay2_prob: float = 0.50                    # Per-rollout prob of 2-step (40ms) G1 onboard camera pose delay
     cam_delay3_prob: float = 0.35                    # Per-rollout prob of 3-step (60ms) G1 onboard camera pose delay
@@ -1486,7 +1486,7 @@ class SuperMimicTrainer:
         fk_cvel: Tensor,
         fk_rmat: Tensor,
         prev_res: Tensor,
-        prev2_res: Tensor,
+        prev_rate_diff: Tensor,
         step0_flag: Tensor,
         step_ge2_flag: Tensor,
         feet_air_cur: Tensor,
@@ -1718,9 +1718,10 @@ class SuperMimicTrainer:
             ref_da = (ref_jvel * l_task.step_dt) / l_fk.action_scale.clamp_min(1e-4).unsqueeze(0)
             rate_diff = (res_cur - prev_res) - ref_da
         j_smooth_w = l_task._res_smooth_joint_weights
+        jerk_diff = rate_diff - prev_rate_diff
         step_res_rate = (j_smooth_w * (rate_diff ** 2)).sum(dim=-1) * (1.0 - step0_flag)
-        step_res_jerk = (j_smooth_w * ((res_cur - 2.0 * prev_res + prev2_res) ** 2)).sum(dim=-1) * step_ge2_flag
-        next_prev2_res = prev_res
+        step_res_jerk = (j_smooth_w * (jerk_diff ** 2)).sum(dim=-1) * step_ge2_flag
+        next_prev_rate_diff = rate_diff * (1.0 - step0_flag)
         next_prev_res = res_cur * (1.0 - step0_flag) + res_cur.detach() * step0_flag
 
         # Causal 0/1/2-step (0/20/40ms) actuator delay: WM stays strictly Markovian on executed `a_exec`,
@@ -1821,7 +1822,7 @@ class SuperMimicTrainer:
             fk_next_scaled.root_rotmat_w,
             a_cur,
             next_prev_res,
-            next_prev2_res,
+            next_prev_rate_diff,
             next_feet_air_time,
             curr_feet_gnd,
             r_step,
@@ -2190,7 +2191,7 @@ class SuperMimicTrainer:
                     discount_weight = torch.ones(B, dtype=torch.float32, device=ldev)
                     step_obj_rew_sum = torch.zeros((), dtype=torch.float32, device=ldev)
                     prev_res = torch.zeros_like(prev_a)
-                    prev2_res = torch.zeros_like(prev_a)
+                    prev_rate_diff = torch.zeros_like(prev_a)
 
                     if self.cfg.on_manifold_critic:
                         crit_obs_seq = torch.empty((H, B, PRIVILEGED_OBS_DIM), dtype=torch.float32, device=ldev)
@@ -2451,7 +2452,7 @@ class SuperMimicTrainer:
                             fk_rmat,
                             prev_a,
                             prev_res,
-                            prev2_res,
+                            prev_rate_diff,
                             feet_air_cur,
                             prev_feet_gnd,
                             _unused_r,
@@ -2480,7 +2481,7 @@ class SuperMimicTrainer:
                             fk_cvel,
                             fk_rmat,
                             prev_res,
-                            prev2_res,
+                            prev_rate_diff,
                             step0_flag,
                             step_ge2_flag,
                             feet_air_cur,
