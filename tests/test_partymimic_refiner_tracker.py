@@ -421,6 +421,78 @@ def test_4_pipeline_dry_run(tmp_dir: pathlib.Path) -> None:
     print("[PASS] Test 4: `run_sugar_baseline_pipeline.py --dry-run` (ppo / partymimic / mixed) verified")
 
 
+def test_5_p1_upper_limb_anti_jitter_regularization() -> None:
+    cfg = SuperMimicTrainCfg()
+    assert abs(cfg.arm_explore_std_init - 0.15) < 1e-6
+    assert abs(cfg.residual_rate_weight - 0.12) < 1e-6
+    assert abs(cfg.residual_jerk_weight - 0.15) < 1e-6
+    assert abs(cfg.palm_slip_weight - 0.60) < 1e-6
+
+    fk = FastTreeKinematics(device=DEVICE)
+    task = SugarHOITask(fk, "Sugar-G129dof-CarryBoxUnified-Refiner", stage="refiner")
+    assert abs(task.palm_slip_weight - 0.60) < 1e-6
+
+    expected_extra_rate = {
+        "left_elbow_joint": 3.0,
+        "left_shoulder_pitch_joint": 2.0,
+        "left_wrist_roll_joint": 1.5,
+        "left_wrist_pitch_joint": 1.5,
+        "left_ankle_roll_joint": 1.2,
+        "left_hip_pitch_joint": 0.0,
+    }
+    expected_res_smooth = {
+        "left_elbow_joint": 2.5,
+        "left_shoulder_pitch_joint": 2.0,
+        "left_wrist_roll_joint": 1.5,
+        "left_wrist_pitch_joint": 1.0,
+        "left_ankle_roll_joint": 1.0,
+        "left_hip_pitch_joint": 1.0,
+    }
+    for jname, exp_er in expected_extra_rate.items():
+        j_idx = fk.env_joint_names.index(jname)
+        assert abs(float(task._extra_rate_weights[0, j_idx].item()) - exp_er) < 1e-6, f"{jname} extra_rate mismatch"
+        assert abs(float(task._res_smooth_joint_weights[0, j_idx].item()) - expected_res_smooth[jname]) < 1e-6, (
+            f"{jname} res_smooth mismatch"
+        )
+
+    # Verify imagination_shaping=False parity (zeroing _extra_rate_weights must not change non-imagination reward),
+    # while imagination_shaping=True strictly penalizes an elbow action jump via _extra_rate_weights.
+    bridge = _SyntheticUnifiedBridge(stage="refiner", num_envs=2, device=DEVICE)
+    ref_cur = bridge.motion_ref.get_frame(bridge.m_ids, bridge.t_steps)
+    elb_idx = fk.env_joint_names.index("left_elbow_joint")
+    hip_idx = fk.env_joint_names.index("left_hip_pitch_joint")
+    prev_a = torch.zeros(2, 29, device=DEVICE)
+    cur_a = torch.zeros(2, 29, device=DEVICE)
+    cur_a[:, elb_idx] = 0.5
+    cur_a[:, hip_idx] = 0.5
+
+    r_no_img_1, _, _ = bridge.task.compute_reward_and_termination(
+        bridge.state, bridge.state, cur_a, prev_a, ref_cur=ref_cur, imagination_shaping=False
+    )
+    r_img_1, _, _ = bridge.task.compute_reward_and_termination(
+        bridge.state, bridge.state, cur_a, prev_a, ref_cur=ref_cur, imagination_shaping=True
+    )
+
+    saved_w = bridge.task._extra_rate_weights.clone()
+    bridge.task._extra_rate_weights.zero_()
+    r_no_img_0, _, _ = bridge.task.compute_reward_and_termination(
+        bridge.state, bridge.state, cur_a, prev_a, ref_cur=ref_cur, imagination_shaping=False
+    )
+    r_img_0, _, _ = bridge.task.compute_reward_and_termination(
+        bridge.state, bridge.state, cur_a, prev_a, ref_cur=ref_cur, imagination_shaping=True
+    )
+    bridge.task._extra_rate_weights.copy_(saved_w)
+
+    assert torch.max(torch.abs(r_no_img_1 - r_no_img_0)).item() == 0.0, "imagination_shaping=False reward altered!"
+    assert (r_img_0 - r_img_1).min().item() > 1e-4, "extra_rate_weights did not penalize elbow jump!"
+
+    # Verify .to(cpu) moves _res_smooth_joint_weights cleanly for 2-GPU pipeline transfer
+    task.to("cpu")
+    assert task._res_smooth_joint_weights.device.type == "cpu"
+
+    print("[PASS] Test 5: P1 upper-limb anti-jitter weights, defaults, parity, and .to(device) verified")
+
+
 def main() -> None:
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp = pathlib.Path(tmpdir)
@@ -428,7 +500,8 @@ def main() -> None:
         test_2_cross_format_teacher_distillation(tmp, pm_ref)
         test_3_mujoco_verify_policy_loader(pm_ref, pm_trk)
         test_4_pipeline_dry_run(tmp)
-    print("\nALL 4 PARTYMIMIC REFINER+TRACKER INTEGRATION TESTS PASSED!")
+    test_5_p1_upper_limb_anti_jitter_regularization()
+    print("\nALL 5 PARTYMIMIC REFINER+TRACKER INTEGRATION TESTS PASSED!")
 
 
 if __name__ == "__main__":

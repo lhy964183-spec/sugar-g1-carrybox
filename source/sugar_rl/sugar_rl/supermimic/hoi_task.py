@@ -277,7 +277,7 @@ class SugarHOITask:
         stand_still_weight: float = 0.0,
         flat_feet_weight: float = 0.0,
         cmd_noise_scale: float = 1.0,
-        palm_slip_weight: float = 0.35,
+        palm_slip_weight: float = 0.60,
     ) -> None:
         self.fk = fk
         self.profile = resolve_task_profile(task_name_or_id, stage=stage)
@@ -300,17 +300,36 @@ class SugarHOITask:
         )
         # Calibrated box-center offset from bilateral palm midpoint in box local frame `(-x_off, 0, -z_off)`
         self._box_center_from_palm_mid = torch.tensor([0.112, 0.0, 0.020], dtype=torch.float32, device=dev)
-        # Extra Sim2Real hardware protection weights on G1 parallel `ankle_roll` & 5 N*m `4010` wrist pitch/yaw motors
+        # Extra Sim2Real hardware protection & 5020 upper-limb scale-aware smoothness weights:
+        # 5020 shoulder/elbow have 5.89x larger `action_scale` (0.4386 rad) than 4010 wrists (0.0745 rad),
+        # so unscaled raw_action rate penalties leave elbow snaps ~86.6x under-regularized without arm weighting.
         extra_tau_w = [
             3.0 if ("ankle_roll" in jn or "wrist_pitch" in jn or "wrist_yaw" in jn) else 0.0
             for jn in fk.env_joint_names
         ]
         extra_rate_w = [
-            1.2 if ("ankle_roll" in jn) else (1.5 if ("wrist_pitch" in jn or "wrist_yaw" in jn) else 0.0)
+            3.0
+            if ("elbow" in jn)
+            else (
+                2.0
+                if ("shoulder" in jn)
+                else (
+                    1.5
+                    if ("wrist_roll" in jn or "wrist_pitch" in jn or "wrist_yaw" in jn)
+                    else (1.2 if ("ankle_roll" in jn) else 0.0)
+                )
+            )
+            for jn in fk.env_joint_names
+        ]
+        res_smooth_w = [
+            2.5
+            if ("elbow" in jn)
+            else (2.0 if ("shoulder" in jn) else (1.5 if ("wrist_roll" in jn) else 1.0))
             for jn in fk.env_joint_names
         ]
         self._extra_torque_weights = torch.tensor(extra_tau_w, dtype=torch.float32, device=dev).unsqueeze(0)
         self._extra_rate_weights = torch.tensor(extra_rate_w, dtype=torch.float32, device=dev).unsqueeze(0)
+        self._res_smooth_joint_weights = torch.tensor(res_smooth_w, dtype=torch.float32, device=dev).unsqueeze(0)
 
     def to(self, device: torch.device | str) -> "SugarHOITask":
         """Move all internal task constant buffers onto `device` (used by 2-GPU async pipeline)."""
@@ -319,6 +338,7 @@ class SugarHOITask:
         self._box_center_from_palm_mid = self._box_center_from_palm_mid.to(dev)
         self._extra_torque_weights = self._extra_torque_weights.to(dev)
         self._extra_rate_weights = self._extra_rate_weights.to(dev)
+        self._res_smooth_joint_weights = self._res_smooth_joint_weights.to(dev)
         return self
 
     # ------------------------------------------------------------------
@@ -1418,7 +1438,7 @@ class SugarHOITask:
                     1.2 * pen_lift + pen_flat + 1.5 * pen_fvel + pen_qd
                 )
             if self.profile.hoi_mode == "hands":
-                # PartyMimic pelvis-frame 5cm wrist kernel + 0.30rad orientation kernel (decouples leg/root errors from hands)
+                # PartyMimic pelvis-frame 6.5cm wrist kernel + 0.30rad orientation kernel (allows steady pinch bias)
                 R_ref_pelvis = (
                     ref_target.body_rotmat_w[:, 0]
                     if ref_target.body_rotmat_w is not None
@@ -1443,11 +1463,11 @@ class SugarHOITask:
                 err_wrist_pel_p = ((wp_rob_pel - wp_ref_pel) ** 2).sum(dim=-1).mean(dim=-1)
                 err_wrist_pel_q = (rotmat_error_magnitude(wR_rob_pel, wR_ref_pel) ** 2).mean(dim=-1)
                 unscaled_reward = unscaled_reward + (
-                    0.30 * torch.exp(-err_wrist_pel_p / (0.05**2))
+                    0.30 * torch.exp(-err_wrist_pel_p / (0.065**2))
                     + 0.15 * torch.exp(-err_wrist_pel_q / (0.30**2))
                 )
 
-                # Focused inner rubber-palm position, orientation & zero-slip locking in object frame during contact
+                # Focused inner rubber-palm position (6.5cm headroom for steady squeeze), orientation & zero-slip locking
                 palm_off = self._palm_local_offset_from_wrist.unsqueeze(0)
                 wrist_r_w = mat_vec(fk_next.tracked_rotmat_w[:, [10, 13]], palm_off)
                 palm_w = fk_next.tracked_pos_w[:, [10, 13]] + wrist_r_w
@@ -1457,7 +1477,7 @@ class SugarHOITask:
                 err_palm_p = ((palm_in_obj - ref_palm_in_obj) ** 2).sum(dim=-1).mean(dim=-1)
                 err_palm_q = (rotmat_error_magnitude(o2b_R[:, [10, 13]], ref_o2b_R[:, [10, 13]]) ** 2).mean(dim=-1)
                 unscaled_reward = unscaled_reward + c_label * (
-                    0.65 * torch.exp(-err_palm_p / (0.045**2)) + 0.25 * torch.exp(-err_palm_q / (0.32**2))
+                    0.65 * torch.exp(-err_palm_p / (0.065**2)) + 0.25 * torch.exp(-err_palm_q / (0.32**2))
                 )
                 if self.palm_slip_weight > 0.0:
                     # Penalize tangential palm-on-box slip velocity (especially vertical Z slip/re-grasping chatter!)

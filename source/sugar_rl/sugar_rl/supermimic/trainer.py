@@ -84,7 +84,7 @@ class SuperMimicTrainCfg:
     legs_use_residual: bool = False                  # Keep leg balance completely free of reference joint bias
     init_noise_std: float = 0.20
     leg_explore_std_init: float = 0.12
-    arm_explore_std_init: float = 0.30
+    arm_explore_std_init: float = 0.15
     explore_std_scale: float = 1.0                   # Global multiplier (<1.0 for low-noise fine-tuning)
     explore_std_final_scale: float = 0.05            # Anneal collection noise low to avoid late noise-reliance
     imagination_horizon: int = 32                    # H=32 step differentiable imagination rollout
@@ -92,8 +92,8 @@ class SuperMimicTrainCfg:
     policy_updates_per_iter: int = 8
     policy_batch_size: int = 2048
     frontier_sample_frac: float = 0.40               # 40% imagination starts prioritize highest reached trajectory steps
-    residual_rate_weight: float = 0.05               # Mild 1st-order action smoothness weight (reference-velocity exempt)
-    residual_jerk_weight: float = 0.05               # Mild 2nd-order action jerk smoothness weight
+    residual_rate_weight: float = 0.12               # 1st-order action smoothness weight (reference-velocity exempt)
+    residual_jerk_weight: float = 0.15               # 2nd-order action jerk smoothness weight
     torso_sway_weight: float = 0.0                   # Extra local roll/pitch sway penalty in BPTT imagination
     stand_still_weight: float = 0.0                  # Anti-tiptoe foot-grounding & zero-vel stance penalty during static refs
     flat_feet_weight: float = 0.0                    # Stance foot sole roll/pitch alignment penalty against reference
@@ -101,7 +101,7 @@ class SuperMimicTrainCfg:
     action_delay2_prob: float = 0.0                  # Per-rollout prob of 2-step (40ms) causal action delay in Tracker BPTT
     delay_warmup_iters: int = 0                      # Linearly ramp causal delay probs over first N iters (0 = immediate)
     cmd_noise_scale: float = 1.0                     # Tracker 36-D command noise multiplier
-    palm_slip_weight: float = 0.35                   # Tangential palm-on-box zero-slip penalty weight during contact
+    palm_slip_weight: float = 0.60                   # Tangential palm-on-box zero-slip penalty weight during contact
     grav_bias_lim: float = 0.03                      # Episodic IMU projected-gravity tilt bias (+-0.03 ~ +-1.7 deg)
     cam_delay2_prob: float = 0.50                    # Per-rollout prob of 2-step (40ms) G1 onboard camera pose delay
     cam_delay3_prob: float = 0.35                    # Per-rollout prob of 3-step (60ms) G1 onboard camera pose delay
@@ -1717,8 +1717,9 @@ class SuperMimicTrainer:
             # PartyMimic `rate_ref`: when policy outputs full action, exempt the reference motion's joint velocity!
             ref_da = (ref_jvel * l_task.step_dt) / l_fk.action_scale.clamp_min(1e-4).unsqueeze(0)
             rate_diff = (res_cur - prev_res) - ref_da
-        step_res_rate = (rate_diff ** 2).sum(dim=-1) * (1.0 - step0_flag)
-        step_res_jerk = ((res_cur - 2.0 * prev_res + prev2_res) ** 2).sum(dim=-1) * step_ge2_flag
+        j_smooth_w = l_task._res_smooth_joint_weights
+        step_res_rate = (j_smooth_w * (rate_diff ** 2)).sum(dim=-1) * (1.0 - step0_flag)
+        step_res_jerk = (j_smooth_w * ((res_cur - 2.0 * prev_res + prev2_res) ** 2)).sum(dim=-1) * step_ge2_flag
         next_prev2_res = prev_res
         next_prev_res = res_cur * (1.0 - step0_flag) + res_cur.detach() * step0_flag
 

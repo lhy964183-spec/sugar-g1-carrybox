@@ -214,7 +214,7 @@ parser.add_argument(
 parser.add_argument(
     "--palm_slip_weight",
     type=float,
-    default=0.35,
+    default=0.60,
     help="Tangential palm-on-box zero-slip penalty weight during contact in BPTT (eliminates stick-slip re-grasping).",
 )
 parser.add_argument(
@@ -246,6 +246,12 @@ parser.add_argument(
     type=int,
     default=None,
     help="Initial iterations before enabling BPTT (defaults to 32 for scratch Refiner >=200 iters, else 8).",
+)
+parser.add_argument(
+    "--arm_explore_std_init",
+    type=float,
+    default=None,
+    help="Initial upper-limb exploration std (defaults to SuperMimicTrainCfg.arm_explore_std_init=0.15).",
 )
 parser.add_argument(
     "--explore_std_scale",
@@ -460,6 +466,11 @@ def main(env_cfg: ManagerBasedRLEnvCfg, _agent_cfg) -> None:
         actor_latent_dim=args_cli.actor_latent_dim,
         actor_hidden_dims=pol_dims,
         policy_hidden_dims=pol_dims,
+        arm_explore_std_init=(
+            args_cli.arm_explore_std_init
+            if args_cli.arm_explore_std_init is not None
+            else default_sm_cfg.arm_explore_std_init
+        ),
         explore_std_scale=args_cli.explore_std_scale,
         imagination_horizon=args_cli.horizon,
         imag_microbatches=max(1, int(args_cli.imag_microbatches)),
