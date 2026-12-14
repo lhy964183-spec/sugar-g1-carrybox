@@ -84,17 +84,30 @@ def build_teacher(checkpoint: dict, device) -> tuple[nn.Module, torch.Tensor]:
 
 
 class BCPPO(PPO):
-    def __init__(self, policy,teacher_ckpt=None, **kwargs):
+    def __init__(
+        self,
+        policy,
+        teacher_ckpt=None,
+        bc_only_steps=250,
+        critic_warmup_steps=500,
+        full_ppo_warmup_steps=1000,
+        **kwargs,
+    ):
         super().__init__(policy, **kwargs)
         if self.symmetry:
             raise NotImplementedError(
                 "BCPPO does not currently support symmetry data augmentation or mirror loss."
             )
-        
+
         self.distill_loss_coef = 1.0
-        self.bc_only_steps = 500
-        self.critic_warmup_steps = 1000
-        self.full_ppo_warmup_steps = 2000
+        self.bc_only_steps = int(bc_only_steps)
+        self.critic_warmup_steps = int(critic_warmup_steps)
+        self.full_ppo_warmup_steps = int(full_ppo_warmup_steps)
+        if not (0 <= self.bc_only_steps < self.critic_warmup_steps < self.full_ppo_warmup_steps):
+            raise ValueError(
+                f"Invalid BCPPO warmup milestones: bc_only_steps={self.bc_only_steps}, "
+                f"critic_warmup_steps={self.critic_warmup_steps}, full_ppo_warmup_steps={self.full_ppo_warmup_steps}"
+            )
 
         self.distill_loss_fn = nn.MSELoss()
         self.update_step = 0

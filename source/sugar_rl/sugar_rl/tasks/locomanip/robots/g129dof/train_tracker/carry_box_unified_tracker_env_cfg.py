@@ -38,6 +38,8 @@ class CommandsCfg(BaseCommandsCfg):
     def __post_init__(self):
         self.motion.use_fixed_take_target = True
         self.motion.enable_adaptive_motion_sampling = True
+        self.motion.pool_warmup_steps = 400 * 24
+        self.motion.pool_minref_steps = 1600 * 24
 
 
 @configclass

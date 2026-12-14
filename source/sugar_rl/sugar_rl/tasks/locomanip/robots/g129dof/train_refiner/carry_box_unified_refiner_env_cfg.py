@@ -38,11 +38,11 @@ class CommandsCfg(BaseCommandsCfg):
         self.motion.use_fixed_take_target = True
         # Progressive reference-state initialization: first 25% envs always start from t=0
         # (start_init_env_ratio=0.25), while remaining 75% practice all 5 stages (approach/grasp/
-        # lift/carry/place) from iter 0 and anneal toward rollout-pool states after 500 iters.
+        # lift/carry/place) from iter 0 and anneal toward rollout-pool states after 200 iters.
         self.motion.init_with_ref = True
         self.motion.enable_adaptive_motion_sampling = True
-        self.motion.pool_warmup_steps = 500 * 24
-        self.motion.pool_minref_steps = 3000 * 24
+        self.motion.pool_warmup_steps = 200 * 24
+        self.motion.pool_minref_steps = 800 * 24
         self.motion.pool_minref_ratio = 0.25
 
 

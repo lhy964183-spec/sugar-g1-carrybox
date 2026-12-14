@@ -234,8 +234,8 @@ def main() -> None:
     parser.add_argument("--work-dir", type=str, required=True)
     parser.add_argument("--num_envs", "--num-envs", dest="num_envs", type=int, default=4096)
     parser.add_argument("--rollout-envs", type=int, default=1000, help="Parallel envs for Refiner/Tracker rollout play.")
-    parser.add_argument("--max-iterations", type=int, default=20000)
-    parser.add_argument("--save-interval", "--interval", dest="save_interval", type=int, default=500)
+    parser.add_argument("--max-iterations", type=int, default=1000)
+    parser.add_argument("--save-interval", "--interval", dest="save_interval", type=int, default=200)
     parser.add_argument("--epochs", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--stages", type=str, default="refiner,tracker,generator")
@@ -308,8 +308,8 @@ def main() -> None:
     parser.add_argument(
         "--tracker-max-iterations",
         type=int,
-        default=0,
-        help="Optional Stage 2 Tracker iteration override (0 uses --max-iterations).",
+        default=2000,
+        help="Stage 2 Tracker iteration budget (default: 2000; pass 0 to inherit --max-iterations).",
     )
     parser.add_argument("--partymimic-horizon", type=int, default=32, help="PartyMimic WM BPTT horizon H.")
     parser.add_argument(
@@ -611,7 +611,7 @@ def main() -> None:
                 if meta.get("resumed_from"):
                     print(
                         f"[Baseline] Resuming Stage 2 tracker from {meta['resumed_from']} "
-                        f"(iter {meta['start_iteration']} -> {args.max_iterations}, teacher={refiner_ckpt})",
+                        f"(iter {meta['start_iteration']} -> {tracker_iters}, teacher={refiner_ckpt})",
                         flush=True,
                     )
                 else:
