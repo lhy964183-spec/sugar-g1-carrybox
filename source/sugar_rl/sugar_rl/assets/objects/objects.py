@@ -71,6 +71,17 @@ SMALLBOX_CFG = RigidObjectCfg(
 )
 
 
+def _spawn_usd_with_physics_material(prim_path: str, cfg: UsdFileCfg, translation=None, orientation=None, **kwargs):
+    """Spawn a USD rigid object and bind its calibrated `RigidBodyMaterialCfg`."""
+    prim = sim_utils.spawn_from_usd(prim_path, cfg, translation=translation, orientation=orientation, **kwargs)
+    mat_cfg = getattr(cfg, "_unified_physics_material", None)
+    if mat_cfg is not None:
+        mat_path = f"{prim_path}/physicsMaterial"
+        mat_cfg.func(mat_path, mat_cfg)
+        sim_utils.bind_physics_material(prim_path, mat_path)
+    return prim
+
+
 def make_unified_box_cfg(box_spec=None) -> RigidObjectCfg:
     """Build the calibrated Unified CarryBox rigid-object config from ``BoxSpec``.
 
@@ -103,6 +114,8 @@ def make_unified_box_cfg(box_spec=None) -> RigidObjectCfg:
             scale=(1.0, 1.0, 1.0),
             mass_props=sim_utils.MassPropertiesCfg(mass=float(spec.mass_kg)),
         )
+        spawn_cfg.func = _spawn_usd_with_physics_material
+        spawn_cfg._unified_physics_material = mat_cfg
     else:
         spawn_cfg = sim_utils.CuboidCfg(
             size=size_xyz,

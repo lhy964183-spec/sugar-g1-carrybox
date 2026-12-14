@@ -41,6 +41,19 @@ def _fmt4(vals: tuple[float, float, float, float]) -> str:
     return f"{vals[0]:.6f} {vals[1]:.6f} {vals[2]:.6f} {vals[3]:.6f}"
 
 
+def _resolve_box_mujoco_friction(box_spec: BoxSpec) -> tuple[float, float, float]:
+    """Resolve 3-tuple MuJoCo friction `(sliding, torsional, rolling)` from `BoxSpec`."""
+    mj_f = getattr(box_spec, "mujoco_friction", None)
+    if mj_f is not None and len(mj_f) == 3:
+        mu_slide, mu_tors, mu_roll = float(mj_f[0]), float(mj_f[1]), float(mj_f[2])
+    else:
+        mu_slide, mu_tors, mu_roll = float(box_spec.static_friction), 0.02, 0.001
+    # Respect explicit `static_friction` overrides when `mujoco_friction[0]` stays at default 0.8
+    if abs(float(box_spec.static_friction) - 0.8) > 1e-6 and abs(mu_slide - 0.8) <= 1e-6:
+        mu_slide = float(box_spec.static_friction)
+    return mu_slide, mu_tors, mu_roll
+
+
 def find_official_g1_mjcf(urdf_or_xml_hint: str | Path | None = None) -> Path | None:
     """Locate the official Unitree G1 29-DoF MJCF XML + STL meshes directory."""
     candidates: list[Path] = []
@@ -297,7 +310,7 @@ def _compose_official_g1_scene_xml(
                         "type": "box",
                         "pos": f"0.062 {-0.020 * sign:.4f} 0.004",
                         "size": "0.052 0.018 0.042",
-                        "friction": "1.1 0.005 0.0001",
+                        "friction": "0.95 0.020 0.0010",
                         "rgba": "0.16 0.16 0.18 0.0",
                         "group": "3",
                     },
@@ -353,7 +366,7 @@ def _compose_official_g1_scene_xml(
 
     hx, hy, hz = box_spec.half_extents
     ix, iy, iz = box_spec.inertia_diag
-    mu_slide = float(box_spec.static_friction)
+    mu_slide, mu_tors, mu_roll = _resolve_box_mujoco_friction(box_spec)
 
     # Invisible semantic site preserved for API compatibility
     ET.SubElement(
@@ -465,7 +478,9 @@ def _compose_official_g1_scene_xml(
             "type": "box",
             "size": f"{hx:.6f} {hy:.6f} {hz:.6f}",
             "material": "box_cardboard_mat",
-            "friction": f"{mu_slide:.4f} 0.0050 0.00010",
+            "priority": "1",
+            "condim": "4",
+            "friction": f"{mu_slide:.4f} {mu_tors:.5f} {mu_roll:.5f}",
         },
     )
 
@@ -526,7 +541,7 @@ def build_carrybox_mjcf_xml(
 
     # Procedural G1-proportioned fallback (only used if descriptions/robots/g1/ is absent)
     ix, iy, iz = box_spec.inertia_diag
-    mu_slide = float(box_spec.static_friction)
+    mu_slide, mu_tors, mu_roll = _resolve_box_mujoco_friction(box_spec)
     motor_lines = [
         f'    <motor name="act_{escape(jname)}" joint="{escape(jname)}" '
         f'ctrllimited="true" ctrlrange="{-DEFAULT_EFFORT_LIMIT_LIST[idx]:.3f} {DEFAULT_EFFORT_LIMIT_LIST[idx]:.3f}"/>'
@@ -559,7 +574,7 @@ def build_carrybox_mjcf_xml(
     <body name="carry_box" pos="{_fmt3(b_pos)}">
       <freejoint name="carry_box_free"/>
       <inertial pos="0 0 0" mass="{box_spec.mass_kg:.6f}" diaginertia="{ix:.6f} {iy:.6f} {iz:.6f}"/>
-      <geom name="carry_box_geom" type="box" size="{hx:.6f} {hy:.6f} {hz:.6f}" material="box_cardboard_mat" friction="{mu_slide:.4f} 0.0050 0.00010"/>
+      <geom name="carry_box_geom" type="box" size="{hx:.6f} {hy:.6f} {hz:.6f}" material="box_cardboard_mat" priority="1" condim="4" friction="{mu_slide:.4f} {mu_tors:.5f} {mu_roll:.5f}"/>
       <geom name="carry_box_top_tape" type="box" pos="0 0 {hz + 0.001:.6f}" size="{hx * 0.92:.6f} {hy * 0.22:.6f} 0.001" material="box_tape_mat" contype="0" conaffinity="0"/>
       <geom name="carry_box_front_badge" type="box" pos="{-(hx + 0.001):.6f} 0 0" size="0.001 {hy * 0.45:.6f} {hz * 0.30:.6f}" material="box_front_mat" contype="0" conaffinity="0"/>
     </body>
@@ -600,7 +615,7 @@ def build_carrybox_mjcf_xml(
                     <body name="left_wrist_roll_link" pos="0.100 0.00188791 -0.010"><joint name="left_wrist_roll_joint" axis="1 0 0" range="-1.97222 1.97222" armature="{arm[19]:.5f}"/><inertial pos="0.02 0 0" mass="0.085" diaginertia="0.0001 0.0001 0.0001"/>
                       <body name="left_wrist_pitch_link" pos="0.038 0.0 0.0"><joint name="left_wrist_pitch_joint" axis="0 1 0" range="-1.61443 1.61443" armature="{arm[20]:.5f}"/><inertial pos="0.02 0 0" mass="0.484" diaginertia="0.0004 0.0004 0.0002"/>
                         <body name="left_wrist_yaw_link" pos="0.046 0.0 0.0"><joint name="left_wrist_yaw_joint" axis="0 0 1" range="-1.61443 1.61443" armature="{arm[21]:.5f}"/><inertial pos="0.05 0 0" mass="0.25" diaginertia="0.0006 0.0005 0.0002"/>
-                          <body name="left_rubber_hand" pos="0.0415 0.003 0.0"><inertial pos="0.0536 -0.003 0.002" mass="0.17" diaginertia="0.00015 0.00028 0.00022"/><geom name="left_palm_geom" type="box" pos="0.062 -0.020 0.004" size="0.052 0.018 0.042" material="robot_dark_mat" friction="1.1 0.005 0.0001"/></body>
+                          <body name="left_rubber_hand" pos="0.0415 0.003 0.0"><inertial pos="0.0536 -0.003 0.002" mass="0.17" diaginertia="0.00015 0.00028 0.00022"/><geom name="left_palm_geom" type="box" pos="0.062 -0.020 0.004" size="0.052 0.018 0.042" material="robot_dark_mat" friction="0.95 0.020 0.0010"/></body>
                         </body>
                       </body>
                     </body>
@@ -615,7 +630,7 @@ def build_carrybox_mjcf_xml(
                     <body name="right_wrist_roll_link" pos="0.100 -0.00188791 -0.010"><joint name="right_wrist_roll_joint" axis="1 0 0" range="-1.97222 1.97222" armature="{arm[26]:.5f}"/><inertial pos="0.02 0 0" mass="0.085" diaginertia="0.0001 0.0001 0.0001"/>
                       <body name="right_wrist_pitch_link" pos="0.038 0.0 0.0"><joint name="right_wrist_pitch_joint" axis="0 1 0" range="-1.61443 1.61443" armature="{arm[27]:.5f}"/><inertial pos="0.02 0 0" mass="0.484" diaginertia="0.0004 0.0004 0.0002"/>
                         <body name="right_wrist_yaw_link" pos="0.046 0.0 0.0"><joint name="right_wrist_yaw_joint" axis="0 0 1" range="-1.61443 1.61443" armature="{arm[28]:.5f}"/><inertial pos="0.05 0 0" mass="0.25" diaginertia="0.0006 0.0005 0.0002"/>
-                          <body name="right_rubber_hand" pos="0.0415 -0.003 0.0"><inertial pos="0.0536 0.003 0.002" mass="0.17" diaginertia="0.00015 0.00028 0.00022"/><geom name="right_palm_geom" type="box" pos="0.062 0.020 0.004" size="0.052 0.018 0.042" material="robot_dark_mat" friction="1.1 0.005 0.0001"/></body>
+                          <body name="right_rubber_hand" pos="0.0415 -0.003 0.0"><inertial pos="0.0536 0.003 0.002" mass="0.17" diaginertia="0.00015 0.00028 0.00022"/><geom name="right_palm_geom" type="box" pos="0.062 0.020 0.004" size="0.052 0.018 0.042" material="robot_dark_mat" friction="0.95 0.020 0.0010"/></body>
                         </body>
                       </body>
                     </body>

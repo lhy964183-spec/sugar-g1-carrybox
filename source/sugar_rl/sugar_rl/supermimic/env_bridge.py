@@ -635,18 +635,20 @@ class SugarEnvBridge:
         elif term_names and "feet_air_time" not in cfg_map:
             self.profile.feet_air_time_weight = 0.0
 
-    def _resolve_foot_shape_indices(self, total_shapes: int) -> list[int]:
-        """Locate PhysX collision shape indices belonging to left/right `ankle_roll_link`."""
+    def _resolve_foot_shape_indices(self, total_shapes: int, include_hands: bool = False) -> list[int]:
+        """Locate PhysX collision shape indices belonging to feet (and rubber hands when `include_hands`)."""
         shapes_per_body = getattr(self.robot, "_num_shapes_per_body", None)
         if shapes_per_body is not None and sum(shapes_per_body) == total_shapes:
-            foot_indices: list[int] = []
+            contact_indices: list[int] = []
             cursor = 0
             for b_name, count in zip(self.robot.body_names, shapes_per_body):
-                if "ankle_roll" in b_name and count > 0:
-                    foot_indices.extend(range(cursor, cursor + count))
+                is_foot = "ankle_roll" in b_name
+                is_hand = include_hands and ("rubber_hand" in b_name)
+                if (is_foot or is_hand) and count > 0:
+                    contact_indices.extend(range(cursor, cursor + count))
                 cursor += count
-            if foot_indices:
-                return foot_indices
+            if contact_indices:
+                return contact_indices
         return list(range(total_shapes))
 
     @torch.no_grad()
@@ -664,9 +666,11 @@ class SugarEnvBridge:
 
         try:
             rob_mat = self.robot.root_physx_view.get_material_properties().to(self.device)
-            foot_shapes = self._resolve_foot_shape_indices(int(rob_mat.shape[1]))
-            xi[:, 0] = rob_mat[:, foot_shapes, 0].mean(dim=1)
-            xi[:, 1] = rob_mat[:, foot_shapes, 1].mean(dim=1)
+            contact_shapes = self._resolve_foot_shape_indices(
+                int(rob_mat.shape[1]), include_hands=(self.profile.hoi_mode == "hands")
+            )
+            xi[:, 0] = rob_mat[:, contact_shapes, 0].mean(dim=1)
+            xi[:, 1] = rob_mat[:, contact_shapes, 1].mean(dim=1)
         except Exception:
             pass
 

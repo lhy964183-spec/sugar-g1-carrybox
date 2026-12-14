@@ -7,6 +7,7 @@
   "carry_dist_m": 0.524,
   "carry_height_m": 0.791,
   "carry_lateral_m": 0.41,
+  "clamp_preload_m": 0.004,
   "clip_name": "data_0063_sub7_carrybox_v5",
   "feasible_ratio": 1.0,
   "fixed_target_pos": [

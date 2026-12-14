@@ -266,6 +266,7 @@ class BaseEventCfg:
             "dynamic_friction_range": (0.3, 1.2),
             "restitution_range": (0.0, 0.5),
             "num_buckets": 64,
+            "make_consistent": True,
         },
     )
     # # startup
@@ -278,6 +279,7 @@ class BaseEventCfg:
             "dynamic_friction_range": (0.2, 0.8),
             "restitution_range": (0.0, 0.5),
             "num_buckets": 64,
+            "make_consistent": True,
         },
     )
     obj_mass = EventTerm(

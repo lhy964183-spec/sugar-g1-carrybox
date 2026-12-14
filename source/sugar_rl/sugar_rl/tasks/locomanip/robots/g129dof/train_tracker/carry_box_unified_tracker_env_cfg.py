@@ -38,9 +38,8 @@ class CommandsCfg(BaseCommandsCfg):
     def __post_init__(self):
         self.motion.use_fixed_take_target = True
         self.motion.enable_adaptive_motion_sampling = True
-        self.motion.pool_warmup_steps = 500 * 24
-        self.motion.pool_minref_steps = 1800 * 24
-        self.motion.pool_minref_ratio = 0.40
+        self.motion.pool_warmup_steps = 400 * 24
+        self.motion.pool_minref_steps = 1600 * 24
 
 
 @configclass
@@ -56,8 +55,20 @@ class ObservationsCfg(BaseObservationsCfg):
 @configclass
 class EventCfg(BaseEventCfg):
     # Calibrated CarryBoxUnified cardboard-on-rubber DR (matched with CarryBoxUnified Refiner)
+    robot_physics_material = EventTerm(
+        func=mdp.randomize_rigid_body_material_uniform,
+        mode="startup",
+        params={
+            "asset_cfg": SceneEntityCfg("robot", body_names=".*"),
+            "static_friction_range": (0.7, 1.3),
+            "dynamic_friction_range": (0.6, 1.1),
+            "restitution_range": (0.0, 0.15),
+            "num_buckets": 64,
+            "make_consistent": True,
+        },
+    )
     obj_physics_material = EventTerm(
-        func=mdp.randomize_rigid_body_material,
+        func=mdp.randomize_rigid_body_material_uniform,
         mode="startup",
         params={
             "asset_cfg": SceneEntityCfg("obj", body_names=".*"),
@@ -65,6 +76,7 @@ class EventCfg(BaseEventCfg):
             "dynamic_friction_range": (0.6, 1.1),
             "restitution_range": (0.0, 0.2),
             "num_buckets": 64,
+            "make_consistent": True,
         },
     )
     obj_mass = EventTerm(

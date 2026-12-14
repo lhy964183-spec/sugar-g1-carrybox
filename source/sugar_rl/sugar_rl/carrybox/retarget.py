@@ -681,6 +681,7 @@ def synthesize_full_cycle_carrybox_clip(
     target_yaw_delta_rad: float = 0.0,
     step_cadence_scale: float = 1.0,
     regime: str = "nominal",
+    clamp_preload_m: float = 0.004,
 ) -> SynthesizedClip:
     """Synthesize a physically grounded, footstep-planned 50 Hz 5-stage CarryBox take.
 
@@ -693,6 +694,8 @@ def synthesize_full_cycle_carrybox_clip(
     5. ``release``: symmetric >= 7 cm palm retreat, smooth stand-up, and >= 0.50 s calm rest
     """
     rng = random.Random(seed)
+    preload = max(0.0, float(clamp_preload_m))
+    contact_retreat_thresh = -min(0.001, 0.5 * preload) if preload > 0.0 else 0.0
     dt = CTRL_DT
     z_floor = box_spec.half_extents[2]
     sole_z = 0.035
@@ -968,14 +971,14 @@ def synthesize_full_cycle_carrybox_clip(
 
     for k in range(n_grasp_close):
         u_close = _smoothstep(min(1.0, (k + 1) / 16.0))
-        retreat = 0.065 * (1.0 - u_close)
+        retreat = 0.065 * (1.0 - u_close) - preload * u_close
         rp, rq, wp = _squat_pose(grasp_rx, grasp_ry, box_yaw_rad, 1.0)
         lt, rt = compute_bilateral_palm_targets(
             box_start_pos, box_quat, box_spec, retreat_m=retreat, z_frac=grasp_z_frac, x_offset_m=grasp_x_off
         )
         _record_frame(
             rp, rq, grasp_lf_pos, grasp_lf_q, grasp_rf_pos, grasp_rf_q,
-            box_start_pos, box_quat, u_close >= 0.92, "grasp", "retargeted",
+            box_start_pos, box_quat, retreat <= contact_retreat_thresh, "grasp", "retargeted",
             l_palm_target=lt, r_palm_target=rt, palm_ori_quat=box_quat, waist_pitch_prior=wp,
         )
 
@@ -994,7 +997,7 @@ def synthesize_full_cycle_carrybox_clip(
         op = (ox, oy, oz)
         z_f = _lerp(grasp_z_frac, 0.10, u)
         lt, rt = compute_bilateral_palm_targets(
-            op, box_quat, box_spec, retreat_m=0.0, z_frac=z_f, x_offset_m=grasp_x_off
+            op, box_quat, box_spec, retreat_m=-preload, z_frac=z_f, x_offset_m=grasp_x_off
         )
         _record_frame(
             rp, rq, grasp_lf_pos, grasp_lf_q, grasp_rf_pos, grasp_rf_q,
@@ -1048,7 +1051,7 @@ def synthesize_full_cycle_carrybox_clip(
         op = (fr["rp"][0] + carry_standoff_x * cfx, fr["rp"][1] + carry_standoff_x * cfy, carry_height_m + bob_dz)
         oq = quat_from_yaw_py(cyaw)
         lt, rt = compute_bilateral_palm_targets(
-            op, oq, box_spec, retreat_m=0.0, z_frac=0.10, x_offset_m=grasp_x_off
+            op, oq, box_spec, retreat_m=-preload, z_frac=0.10, x_offset_m=grasp_x_off
         )
         _record_frame(
             fr["rp"], fr["rq"],
@@ -1081,7 +1084,7 @@ def synthesize_full_cycle_carrybox_clip(
         op = (ox, oy, oz)
         z_f = _lerp(0.10, grasp_z_frac, u_soft)
         lt, rt = compute_bilateral_palm_targets(
-            op, end_box_quat, box_spec, retreat_m=0.0, z_frac=z_f, x_offset_m=grasp_x_off
+            op, end_box_quat, box_spec, retreat_m=-preload, z_frac=z_f, x_offset_m=grasp_x_off
         )
         _record_frame(
             rp, rq, place_lf_pos, place_lf_q, place_rf_pos, place_rf_q,
@@ -1100,7 +1103,7 @@ def synthesize_full_cycle_carrybox_clip(
     # 5a. Open both palms cleanly outward while still crouched
     for k in range(n_open):
         u_open = _smoothstep((k + 1) / float(n_open))
-        retreat = 0.075 * u_open
+        retreat = -preload + (0.075 + preload) * u_open
         rp, rq, wp = _squat_pose(end_rx, end_ry, end_yaw, 1.0)
         lt, rt = compute_bilateral_palm_targets(
             box_end_pos, end_box_quat, box_spec, retreat_m=retreat, z_frac=grasp_z_frac, x_offset_m=grasp_x_off
@@ -1201,6 +1204,7 @@ def synthesize_full_cycle_carrybox_clip(
             "box_yaw_rad": box_yaw_rad,
             "target_yaw_delta_rad": float(target_yaw_delta_rad),
             "step_cadence_scale": float(step_cadence_scale),
+            "clamp_preload_m": preload,
             "seed": seed,
             "num_frames": T,
             "rng_check": rng.random(),
