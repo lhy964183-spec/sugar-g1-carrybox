@@ -81,6 +81,7 @@ class MuJoCoVerifyConfig:
     sandbox: bool = False               # infinite interactive generalization sandbox (mouse/keyboard box pushes)
     box_pushes: tuple[tuple[float, float, float, float], ...] = ()  # (t_start_s, fx_n, fy_n, duration_s)
     replan_interval: int = 8            # Generator replan interval in 50 Hz control steps (20=0.40s, 10=0.20s, 8=0.16s, 5=0.10s)
+    temporal_ensemble_alpha: float = 0.65  # Exponential blend weight for new chunk over overlap (0.0=disabled, 1.0=hard replace)
     seed: int | None = None             # Optional RNG seed for reproducible Generator diffusion sampling
 
 
@@ -536,10 +537,11 @@ def run_mujoco_verification(
             max_act = (n_act - 1) * IL_DOWNSAMPLE_RATE + 1
             req_iv = int(cfg.replan_interval) if int(cfg.replan_interval) > 0 else 8
             gen_call_interval = max(1, min(req_iv, max(1, max_act)))
+            te_alpha = float(getattr(cfg, "temporal_ensemble_alpha", 0.0) or 0.0)
             print(
                 f"[Generator] replan_interval={gen_call_interval} steps "
                 f"({gen_call_interval * CTRL_DT:.2f}s / {1.0 / (gen_call_interval * CTRL_DT):.1f} Hz, "
-                f"chunk_len={max_act} steps)",
+                f"chunk_len={max_act} steps, te_alpha={te_alpha:.2f})",
                 flush=True,
             )
             gen_obs_buf = {
@@ -786,6 +788,7 @@ def run_mujoco_verification(
                 last_action = np.zeros(NUM_JOINTS, dtype=np.float32)
                 for _kh in live_hist:
                     live_hist[_kh].clear()
+                gen_cmd_chunk = None
                 gen_chunk_step = 0
                 ep_step = 0
                 next_tick = time.perf_counter()
@@ -938,7 +941,15 @@ def run_mujoco_verification(
                             _gobs = GeneratorObs(**{k: v.to(_gdev) for k, v in gen_obs_buf.items()})
                             _pred_fn = fast_gen_predict if fast_gen_predict is not None else generator_wrapper.predict
                             _t_gp = time.perf_counter()
-                            gen_cmd_chunk = _pred_fn(_gobs).detach().cpu()
+                            new_chunk = _pred_fn(_gobs).detach().cpu()
+                            if gen_cmd_chunk is not None and 0.0 < te_alpha < 1.0:
+                                overlap = min(int(new_chunk.shape[1]), max(0, int(gen_cmd_chunk.shape[1]) - gen_call_interval))
+                                if overlap > 0:
+                                    old_tail = gen_cmd_chunk[:, gen_call_interval : gen_call_interval + overlap, :]
+                                    blended = new_chunk.clone()
+                                    blended[:, :overlap, :35] = te_alpha * new_chunk[:, :overlap, :35] + (1.0 - te_alpha) * old_tail[:, :, :35]
+                                    new_chunk = blended
+                            gen_cmd_chunk = new_chunk
                             gen_replan_time_s += time.perf_counter() - _t_gp
                             gen_replan_count += 1
                             gen_chunk_step = 0

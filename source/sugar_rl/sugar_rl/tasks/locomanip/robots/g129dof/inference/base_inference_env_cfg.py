@@ -153,7 +153,7 @@ class BaseCommandsCfg:
         eval_mode=True,
         eval_random_motion=False,
         
-        generator_call_interval=20,
+        generator_call_interval=8,
         anchor_body_name="torso_link",
         resampling_time_range=(1.0e9, 1.0e9),
         debug_vis=False,

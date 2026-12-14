@@ -400,7 +400,13 @@ class TrainGeneratorWorkspace(BaseWorkspace):
                     
                     # Wait for any background save thread before TopK manager removes old checkpoints.
                     self.wait_for_saving_thread()
-                    topk_ckpt_path = topk_manager.get_ckpt_path(metric_dict)
+                    if topk_manager.monitor_key == 'val_loss' and 'val_loss' not in metric_dict and len(val_dataloader) == 0:
+                        metric_dict['val_loss'] = metric_dict['train_loss']
+                    topk_ckpt_path = (
+                        topk_manager.get_ckpt_path(metric_dict)
+                        if topk_manager.monitor_key in metric_dict
+                        else None
+                    )
 
                     if topk_ckpt_path is not None:
                         self.save_checkpoint(path=topk_ckpt_path, exclude_keys=('optimizer',))

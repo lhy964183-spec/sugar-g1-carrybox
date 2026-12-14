@@ -210,54 +210,35 @@ class RobotRolloutPlayEnvCfg(RobotEnvCfg):
 
 @configclass
 class RobotPerturbedRolloutPlayEnvCfg(RobotRolloutPlayEnvCfg):
-    """P1 Perturbed Tracker Rollout config for Stage 3 Generator recovery training.
+    """Optional contact-only held-box micro-perturbation rollout config for Stage 3 Generator.
 
-    Applies mild start-state pose jitter (t=0) plus gentle mid-episode robot & held-box
-    velocity pushes (~40-50% of training DR strength) so surviving ``trajectory_complete``
-    rollouts capture genuine closed-loop recovery back onto the target without causing
-    excessive OOD divergence against open-loop reference labels.
+    Removes ``push_robot`` and ``t=0`` ``pose_range`` / ``joint_position_range`` overrides
+    (inherited as ``None`` / zero from ``RobotRolloutPlayEnvCfg``) because pushing the robot
+    off-path during approach introduces open-loop ``c_t`` label mismatch against static
+    reference commands. Retains only gentle mid-carry ``push_object`` impulses gated on
+    ``contact_label == True``, paired with tightened survival termination thresholds so
+    drifted windows are filtered out rather than polluting ``il_dataset``.
     """
 
     def __post_init__(self):
         super().__post_init__()
-        self.commands.motion.pose_range = {
-            "x": (-0.06, 0.06),
-            "y": (-0.06, 0.06),
-            "z": (0.0, 0.0),
-            "roll": (0.0, 0.0),
-            "pitch": (0.0, 0.0),
-            "yaw": (-0.10, 0.10),
-        }
-        self.commands.motion.joint_position_range = (-0.03, 0.03)
-        self.events.push_robot = EventTerm(
-            func=mdp.push_by_setting_velocity,
-            mode="interval",
-            interval_range_s=(1.8, 3.2),
-            params={
-                "velocity_range": {
-                    "x": (-0.15, 0.15),
-                    "y": (-0.15, 0.15),
-                    "z": (-0.05, 0.05),
-                    "roll": (-0.12, 0.12),
-                    "pitch": (-0.12, 0.12),
-                    "yaw": (-0.25, 0.25),
-                }
-            },
-        )
+        self.terminations.obj_pos.params["threshold"] = 0.15
+        self.terminations.obj_ori.params["threshold"] = 0.45
+        self.terminations.anchor_pos.params["threshold"] = 0.20
         self.events.push_object = EventTerm(
             func=mdp.push_by_setting_velocity_on_contact,
             mode="interval",
-            interval_range_s=(1.8, 3.2),
+            interval_range_s=(2.0, 3.5),
             params={
                 "asset_cfg": SceneEntityCfg("obj"),
                 "command_name": "motion",
                 "velocity_range": {
-                    "x": (-0.25, 0.25),
-                    "y": (-0.25, 0.25),
-                    "z": (-0.20, 0.20),
-                    "roll": (-0.45, 0.45),
-                    "pitch": (-0.45, 0.45),
-                    "yaw": (-0.45, 0.45),
+                    "x": (-0.12, 0.12),
+                    "y": (-0.12, 0.12),
+                    "z": (-0.10, 0.10),
+                    "roll": (-0.25, 0.25),
+                    "pitch": (-0.25, 0.25),
+                    "yaw": (-0.25, 0.25),
                 },
             },
         )

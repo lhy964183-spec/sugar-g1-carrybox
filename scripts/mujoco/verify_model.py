@@ -79,6 +79,12 @@ def main() -> None:
         default=8,
         help="Generator replan interval in 50 Hz control steps (default: 8=0.16s/6.25Hz; baseline was 20=0.40s/2.5Hz).",
     )
+    parser.add_argument(
+        "--temporal-ensemble-alpha",
+        type=float,
+        default=0.65,
+        help="Temporal ensembling weight on new Generator chunk over overlapping tail (0.0=disabled, 1.0=hard replace).",
+    )
     parser.add_argument("--seed", type=int, default=None, help="Optional RNG seed for reproducible Generator sampling.")
     parser.add_argument("--inspect-only", action="store_true", help="Only resolve & validate MODEL_PATH manifest.")
     args = parser.parse_args()
@@ -177,6 +183,7 @@ def main() -> None:
             sandbox=bool(args.sandbox),
             box_pushes=tuple(parsed_pushes),
             replan_interval=int(args.replan_interval),
+            temporal_ensemble_alpha=float(args.temporal_ensemble_alpha),
             seed=args.seed,
         )
         rep = run_mujoco_verification(resolved, cfg)

@@ -41,6 +41,7 @@ class GeneratorWrapper:
     def __init__(self, policy, cfg,
                 use_last_action: bool,
                 use_target: bool,
+                use_proprio: bool = False,
                 device: str = "cuda"):
 
         self.policy = policy
@@ -52,6 +53,7 @@ class GeneratorWrapper:
         self.action_dim = policy.action_dim
         self.use_last_action = use_last_action
         self.use_target = use_target
+        self.use_proprio = bool(use_proprio)
 
     
     @classmethod
@@ -90,11 +92,16 @@ class GeneratorWrapper:
             }
         }
 
+        use_proprio = bool(policy_cfg.obs_encoder.get('use_proprio', False))
+        last_action_dropout = float(policy_cfg.obs_encoder.get('last_action_dropout', 0.0))
+
         obs_encoder = GeneratorStateObsEncoder(
             shape_meta=shape_meta,
             feature_dim=policy_cfg.obs_encoder.feature_dim,
             use_last_action=use_last_action,
-            use_target=use_target
+            use_target=use_target,
+            use_proprio=use_proprio,
+            last_action_dropout=last_action_dropout,
         )
         
         # Create noise scheduler matching training config
@@ -143,6 +150,7 @@ class GeneratorWrapper:
         return cls(policy, cfg, 
                    use_last_action=use_last_action,
                    use_target=use_target,
+                   use_proprio=use_proprio,
                    device = device)
     
     @staticmethod
@@ -268,7 +276,7 @@ class GeneratorWrapper:
 
         if self.use_last_action:
             obs_dict['last_action'] = obs.last_command[:,::DOWNSAMPLE_RATE]
-        else:
+        if self.use_proprio or not self.use_last_action:
             obs_dict['joint_pos'] = obs.joint_pos[:,::DOWNSAMPLE_RATE]
             obs_dict['project_gravity'] = obs.project_gravity[:,::DOWNSAMPLE_RATE]
         

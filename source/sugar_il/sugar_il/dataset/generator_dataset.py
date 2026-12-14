@@ -76,6 +76,44 @@ def subtract_frame_transforms(
     
     return t12, q12
 
+def _perturb_rot6d_col_so3(rot6d: torch.Tensor, angle_std: float) -> torch.Tensor:
+    """Perturb column-major 6D rotation [r00,r01,r10,r11,r20,r21] on SO(3) via axis-angle."""
+    if angle_std <= 0.0:
+        return rot6d
+    orig_shape = rot6d.shape
+    dtype = rot6d.dtype
+    device = rot6d.device
+    flat = rot6d.reshape(-1, 6).float()
+    c0 = flat[:, 0::2]
+    c1 = flat[:, 1::2]
+    b0 = F.normalize(c0, dim=-1, eps=1e-8)
+    b1 = F.normalize(c1 - (b0 * c1).sum(dim=-1, keepdim=True) * b0, dim=-1, eps=1e-8)
+    b2 = torch.cross(b0, b1, dim=-1)
+    R = torch.stack((b0, b1, b2), dim=-1)  # (N, 3, 3)
+
+    omega = torch.randn((flat.shape[0], 3), device=device, dtype=torch.float32) * float(angle_std)
+    theta2 = (omega * omega).sum(dim=-1, keepdim=True)
+    theta = torch.sqrt(theta2.clamp(min=1e-12))
+    small = theta < 1e-4
+    A = torch.where(small, 1.0 - theta2 / 6.0, torch.sin(theta) / theta)
+    B = torch.where(small, 0.5 - theta2 / 24.0, (1.0 - torch.cos(theta)) / theta2.clamp(min=1e-12))
+
+    zero = torch.zeros_like(omega[:, 0])
+    wx, wy, wz = omega[:, 0], omega[:, 1], omega[:, 2]
+    K = torch.stack(
+        (
+            torch.stack((zero, -wz, wy), dim=-1),
+            torch.stack((wz, zero, -wx), dim=-1),
+            torch.stack((-wy, wx, zero), dim=-1),
+        ),
+        dim=-2,
+    )
+    eye = torch.eye(3, device=device, dtype=torch.float32).unsqueeze(0)
+    dR = eye + A.unsqueeze(-1) * K + B.unsqueeze(-1) * torch.bmm(K, K)
+    R_pert = torch.bmm(dR, R)
+    return R_pert[..., :, :2].reshape(orig_shape).to(dtype)
+
+
 class GeneratorDataset(BaseLowdimDataset):
     def __init__(self,
             zarr_paths,
@@ -89,6 +127,7 @@ class GeneratorDataset(BaseLowdimDataset):
             image_size=(518, 518),
             use_last_action=None,
             use_target=None,
+            use_proprio: bool = True,
             val_zarr_paths=None,
             obs_noise_std=None,
             ):
@@ -158,6 +197,7 @@ class GeneratorDataset(BaseLowdimDataset):
         self.n_obs_steps = n_obs_steps
         self.use_last_action = use_last_action
         self.use_target = use_target
+        self.use_proprio = bool(use_proprio)
 
     def get_validation_dataset(self):
         val_set = copy.copy(self)
@@ -243,7 +283,7 @@ class GeneratorDataset(BaseLowdimDataset):
         }
         if self.use_last_action:
             data['obs']['last_action'] = last_action[T_slice]
-        else:
+        if self.use_proprio or not self.use_last_action:
             data['obs']['joint_pos'] = joint_pos[T_slice]
             data['obs']['project_gravity'] = project_gravity[T_slice]
 
@@ -290,13 +330,22 @@ class GeneratorDataset(BaseLowdimDataset):
         return normalizer
 
     def _apply_obs_noise(self, obs_dict: Dict[str, torch.Tensor]) -> None:
-        """Apply light train-only Gaussian noise to conditioning observations (never action targets or contact bit)."""
+        """Apply light train-only manifold-preserving noise to conditioning observations (never action targets or contact bit)."""
         if not self.obs_noise_std:
             return
-        for key in ("obj_pos_b", "obj_ori_b", "target_obj_pos_b", "target_obj_ori_b", "joint_pos", "project_gravity"):
+        for key in ("obj_pos_b", "target_obj_pos_b", "joint_pos"):
             std = self.obs_noise_std.get(key, 0.0)
             if std > 0.0 and key in obs_dict:
                 obs_dict[key] = obs_dict[key] + torch.randn_like(obs_dict[key]) * std
+        for key in ("obj_ori_b", "target_obj_ori_b"):
+            std = self.obs_noise_std.get(key, 0.0)
+            if std > 0.0 and key in obs_dict:
+                obs_dict[key] = _perturb_rot6d_col_so3(obs_dict[key], std)
+        if "project_gravity" in obs_dict:
+            std = self.obs_noise_std.get("project_gravity", 0.0)
+            if std > 0.0:
+                pg = obs_dict["project_gravity"] + torch.randn_like(obs_dict["project_gravity"]) * std
+                obs_dict["project_gravity"] = F.normalize(pg, dim=-1, eps=1e-6)
         if "last_action" in obs_dict:
             std_j = self.obs_noise_std.get("last_action_joint", 0.0)
             std_v = self.obs_noise_std.get("last_action_vel", 0.0)

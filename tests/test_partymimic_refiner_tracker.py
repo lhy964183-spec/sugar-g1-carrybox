@@ -402,6 +402,16 @@ def test_4_pipeline_dry_run(tmp_dir: pathlib.Path) -> None:
     assert m_ppo["algo"] == {"refiner": "ppo", "tracker": "ppo"}
     assert "scripts/sugar_rl/train.py" in _cmd_str(m_ppo["stages"]["refiner"]["command"])
     assert "scripts/sugar_rl/train.py" in _cmd_str(m_ppo["stages"]["tracker"]["command"])
+    assert m_ppo["stages"]["tracker_rollout"]["perturbed_rollout_passes"] == 0
+    assert len(m_ppo["stages"]["tracker_rollout"]["commands"]) == 2
+    assert "Tracker-Rollout-Perturbed" not in _cmd_str(m_ppo["stages"]["tracker_rollout"]["commands"][0])
+
+    m_pert = _run_dry("ppo_perturbed_1", ["--perturbed-rollout-passes", "1"])
+    assert m_pert["stages"]["tracker_rollout"]["perturbed_rollout_passes"] == 1
+    pert_cmds = m_pert["stages"]["tracker_rollout"]["commands"]
+    assert len(pert_cmds) == 3
+    assert "Sugar-G129dof-CarryBoxUnified-Tracker-Rollout-Perturbed" in _cmd_str(pert_cmds[1])
+    assert "--extra_data_dir" in _cmd_str(pert_cmds[2])
 
     m_pm = _run_dry("both_pm_2gpu", ["--rl-algo", "partymimic", "--num-gpus", "2"])
     assert m_pm["algo"] == {"refiner": "partymimic", "tracker": "partymimic"}

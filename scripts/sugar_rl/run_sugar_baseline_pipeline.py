@@ -243,8 +243,8 @@ def main() -> None:
     parser.add_argument(
         "--perturbed-rollout-passes",
         type=int,
-        default=1,
-        help="Number of extra P1 perturbed Tracker Rollout passes to merge with clean rollouts (0 = clean only).",
+        default=0,
+        help="Number of extra contact-only held-box micro-perturbed Tracker Rollout passes to merge with clean rollouts (default: 0 = clean-only for wide-distribution v5 + Stage 3 obs_noise_std).",
     )
     parser.add_argument(
         "--generator-ema",

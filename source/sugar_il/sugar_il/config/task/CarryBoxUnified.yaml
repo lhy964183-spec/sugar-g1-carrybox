@@ -26,12 +26,15 @@ dataset:
   seed: 42
   val_ratio: 0.05
   use_last_action: ${use_last_action}
+  use_proprio: ${use_proprio}
   use_target: True
-  # P1 light train-only conditioning noise (never perturbs action targets, contact bit [35], or val split)
+  # P1 light train-only manifold-preserving conditioning noise (never perturbs action targets, contact bit [35], or val split)
   obs_noise_std:
     obj_pos_b: 0.015
-    obj_ori_b: 0.015
+    obj_ori_b: 0.03
     target_obj_pos_b: 0.015
-    target_obj_ori_b: 0.015
-    last_action_joint: 0.015
-    last_action_vel: 0.025
+    target_obj_ori_b: 0.03
+    joint_pos: 0.01
+    project_gravity: 0.02
+    last_action_joint: 0.025
+    last_action_vel: 0.045

@@ -34,6 +34,8 @@ class RobotSceneCfg(BaseRobotSceneCfg):
 class CommandsCfg(BaseCommandsCfg):
     def __post_init__(self):
         self.motion.use_fixed_take_target = True
+        self.motion.generator_call_interval = 8
+        self.motion.generator_temporal_ensemble_alpha = 0.65
 
 
 @configclass

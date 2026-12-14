@@ -12,13 +12,15 @@ shape_meta: ${task.shape_meta}
 exp_name: "default"
 
 n_action_steps: 8
-n_obs_steps: 1
+n_obs_steps: 2
 n_latency_steps: 0
 dataset_obs_steps: ${n_obs_steps}
 past_action_visible: False
 keypoint_visible_rate: 1.0
 obs_as_cond: True
 use_last_action: True
+use_proprio: True
+last_action_dropout: 0.25
 use_target: null
 num_epochs: null
 dataset_path: null
@@ -47,6 +49,8 @@ policy:
     shape_meta: ${shape_meta}
     feature_dim: 256
     use_last_action: ${use_last_action}
+    use_proprio: ${use_proprio}
+    last_action_dropout: ${last_action_dropout}
     use_target: ${use_target}
 
 
@@ -99,12 +103,12 @@ training:
   gradient_accumulate_every: 1
   # EMA destroys performance when used with BatchNorm
   # replace BatchNorm with GroupNorm.
-  use_ema: False
+  use_ema: True
   # training loop control
   # in epochs
   rollout_every: 10
   checkpoint_every: 1
-  val_every: 10000
+  val_every: 10
   sample_every: 10
   gen_attn_map: True
   # steps per epoch
@@ -124,10 +128,10 @@ logging:
 
 checkpoint:
   topk:
-    monitor_key: train_loss
+    monitor_key: val_loss
     mode: min
     k: 5
-    format_str: 'epoch={epoch:04d}-train_loss={train_loss:.3f}.ckpt'
+    format_str: 'epoch={epoch:04d}-val_loss={val_loss:.4f}.ckpt'
   save_last_ckpt: False
   save_last_snapshot: False
 

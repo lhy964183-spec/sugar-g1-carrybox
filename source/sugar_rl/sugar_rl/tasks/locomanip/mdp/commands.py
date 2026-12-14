@@ -603,12 +603,13 @@ class MotionCommand(CommandTerm):
             obs_val = getattr(current_obs, key).squeeze(1)  # (len(env_ids), dim)
             self.generator_obs_buffer[key][env_ids] = obs_val.unsqueeze(1).expand(-1, (n_obs_steps-1)*DOWNSAMPLE_RATE+1, -1).clone()
 
-    def _call_generator(self, env_ids: Optional[torch.Tensor] = None):
+    def _call_generator(self, env_ids: Optional[torch.Tensor] = None, blend_with_prev: bool = False):
         """
         Run generator inference for the specified environments.
         
         Args:
             env_ids: The environment IDs to run the generator on. If None, run inference for all environments.
+            blend_with_prev: Whether to exponentially blend continuous dims (:35) over overlapping tail frames.
         """
         if self.generator is None:
             return
@@ -632,8 +633,21 @@ class MotionCommand(CommandTerm):
         # Run generator inference for the selected env_ids only
         output = self.generator.predict(obs)
         
-        # Update the generated_command buffer for the selected env_ids only
-        self.generated_command_buffer['action'][env_ids] = output
+        # Optional temporal ensembling on overlapping chunk prefix (keep contact bit [35] crisp)
+        te_alpha = float(getattr(self.cfg, "generator_temporal_ensemble_alpha", 0.0) or 0.0)
+        if blend_with_prev and 0.0 < te_alpha < 1.0:
+            buf = self.generated_command_buffer['action']
+            overlap = min(int(output.shape[1]), max(0, int(buf.shape[1]) - int(self.generator_call_interval)))
+            if overlap > 0:
+                old_tail = buf[env_ids, self.generator_call_interval : self.generator_call_interval + overlap]
+                blended = output.clone()
+                blended[:, :overlap, :35] = te_alpha * output[:, :overlap, :35] + (1.0 - te_alpha) * old_tail[:, :, :35]
+                buf[env_ids] = blended
+            else:
+                buf[env_ids] = output
+        else:
+            # Update the generated_command buffer for the selected env_ids only
+            self.generated_command_buffer['action'][env_ids] = output
         
         
 
@@ -1584,7 +1598,7 @@ class MotionCommand(CommandTerm):
                 # 3. Replan for envs that have consumed their current call interval
                 replan_ids = active_ids[self._generator_chunk_step[active_ids] >= self.generator_call_interval]
                 if len(replan_ids) > 0:
-                    self._call_generator(replan_ids)
+                    self._call_generator(replan_ids, blend_with_prev=True)
                     self._generator_chunk_step[replan_ids] = 0
 
             if len(reset_ids) > 0:
@@ -2198,6 +2212,7 @@ class MotionCommandCfg(CommandTermCfg):
     use_generator: bool = MISSING  
     generator_checkpoint_path: str = MISSING  
     generator_call_interval: int = None
+    generator_temporal_ensemble_alpha: float = 0.0
 
     pool_warmup_steps: int = MISSING
     start_init_env_ratio: float = MISSING
