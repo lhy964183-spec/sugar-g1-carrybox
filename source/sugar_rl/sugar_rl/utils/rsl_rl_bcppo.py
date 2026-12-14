@@ -88,8 +88,8 @@ class BCPPO(PPO):
         self,
         policy,
         teacher_ckpt=None,
-        bc_only_steps=250,
-        critic_warmup_steps=500,
+        bc_only_steps=200,
+        critic_warmup_steps=400,
         full_ppo_warmup_steps=1000,
         **kwargs,
     ):

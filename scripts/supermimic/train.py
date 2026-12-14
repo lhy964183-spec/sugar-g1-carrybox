@@ -50,7 +50,12 @@ parser.add_argument("--video_interval", type=int, default=2000, help="Interval b
 parser.add_argument("--num_envs", type=int, default=None, help="Number of parallel IsaacLab environments.")
 parser.add_argument("--task", type=str, required=True, choices=tasks, help="SUGAR Gymnasium task ID.")
 parser.add_argument("--seed", type=int, default=42, help="Random seed.")
-parser.add_argument("--max_iterations", type=int, default=5001, help="Number of SuperMimic training iterations.")
+parser.add_argument(
+    "--max_iterations",
+    type=int,
+    default=None,
+    help="Number of SuperMimic training iterations (defaults to 2000 for Tracker tasks, 1000 for Refiner tasks).",
+)
 parser.add_argument("--log_dir", type=str, default=None, help="Directory to store checkpoints and TensorBoard logs.")
 parser.add_argument("--resume_ckpt", type=str, default=None, help="Optional SuperMimic checkpoint to resume from.")
 parser.add_argument(
@@ -267,12 +272,18 @@ parser.add_argument(
     help="Minimum Teacher BC weight floor after annealing (default 0.0 unshackles physical balance).",
 )
 parser.add_argument(
+    "--bc_warmup_iters",
+    type=int,
+    default=None,
+    help="Full-weight Teacher BC imitation iterations before annealing (defaults to 20%% of --max_iterations, e.g. 400 for 2000).",
+)
+parser.add_argument(
     "--bc_anneal_iters",
     type=int,
     default=None,
-    help="Iterations to anneal Teacher BC weight (defaults to 70%% of --max_iterations, e.g. 3500 for 5001).",
+    help="Iteration at which Teacher BC finishes annealing to --bc_min_coef (defaults to 50%% of --max_iterations, e.g. 1000 for 2000).",
 )
-parser.add_argument("--save_interval", type=int, default=500, help="Checkpoint save interval (iterations).")
+parser.add_argument("--save_interval", type=int, default=200, help="Checkpoint save interval (iterations).")
 parser.add_argument(
     "--ref_residual",
     action="store_true",
@@ -411,10 +422,20 @@ def main(env_cfg: ManagerBasedRLEnvCfg, _agent_cfg) -> None:
     wm_bs = min(args_cli.wm_batch_size, max(64, total_ring_transitions // 8))
     pol_bs = min(args_cli.policy_batch_size, max(32, env.unwrapped.num_envs))
 
+    max_iterations = (
+        int(args_cli.max_iterations)
+        if args_cli.max_iterations is not None
+        else (2000 if "tracker" in args_cli.task.lower() else 1000)
+    )
+    bc_warmup_iters = (
+        int(args_cli.bc_warmup_iters)
+        if args_cli.bc_warmup_iters is not None
+        else int(0.20 * max_iterations)
+    )
     bc_anneal_iters = (
-        args_cli.bc_anneal_iters
+        int(args_cli.bc_anneal_iters)
         if args_cli.bc_anneal_iters is not None
-        else max(100, int(0.7 * args_cli.max_iterations))
+        else max(bc_warmup_iters + 1, int(0.50 * max_iterations))
     )
 
     def _dims(text: str) -> tuple[int, ...]:
@@ -431,15 +452,15 @@ def main(env_cfg: ManagerBasedRLEnvCfg, _agent_cfg) -> None:
 
     if args_cli.wm_warmup_iters is not None:
         wm_warmup_iters = int(args_cli.wm_warmup_iters)
-    elif args_cli.teacher_ckpt is None and args_cli.resume_ckpt is None and args_cli.max_iterations >= 200:
+    elif args_cli.teacher_ckpt is None and args_cli.resume_ckpt is None and max_iterations >= 200:
         wm_warmup_iters = 32  # 512 WM updates before 32-step BPTT when training Stage 1 Refiner from scratch
     else:
         wm_warmup_iters = 8
 
     if args_cli.delay_warmup_iters is not None:
         delay_warmup_iters = int(args_cli.delay_warmup_iters)
-    elif args_cli.max_iterations >= 500 and (args_cli.action_delay_prob > 0.0 or args_cli.action_delay2_prob > 0.0):
-        delay_warmup_iters = 400  # Let early Teacher BC run unmasked before ramping up 20/40ms causal lag
+    elif max_iterations >= 200 and (args_cli.action_delay_prob > 0.0 or args_cli.action_delay2_prob > 0.0):
+        delay_warmup_iters = min(400, int(0.20 * max_iterations))  # Let early Teacher BC run unmasked before ramping causal lag
     else:
         delay_warmup_iters = 0
 
@@ -497,6 +518,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg, _agent_cfg) -> None:
         legs_use_residual=use_legs_res,
         bc_init_coef=args_cli.bc_coef,
         bc_min_coef=args_cli.bc_min_coef,
+        bc_warmup_iters=bc_warmup_iters,
         bc_anneal_iters=bc_anneal_iters,
         save_interval=args_cli.save_interval,
         compile_models=args_cli.compile,
@@ -528,7 +550,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg, _agent_cfg) -> None:
         mode_tag = "Fine-tuned (iter reset to 0)" if reset_ft else f"Resumed at iteration {resumed_it}"
         print(f"[SuperMimic] {mode_tag} from {args_cli.resume_ckpt}")
 
-    final_ckpt = trainer.learn(max_iterations=args_cli.max_iterations)
+    final_ckpt = trainer.learn(max_iterations=max_iterations)
     print(f"[SuperMimic] Training complete! Final checkpoint saved at: {final_ckpt}")
     bridge.close()
 

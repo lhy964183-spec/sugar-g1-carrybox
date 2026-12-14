@@ -134,7 +134,8 @@ class SuperMimicTrainCfg:
     # Stage 3 Tracker Teacher-BC distillation settings (anneals completely to 0.0)
     bc_init_coef: float = 1.0
     bc_min_coef: float = 0.0
-    bc_anneal_iters: int = 3500                      # Reaches bc_min_coef=0.0 at 70% of standard 5001-iter run
+    bc_warmup_iters: int = 400                       # Full-weight Teacher BC imitation plateau (20% of 2000-iter Tracker)
+    bc_anneal_iters: int = 1000                      # End of BC->BPTT linear transition (50% of 2000-iter Tracker)
 
     # Checkpointing, compilation & 2-GPU async Actor-Learner pipeline
     max_grad_norm: float = 1.0
@@ -855,7 +856,11 @@ class SuperMimicTrainer:
     def current_bc_coef(self, iteration: int) -> float:
         if self.teacher_policy is None:
             return 0.0
-        progress = min(1.0, float(iteration) / max(1, self.cfg.bc_anneal_iters))
+        warmup = max(0, int(self.cfg.bc_warmup_iters))
+        if iteration <= warmup:
+            return float(self.cfg.bc_init_coef)
+        span = max(1, int(self.cfg.bc_anneal_iters) - warmup)
+        progress = min(1.0, float(iteration - warmup) / float(span))
         coef = self.cfg.bc_init_coef * (1.0 - progress) + self.cfg.bc_min_coef * progress
         return float(max(self.cfg.bc_min_coef, coef))
 
