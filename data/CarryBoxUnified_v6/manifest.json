@@ -1,0 +1,4734 @@
+{
+  "box_spec_sha256": "7b1890506c3e50d9ee82881aebdf6530a0f90566bf0c49d0ecf8f27a8701e5e8",
+  "clamp_preload_m": 0.01,
+  "clips": {
+    "test": [
+      {
+        "approach_dist_m": 2.2891,
+        "carry_dist_m": 0.8111,
+        "carry_yaw_delta_rad": -0.1208,
+        "clip_name": "data_176",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.19117,
+          -0.49903,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.23321867647582875,
+          0.0,
+          0.0,
+          -0.9724243152774733
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1383,
+        "parent_id": "data_002",
+        "source_sugar_clip": "data_002",
+        "split": "test"
+      },
+      {
+        "approach_dist_m": 2.2891,
+        "carry_dist_m": 0.8111,
+        "carry_yaw_delta_rad": 0.1208,
+        "clip_name": "data_177",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.19117,
+          0.49903,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.23321867647582875,
+          0.0,
+          0.0,
+          0.9724243152774733
+        ],
+        "mirror_source_clip": "data_176",
+        "mirrored": true,
+        "num_frames": 1383,
+        "parent_id": "data_002",
+        "source_sugar_clip": "data_002",
+        "split": "test"
+      },
+      {
+        "approach_dist_m": 2.0571,
+        "carry_dist_m": 0.9843,
+        "carry_yaw_delta_rad": 0.3848,
+        "clip_name": "data_178",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.30923,
+          -0.33007,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.810869493561619,
+          0.0,
+          0.0,
+          -0.5852270195497843
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1044,
+        "parent_id": "data_004",
+        "source_sugar_clip": "data_004",
+        "split": "test"
+      },
+      {
+        "approach_dist_m": 2.0571,
+        "carry_dist_m": 0.9843,
+        "carry_yaw_delta_rad": -0.3848,
+        "clip_name": "data_179",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.30923,
+          0.33007,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.810869493561619,
+          0.0,
+          0.0,
+          0.5852270195497843
+        ],
+        "mirror_source_clip": "data_178",
+        "mirrored": true,
+        "num_frames": 1044,
+        "parent_id": "data_004",
+        "source_sugar_clip": "data_004",
+        "split": "test"
+      },
+      {
+        "approach_dist_m": 2.2163,
+        "carry_dist_m": 1.965,
+        "carry_yaw_delta_rad": -0.2331,
+        "clip_name": "data_180",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.42848,
+          -0.99868,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.7641750124382406,
+          0.0,
+          0.0,
+          -0.6450089537091829
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1129,
+        "parent_id": "data_016",
+        "source_sugar_clip": "data_016",
+        "split": "test"
+      },
+      {
+        "approach_dist_m": 2.2163,
+        "carry_dist_m": 1.965,
+        "carry_yaw_delta_rad": 0.2331,
+        "clip_name": "data_181",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.42848,
+          0.99868,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.7641750124382406,
+          0.0,
+          0.0,
+          0.6450089537091829
+        ],
+        "mirror_source_clip": "data_180",
+        "mirrored": true,
+        "num_frames": 1129,
+        "parent_id": "data_016",
+        "source_sugar_clip": "data_016",
+        "split": "test"
+      },
+      {
+        "approach_dist_m": 0.4758,
+        "carry_dist_m": 1.4065,
+        "carry_yaw_delta_rad": 0.2981,
+        "clip_name": "data_182",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.81702,
+          -0.28143,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.17182441257554582,
+          0.0,
+          0.0,
+          -0.9851275913520383
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1234,
+        "parent_id": "data_025",
+        "source_sugar_clip": "data_025",
+        "split": "test"
+      },
+      {
+        "approach_dist_m": 0.4758,
+        "carry_dist_m": 1.4065,
+        "carry_yaw_delta_rad": -0.2981,
+        "clip_name": "data_183",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.81702,
+          0.28143,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.17182441257554582,
+          0.0,
+          0.0,
+          0.9851275913520383
+        ],
+        "mirror_source_clip": "data_182",
+        "mirrored": true,
+        "num_frames": 1234,
+        "parent_id": "data_025",
+        "source_sugar_clip": "data_025",
+        "split": "test"
+      },
+      {
+        "approach_dist_m": 0.9564,
+        "carry_dist_m": 1.4853,
+        "carry_yaw_delta_rad": -0.0549,
+        "clip_name": "data_184",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.28765,
+          -0.99606,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.7562361433844714,
+          0.0,
+          0.0,
+          -0.6542987814744737
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 787,
+        "parent_id": "data_026",
+        "source_sugar_clip": "data_026",
+        "split": "test"
+      },
+      {
+        "approach_dist_m": 0.9564,
+        "carry_dist_m": 1.4853,
+        "carry_yaw_delta_rad": 0.0549,
+        "clip_name": "data_185",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.28765,
+          0.99606,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.7562361433844714,
+          0.0,
+          0.0,
+          0.6542987814744737
+        ],
+        "mirror_source_clip": "data_184",
+        "mirrored": true,
+        "num_frames": 787,
+        "parent_id": "data_026",
+        "source_sugar_clip": "data_026",
+        "split": "test"
+      },
+      {
+        "approach_dist_m": 1.1467,
+        "carry_dist_m": 1.5931,
+        "carry_yaw_delta_rad": -0.1478,
+        "clip_name": "data_186",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.67245,
+          -0.17873,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9713902459230428,
+          0.0,
+          0.0,
+          -0.2374889263219874
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 886,
+        "parent_id": "data_067",
+        "source_sugar_clip": "data_067",
+        "split": "test"
+      },
+      {
+        "approach_dist_m": 1.1467,
+        "carry_dist_m": 1.5931,
+        "carry_yaw_delta_rad": 0.1478,
+        "clip_name": "data_187",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.67245,
+          0.17873,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9713902459230428,
+          0.0,
+          0.0,
+          0.2374889263219874
+        ],
+        "mirror_source_clip": "data_186",
+        "mirrored": true,
+        "num_frames": 886,
+        "parent_id": "data_067",
+        "source_sugar_clip": "data_067",
+        "split": "test"
+      },
+      {
+        "approach_dist_m": 0.8767,
+        "carry_dist_m": 1.4493,
+        "carry_yaw_delta_rad": -0.1819,
+        "clip_name": "data_188",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.59606,
+          -0.58518,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.8828758428631222,
+          0.0,
+          0.0,
+          -0.46960648003273087
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 761,
+        "parent_id": "data_082",
+        "source_sugar_clip": "data_082",
+        "split": "test"
+      },
+      {
+        "approach_dist_m": 0.8767,
+        "carry_dist_m": 1.4493,
+        "carry_yaw_delta_rad": 0.1819,
+        "clip_name": "data_189",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.59606,
+          0.58518,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.8828758428631222,
+          0.0,
+          0.0,
+          0.46960648003273087
+        ],
+        "mirror_source_clip": "data_188",
+        "mirrored": true,
+        "num_frames": 761,
+        "parent_id": "data_082",
+        "source_sugar_clip": "data_082",
+        "split": "test"
+      },
+      {
+        "approach_dist_m": 1.3697,
+        "carry_dist_m": 1.3993,
+        "carry_yaw_delta_rad": 0.1871,
+        "clip_name": "data_190",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.50713,
+          -0.87874,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.48148769478688724,
+          0.0,
+          0.0,
+          -0.8764528508532614
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1044,
+        "parent_id": "data_083",
+        "source_sugar_clip": "data_083",
+        "split": "test"
+      },
+      {
+        "approach_dist_m": 1.3697,
+        "carry_dist_m": 1.3993,
+        "carry_yaw_delta_rad": -0.1871,
+        "clip_name": "data_191",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.50713,
+          0.87874,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.48148769478688724,
+          0.0,
+          0.0,
+          0.8764528508532614
+        ],
+        "mirror_source_clip": "data_190",
+        "mirrored": true,
+        "num_frames": 1044,
+        "parent_id": "data_083",
+        "source_sugar_clip": "data_083",
+        "split": "test"
+      },
+      {
+        "approach_dist_m": 0.62,
+        "carry_dist_m": 0.9969,
+        "carry_yaw_delta_rad": -0.114,
+        "clip_name": "data_192",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.7407,
+          -0.56241,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9849036169197837,
+          0.0,
+          0.0,
+          -0.1731036261270342
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 735,
+        "parent_id": "data_088",
+        "source_sugar_clip": "data_088",
+        "split": "test"
+      },
+      {
+        "approach_dist_m": 0.62,
+        "carry_dist_m": 0.9969,
+        "carry_yaw_delta_rad": 0.114,
+        "clip_name": "data_193",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.7407,
+          0.56241,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9849036169197837,
+          0.0,
+          0.0,
+          0.1731036261270342
+        ],
+        "mirror_source_clip": "data_192",
+        "mirrored": true,
+        "num_frames": 735,
+        "parent_id": "data_088",
+        "source_sugar_clip": "data_088",
+        "split": "test"
+      },
+      {
+        "approach_dist_m": 1.5496,
+        "carry_dist_m": 1.0571,
+        "carry_yaw_delta_rad": -0.5406,
+        "clip_name": "data_194",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.36171,
+          -0.47119,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.21683028125952777,
+          0.0,
+          0.0,
+          -0.9762093162477574
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 991,
+        "parent_id": "data_099",
+        "source_sugar_clip": "data_099",
+        "split": "test"
+      },
+      {
+        "approach_dist_m": 1.5496,
+        "carry_dist_m": 1.0571,
+        "carry_yaw_delta_rad": 0.5406,
+        "clip_name": "data_195",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.36171,
+          0.47119,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.21683028125952777,
+          0.0,
+          0.0,
+          0.9762093162477574
+        ],
+        "mirror_source_clip": "data_194",
+        "mirrored": true,
+        "num_frames": 991,
+        "parent_id": "data_099",
+        "source_sugar_clip": "data_099",
+        "split": "test"
+      }
+    ],
+    "train": [
+      {
+        "approach_dist_m": 1.4857,
+        "carry_dist_m": 0.9907,
+        "carry_yaw_delta_rad": -0.7551,
+        "clip_name": "data_000",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.20713,
+          -0.41128,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.5095582646480897,
+          0.0,
+          0.0,
+          -0.8604361538945393
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 935,
+        "parent_id": "data_000",
+        "source_sugar_clip": "data_000",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.4857,
+        "carry_dist_m": 0.9907,
+        "carry_yaw_delta_rad": 0.7551,
+        "clip_name": "data_001",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.20713,
+          0.41128,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.5095582646480897,
+          0.0,
+          0.0,
+          0.8604361538945393
+        ],
+        "mirror_source_clip": "data_000",
+        "mirrored": true,
+        "num_frames": 935,
+        "parent_id": "data_000",
+        "source_sugar_clip": "data_000",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.5597,
+        "carry_dist_m": 1.074,
+        "carry_yaw_delta_rad": 1.3256,
+        "clip_name": "data_002",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.28574,
+          -0.42572,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.8691204986350206,
+          0.0,
+          0.0,
+          -0.4946004032068848
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 969,
+        "parent_id": "data_001",
+        "source_sugar_clip": "data_001",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.5597,
+        "carry_dist_m": 1.074,
+        "carry_yaw_delta_rad": -1.3256,
+        "clip_name": "data_003",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.28574,
+          0.42572,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.8691204986350206,
+          0.0,
+          0.0,
+          0.4946004032068848
+        ],
+        "mirror_source_clip": "data_002",
+        "mirrored": true,
+        "num_frames": 969,
+        "parent_id": "data_001",
+        "source_sugar_clip": "data_001",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.2841,
+        "carry_dist_m": 1.1381,
+        "carry_yaw_delta_rad": -0.8149,
+        "clip_name": "data_004",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.30787,
+          -0.36864,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.39580688655587365,
+          0.0,
+          0.0,
+          -0.918333767513177
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1151,
+        "parent_id": "data_003",
+        "source_sugar_clip": "data_003",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.2841,
+        "carry_dist_m": 1.1381,
+        "carry_yaw_delta_rad": 0.8149,
+        "clip_name": "data_005",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.30787,
+          0.36864,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.39580688655587365,
+          0.0,
+          0.0,
+          0.918333767513177
+        ],
+        "mirror_source_clip": "data_004",
+        "mirrored": true,
+        "num_frames": 1151,
+        "parent_id": "data_003",
+        "source_sugar_clip": "data_003",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.5563,
+        "carry_dist_m": 0.9032,
+        "carry_yaw_delta_rad": -1.1786,
+        "clip_name": "data_006",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.22931,
+          -0.45854,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.12948176459534455,
+          0.0,
+          0.0,
+          -0.9915818033008047
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1210,
+        "parent_id": "data_005",
+        "source_sugar_clip": "data_005",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.5563,
+        "carry_dist_m": 0.9032,
+        "carry_yaw_delta_rad": 1.1786,
+        "clip_name": "data_007",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.22931,
+          0.45854,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.12948176459534455,
+          0.0,
+          0.0,
+          0.9915818033008047
+        ],
+        "mirror_source_clip": "data_006",
+        "mirrored": true,
+        "num_frames": 1210,
+        "parent_id": "data_005",
+        "source_sugar_clip": "data_005",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.7995,
+        "carry_dist_m": 1.3719,
+        "carry_yaw_delta_rad": 1.2048,
+        "clip_name": "data_008",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.29198,
+          -0.35927,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.8064131772961066,
+          0.0,
+          0.0,
+          -0.5913525069560439
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1044,
+        "parent_id": "data_006",
+        "source_sugar_clip": "data_006",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.7995,
+        "carry_dist_m": 1.3719,
+        "carry_yaw_delta_rad": -1.2048,
+        "clip_name": "data_009",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.29198,
+          0.35927,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.8064131772961066,
+          0.0,
+          0.0,
+          0.5913525069560439
+        ],
+        "mirror_source_clip": "data_008",
+        "mirrored": true,
+        "num_frames": 1044,
+        "parent_id": "data_006",
+        "source_sugar_clip": "data_006",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.3383,
+        "carry_dist_m": 0.8393,
+        "carry_yaw_delta_rad": -1.1516,
+        "clip_name": "data_010",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.32223,
+          -0.33209,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.17451316726461732,
+          0.0,
+          0.0,
+          -0.9846548402619426
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1042,
+        "parent_id": "data_007",
+        "source_sugar_clip": "data_007",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.3383,
+        "carry_dist_m": 0.8393,
+        "carry_yaw_delta_rad": 1.1516,
+        "clip_name": "data_011",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.32223,
+          0.33209,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.17451316726461732,
+          0.0,
+          0.0,
+          0.9846548402619426
+        ],
+        "mirror_source_clip": "data_010",
+        "mirrored": true,
+        "num_frames": 1042,
+        "parent_id": "data_007",
+        "source_sugar_clip": "data_007",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.6216,
+        "carry_dist_m": 1.2987,
+        "carry_yaw_delta_rad": -1.4501,
+        "clip_name": "data_012",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.01644,
+          -0.80198,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.7412134993634183,
+          0.0,
+          0.0,
+          -0.6712693560422939
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1047,
+        "parent_id": "data_009",
+        "source_sugar_clip": "data_009",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.6216,
+        "carry_dist_m": 1.2987,
+        "carry_yaw_delta_rad": 1.4501,
+        "clip_name": "data_013",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.01644,
+          0.80198,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.7412134993634183,
+          0.0,
+          0.0,
+          0.6712693560422939
+        ],
+        "mirror_source_clip": "data_012",
+        "mirrored": true,
+        "num_frames": 1047,
+        "parent_id": "data_009",
+        "source_sugar_clip": "data_009",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.6842,
+        "carry_dist_m": 1.72,
+        "carry_yaw_delta_rad": -1.5027,
+        "clip_name": "data_014",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.08469,
+          -0.81762,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.49879361962413327,
+          0.0,
+          0.0,
+          -0.8667207883870419
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1103,
+        "parent_id": "data_010",
+        "source_sugar_clip": "data_010",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.6842,
+        "carry_dist_m": 1.72,
+        "carry_yaw_delta_rad": 1.5027,
+        "clip_name": "data_015",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.08469,
+          0.81762,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.49879361962413327,
+          0.0,
+          0.0,
+          0.8667207883870419
+        ],
+        "mirror_source_clip": "data_014",
+        "mirrored": true,
+        "num_frames": 1103,
+        "parent_id": "data_010",
+        "source_sugar_clip": "data_010",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.4637,
+        "carry_dist_m": 1.2269,
+        "carry_yaw_delta_rad": -1.2945,
+        "clip_name": "data_016",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.01246,
+          -0.96658,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.7623271640246486,
+          0.0,
+          0.0,
+          -0.6471918533094623
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1018,
+        "parent_id": "data_011",
+        "source_sugar_clip": "data_011",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.4637,
+        "carry_dist_m": 1.2269,
+        "carry_yaw_delta_rad": 1.2945,
+        "clip_name": "data_017",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.01246,
+          0.96658,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.7623271640246486,
+          0.0,
+          0.0,
+          0.6471918533094623
+        ],
+        "mirror_source_clip": "data_016",
+        "mirrored": true,
+        "num_frames": 1018,
+        "parent_id": "data_011",
+        "source_sugar_clip": "data_011",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.4273,
+        "carry_dist_m": 1.468,
+        "carry_yaw_delta_rad": 1.2902,
+        "clip_name": "data_018",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.25359,
+          0.14423,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.997671872674066,
+          0.0,
+          0.0,
+          0.06819702687817339
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1234,
+        "parent_id": "data_012",
+        "source_sugar_clip": "data_012",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.4273,
+        "carry_dist_m": 1.468,
+        "carry_yaw_delta_rad": -1.2902,
+        "clip_name": "data_019",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.25359,
+          -0.14423,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.997671872674066,
+          0.0,
+          0.0,
+          -0.06819702687817339
+        ],
+        "mirror_source_clip": "data_018",
+        "mirrored": true,
+        "num_frames": 1234,
+        "parent_id": "data_012",
+        "source_sugar_clip": "data_012",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.059,
+        "carry_dist_m": 1.3618,
+        "carry_yaw_delta_rad": -1.4242,
+        "clip_name": "data_020",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.29325,
+          -0.20932,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.27767330937648876,
+          0.0,
+          0.0,
+          -0.9606755608736535
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1047,
+        "parent_id": "data_013",
+        "source_sugar_clip": "data_013",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.059,
+        "carry_dist_m": 1.3618,
+        "carry_yaw_delta_rad": 1.4242,
+        "clip_name": "data_021",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.29325,
+          0.20932,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.27767330937648876,
+          0.0,
+          0.0,
+          0.9606755608736535
+        ],
+        "mirror_source_clip": "data_020",
+        "mirrored": true,
+        "num_frames": 1047,
+        "parent_id": "data_013",
+        "source_sugar_clip": "data_013",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.9389,
+        "carry_dist_m": 2.1779,
+        "carry_yaw_delta_rad": -0.7213,
+        "clip_name": "data_022",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.16113,
+          -1.09008,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.8417822357385014,
+          0.0,
+          0.0,
+          -0.5398172538879152
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 994,
+        "parent_id": "data_014",
+        "source_sugar_clip": "data_014",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.9389,
+        "carry_dist_m": 2.1779,
+        "carry_yaw_delta_rad": 0.7213,
+        "clip_name": "data_023",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.16113,
+          1.09008,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.8417822357385014,
+          0.0,
+          0.0,
+          0.5398172538879152
+        ],
+        "mirror_source_clip": "data_022",
+        "mirrored": true,
+        "num_frames": 994,
+        "parent_id": "data_014",
+        "source_sugar_clip": "data_014",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.0586,
+        "carry_dist_m": 2.4328,
+        "carry_yaw_delta_rad": -2.8948,
+        "clip_name": "data_024",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.29958,
+          1.02152,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.4949230968299665,
+          0.0,
+          0.0,
+          0.8689367803380379
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1187,
+        "parent_id": "data_017",
+        "source_sugar_clip": "data_017",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.0586,
+        "carry_dist_m": 2.4328,
+        "carry_yaw_delta_rad": 2.8948,
+        "clip_name": "data_025",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.29958,
+          -1.02152,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.4949230968299665,
+          0.0,
+          0.0,
+          -0.8689367803380379
+        ],
+        "mirror_source_clip": "data_024",
+        "mirrored": true,
+        "num_frames": 1187,
+        "parent_id": "data_017",
+        "source_sugar_clip": "data_017",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.7729,
+        "carry_dist_m": 2.3038,
+        "carry_yaw_delta_rad": -2.6288,
+        "clip_name": "data_026",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -1.32703,
+          0.43725,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.03529899214663914,
+          0.0,
+          0.0,
+          -0.999376796385343
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1271,
+        "parent_id": "data_019",
+        "source_sugar_clip": "data_019",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.7729,
+        "carry_dist_m": 2.3038,
+        "carry_yaw_delta_rad": 2.6288,
+        "clip_name": "data_027",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -1.32703,
+          -0.43725,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.03529899214663914,
+          0.0,
+          0.0,
+          0.999376796385343
+        ],
+        "mirror_source_clip": "data_026",
+        "mirrored": true,
+        "num_frames": 1271,
+        "parent_id": "data_019",
+        "source_sugar_clip": "data_019",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.1594,
+        "carry_dist_m": 0.9823,
+        "carry_yaw_delta_rad": -2.8124,
+        "clip_name": "data_028",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.42893,
+          -0.15711,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.18374141706676805,
+          0.0,
+          0.0,
+          -0.982974613941935
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1114,
+        "parent_id": "data_020",
+        "source_sugar_clip": "data_020",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.1594,
+        "carry_dist_m": 0.9823,
+        "carry_yaw_delta_rad": 2.8124,
+        "clip_name": "data_029",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.42893,
+          0.15711,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.18374141706676805,
+          0.0,
+          0.0,
+          0.982974613941935
+        ],
+        "mirror_source_clip": "data_028",
+        "mirrored": true,
+        "num_frames": 1114,
+        "parent_id": "data_020",
+        "source_sugar_clip": "data_020",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.425,
+        "carry_dist_m": 1.4241,
+        "carry_yaw_delta_rad": 2.4553,
+        "clip_name": "data_030",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.88154,
+          -0.05921,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.974254717669889,
+          0.0,
+          0.0,
+          -0.22545009447317788
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1887,
+        "parent_id": "data_021",
+        "source_sugar_clip": "data_021",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.425,
+        "carry_dist_m": 1.4241,
+        "carry_yaw_delta_rad": -2.4553,
+        "clip_name": "data_031",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.88154,
+          0.05921,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.974254717669889,
+          0.0,
+          0.0,
+          0.22545009447317788
+        ],
+        "mirror_source_clip": "data_030",
+        "mirrored": true,
+        "num_frames": 1887,
+        "parent_id": "data_021",
+        "source_sugar_clip": "data_021",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.8021,
+        "carry_dist_m": 1.3093,
+        "carry_yaw_delta_rad": -2.1442,
+        "clip_name": "data_032",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.39208,
+          -0.20202,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.2983813761131965,
+          0.0,
+          0.0,
+          -0.9544467268469179
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1327,
+        "parent_id": "data_022",
+        "source_sugar_clip": "data_022",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.8021,
+        "carry_dist_m": 1.3093,
+        "carry_yaw_delta_rad": 2.1442,
+        "clip_name": "data_033",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.39208,
+          0.20202,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.2983813761131965,
+          0.0,
+          0.0,
+          0.9544467268469179
+        ],
+        "mirror_source_clip": "data_032",
+        "mirrored": true,
+        "num_frames": 1327,
+        "parent_id": "data_022",
+        "source_sugar_clip": "data_022",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.2909,
+        "carry_dist_m": 1.4595,
+        "carry_yaw_delta_rad": 2.8551,
+        "clip_name": "data_034",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.24579,
+          0.07281,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9964286220169766,
+          0.0,
+          0.0,
+          0.0844393345861344
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1177,
+        "parent_id": "data_023",
+        "source_sugar_clip": "data_023",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.2909,
+        "carry_dist_m": 1.4595,
+        "carry_yaw_delta_rad": -2.8551,
+        "clip_name": "data_035",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.24579,
+          -0.07281,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9964286220169766,
+          0.0,
+          0.0,
+          -0.0844393345861344
+        ],
+        "mirror_source_clip": "data_034",
+        "mirrored": true,
+        "num_frames": 1177,
+        "parent_id": "data_023",
+        "source_sugar_clip": "data_023",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.2648,
+        "carry_dist_m": 0.7787,
+        "carry_yaw_delta_rad": -2.9521,
+        "clip_name": "data_036",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.32394,
+          0.06005,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.15309686536544248,
+          0.0,
+          0.0,
+          -0.9882111868498937
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1177,
+        "parent_id": "data_024",
+        "source_sugar_clip": "data_024",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.2648,
+        "carry_dist_m": 0.7787,
+        "carry_yaw_delta_rad": 2.9521,
+        "clip_name": "data_037",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.32394,
+          -0.06005,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.15309686536544248,
+          0.0,
+          0.0,
+          0.9882111868498937
+        ],
+        "mirror_source_clip": "data_036",
+        "mirrored": true,
+        "num_frames": 1177,
+        "parent_id": "data_024",
+        "source_sugar_clip": "data_024",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.62,
+        "carry_dist_m": 2.7495,
+        "carry_yaw_delta_rad": -0.9976,
+        "clip_name": "data_038",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.4781,
+          1.34001,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.07001898700431822,
+          0.0,
+          0.0,
+          -0.9975456588341653
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1635,
+        "parent_id": "data_027",
+        "source_sugar_clip": "data_027",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.62,
+        "carry_dist_m": 2.7495,
+        "carry_yaw_delta_rad": 0.9976,
+        "clip_name": "data_039",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.4781,
+          -1.34001,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.07001898700431822,
+          0.0,
+          0.0,
+          0.9975456588341653
+        ],
+        "mirror_source_clip": "data_038",
+        "mirrored": true,
+        "num_frames": 1635,
+        "parent_id": "data_027",
+        "source_sugar_clip": "data_027",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.1374,
+        "carry_dist_m": 1.5824,
+        "carry_yaw_delta_rad": 1.3032,
+        "clip_name": "data_040",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.21576,
+          -0.63729,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.8540601367430484,
+          0.0,
+          0.0,
+          -0.520174281204334
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 898,
+        "parent_id": "data_028",
+        "source_sugar_clip": "data_028",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.1374,
+        "carry_dist_m": 1.5824,
+        "carry_yaw_delta_rad": -1.3032,
+        "clip_name": "data_041",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.21576,
+          0.63729,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.8540601367430484,
+          0.0,
+          0.0,
+          0.520174281204334
+        ],
+        "mirror_source_clip": "data_040",
+        "mirrored": true,
+        "num_frames": 898,
+        "parent_id": "data_028",
+        "source_sugar_clip": "data_028",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.3123,
+        "carry_dist_m": 1.1027,
+        "carry_yaw_delta_rad": 1.5239,
+        "clip_name": "data_042",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.20506,
+          -0.14698,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9801420014243208,
+          0.0,
+          0.0,
+          -0.19829689116051907
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1264,
+        "parent_id": "data_029",
+        "source_sugar_clip": "data_029",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.3123,
+        "carry_dist_m": 1.1027,
+        "carry_yaw_delta_rad": -1.5239,
+        "clip_name": "data_043",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.20506,
+          0.14698,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9801420014243208,
+          0.0,
+          0.0,
+          0.19829689116051907
+        ],
+        "mirror_source_clip": "data_042",
+        "mirrored": true,
+        "num_frames": 1264,
+        "parent_id": "data_029",
+        "source_sugar_clip": "data_029",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.9381,
+        "carry_dist_m": 0.8948,
+        "carry_yaw_delta_rad": -1.2857,
+        "clip_name": "data_044",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.00491,
+          -0.33456,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.2221327502809911,
+          0.0,
+          0.0,
+          -0.9750164312731364
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1151,
+        "parent_id": "data_030",
+        "source_sugar_clip": "data_030",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.9381,
+        "carry_dist_m": 0.8948,
+        "carry_yaw_delta_rad": 1.2857,
+        "clip_name": "data_045",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.00491,
+          0.33456,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.2221327502809911,
+          0.0,
+          0.0,
+          0.9750164312731364
+        ],
+        "mirror_source_clip": "data_044",
+        "mirrored": true,
+        "num_frames": 1151,
+        "parent_id": "data_030",
+        "source_sugar_clip": "data_030",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.6647,
+        "carry_dist_m": 2.1604,
+        "carry_yaw_delta_rad": 2.6365,
+        "clip_name": "data_046",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.85164,
+          -0.08451,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9996896374429817,
+          0.0,
+          0.0,
+          0.024912422385628127
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1073,
+        "parent_id": "data_031",
+        "source_sugar_clip": "data_031",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.6647,
+        "carry_dist_m": 2.1604,
+        "carry_yaw_delta_rad": -2.6365,
+        "clip_name": "data_047",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.85164,
+          0.08451,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9996896374429817,
+          0.0,
+          0.0,
+          -0.024912422385628127
+        ],
+        "mirror_source_clip": "data_046",
+        "mirrored": true,
+        "num_frames": 1073,
+        "parent_id": "data_031",
+        "source_sugar_clip": "data_031",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.7042,
+        "carry_dist_m": 1.1611,
+        "carry_yaw_delta_rad": 2.4534,
+        "clip_name": "data_048",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.24322,
+          0.38032,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9831699834541733,
+          0.0,
+          0.0,
+          0.18269314063401682
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1394,
+        "parent_id": "data_034",
+        "source_sugar_clip": "data_034",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.7042,
+        "carry_dist_m": 1.1611,
+        "carry_yaw_delta_rad": -2.4534,
+        "clip_name": "data_049",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.24322,
+          -0.38032,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9831699834541733,
+          0.0,
+          0.0,
+          -0.18269314063401682
+        ],
+        "mirror_source_clip": "data_048",
+        "mirrored": true,
+        "num_frames": 1394,
+        "parent_id": "data_034",
+        "source_sugar_clip": "data_034",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.2334,
+        "carry_dist_m": 1.835,
+        "carry_yaw_delta_rad": -2.8959,
+        "clip_name": "data_050",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.73341,
+          0.3273,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.2455929476680109,
+          0.0,
+          0.0,
+          -0.9693730468997669
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1114,
+        "parent_id": "data_035",
+        "source_sugar_clip": "data_035",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.2334,
+        "carry_dist_m": 1.835,
+        "carry_yaw_delta_rad": 2.8959,
+        "clip_name": "data_051",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.73341,
+          -0.3273,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.2455929476680109,
+          0.0,
+          0.0,
+          0.9693730468997669
+        ],
+        "mirror_source_clip": "data_050",
+        "mirrored": true,
+        "num_frames": 1114,
+        "parent_id": "data_035",
+        "source_sugar_clip": "data_035",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.7362,
+        "carry_dist_m": 1.0799,
+        "carry_yaw_delta_rad": 1.5033,
+        "clip_name": "data_052",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.03655,
+          -0.31117,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.8370376138430906,
+          0.0,
+          0.0,
+          -0.5471453490726802
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 850,
+        "parent_id": "data_036",
+        "source_sugar_clip": "data_036",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.7362,
+        "carry_dist_m": 1.0799,
+        "carry_yaw_delta_rad": -1.5033,
+        "clip_name": "data_053",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.03655,
+          0.31117,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.8370376138430906,
+          0.0,
+          0.0,
+          0.5471453490726802
+        ],
+        "mirror_source_clip": "data_052",
+        "mirrored": true,
+        "num_frames": 850,
+        "parent_id": "data_036",
+        "source_sugar_clip": "data_036",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.8227,
+        "carry_dist_m": 1.2032,
+        "carry_yaw_delta_rad": -1.632,
+        "clip_name": "data_054",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.28236,
+          -0.08161,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.1717160475011779,
+          0.0,
+          0.0,
+          -0.9851464860773615
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1177,
+        "parent_id": "data_037",
+        "source_sugar_clip": "data_037",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.8227,
+        "carry_dist_m": 1.2032,
+        "carry_yaw_delta_rad": 1.632,
+        "clip_name": "data_055",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.28236,
+          0.08161,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.1717160475011779,
+          0.0,
+          0.0,
+          0.9851464860773615
+        ],
+        "mirror_source_clip": "data_054",
+        "mirrored": true,
+        "num_frames": 1177,
+        "parent_id": "data_037",
+        "source_sugar_clip": "data_037",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.8587,
+        "carry_dist_m": 1.4545,
+        "carry_yaw_delta_rad": 2.4054,
+        "clip_name": "data_056",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.27939,
+          0.15484,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9781152607705186,
+          0.0,
+          0.0,
+          -0.20806378024014743
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1018,
+        "parent_id": "data_038",
+        "source_sugar_clip": "data_038",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.8587,
+        "carry_dist_m": 1.4545,
+        "carry_yaw_delta_rad": -2.4054,
+        "clip_name": "data_057",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.27939,
+          -0.15484,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9781152607705186,
+          0.0,
+          0.0,
+          0.20806378024014743
+        ],
+        "mirror_source_clip": "data_056",
+        "mirrored": true,
+        "num_frames": 1018,
+        "parent_id": "data_038",
+        "source_sugar_clip": "data_038",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.1834,
+        "carry_dist_m": 1.2066,
+        "carry_yaw_delta_rad": -2.4786,
+        "clip_name": "data_058",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.41012,
+          -0.08278,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.1773285625451904,
+          0.0,
+          0.0,
+          -0.9841517062453616
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1151,
+        "parent_id": "data_039",
+        "source_sugar_clip": "data_039",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.1834,
+        "carry_dist_m": 1.2066,
+        "carry_yaw_delta_rad": 2.4786,
+        "clip_name": "data_059",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.41012,
+          0.08278,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.1773285625451904,
+          0.0,
+          0.0,
+          0.9841517062453616
+        ],
+        "mirror_source_clip": "data_058",
+        "mirrored": true,
+        "num_frames": 1151,
+        "parent_id": "data_039",
+        "source_sugar_clip": "data_039",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.5186,
+        "carry_dist_m": 1.0601,
+        "carry_yaw_delta_rad": 2.1685,
+        "clip_name": "data_060",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.22795,
+          -0.08007,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.6301266661134213,
+          0.0,
+          0.0,
+          -0.7764923596873217
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1593,
+        "parent_id": "data_040",
+        "source_sugar_clip": "data_040",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.5186,
+        "carry_dist_m": 1.0601,
+        "carry_yaw_delta_rad": -2.1685,
+        "clip_name": "data_061",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.22795,
+          0.08007,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.6301266661134213,
+          0.0,
+          0.0,
+          0.7764923596873217
+        ],
+        "mirror_source_clip": "data_060",
+        "mirrored": true,
+        "num_frames": 1593,
+        "parent_id": "data_040",
+        "source_sugar_clip": "data_040",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.839,
+        "carry_dist_m": 1.4763,
+        "carry_yaw_delta_rad": -2.4816,
+        "clip_name": "data_062",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.37434,
+          -0.02825,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.15913194044395998,
+          0.0,
+          0.0,
+          -0.9872573248806716
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1069,
+        "parent_id": "data_041",
+        "source_sugar_clip": "data_041",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.839,
+        "carry_dist_m": 1.4763,
+        "carry_yaw_delta_rad": 2.4816,
+        "clip_name": "data_063",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.37434,
+          0.02825,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.15913194044395998,
+          0.0,
+          0.0,
+          0.9872573248806716
+        ],
+        "mirror_source_clip": "data_062",
+        "mirrored": true,
+        "num_frames": 1069,
+        "parent_id": "data_041",
+        "source_sugar_clip": "data_041",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.5801,
+        "carry_dist_m": 1.2793,
+        "carry_yaw_delta_rad": 1.8552,
+        "clip_name": "data_064",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.18049,
+          -0.06349,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.7954297330818948,
+          0.0,
+          0.0,
+          -0.6060458231266557
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1119,
+        "parent_id": "data_042",
+        "source_sugar_clip": "data_042",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.5801,
+        "carry_dist_m": 1.2793,
+        "carry_yaw_delta_rad": -1.8552,
+        "clip_name": "data_065",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.18049,
+          0.06349,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.7954297330818948,
+          0.0,
+          0.0,
+          0.6060458231266557
+        ],
+        "mirror_source_clip": "data_064",
+        "mirrored": true,
+        "num_frames": 1119,
+        "parent_id": "data_042",
+        "source_sugar_clip": "data_042",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.1598,
+        "carry_dist_m": 1.2663,
+        "carry_yaw_delta_rad": -0.9444,
+        "clip_name": "data_066",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.3514,
+          -0.08188,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.2416504279708744,
+          0.0,
+          0.0,
+          -0.9703633704244473
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1099,
+        "parent_id": "data_043",
+        "source_sugar_clip": "data_043",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.1598,
+        "carry_dist_m": 1.2663,
+        "carry_yaw_delta_rad": 0.9444,
+        "clip_name": "data_067",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.3514,
+          0.08188,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.2416504279708744,
+          0.0,
+          0.0,
+          0.9703633704244473
+        ],
+        "mirror_source_clip": "data_066",
+        "mirrored": true,
+        "num_frames": 1099,
+        "parent_id": "data_043",
+        "source_sugar_clip": "data_043",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.9217,
+        "carry_dist_m": 1.0622,
+        "carry_yaw_delta_rad": 0.9888,
+        "clip_name": "data_068",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.36362,
+          -0.07273,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.5257072663822248,
+          0.0,
+          0.0,
+          -0.8506655453660554
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1359,
+        "parent_id": "data_044",
+        "source_sugar_clip": "data_044",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.9217,
+        "carry_dist_m": 1.0622,
+        "carry_yaw_delta_rad": -0.9888,
+        "clip_name": "data_069",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.36362,
+          0.07273,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.5257072663822248,
+          0.0,
+          0.0,
+          0.8506655453660554
+        ],
+        "mirror_source_clip": "data_068",
+        "mirrored": true,
+        "num_frames": 1359,
+        "parent_id": "data_044",
+        "source_sugar_clip": "data_044",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.3902,
+        "carry_dist_m": 1.205,
+        "carry_yaw_delta_rad": -1.0546,
+        "clip_name": "data_070",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.38747,
+          -0.01899,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.37295458492016154,
+          0.0,
+          0.0,
+          -0.9278495985810578
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1125,
+        "parent_id": "data_045",
+        "source_sugar_clip": "data_045",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.3902,
+        "carry_dist_m": 1.205,
+        "carry_yaw_delta_rad": 1.0546,
+        "clip_name": "data_071",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.38747,
+          0.01899,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.37295458492016154,
+          0.0,
+          0.0,
+          0.9278495985810578
+        ],
+        "mirror_source_clip": "data_070",
+        "mirrored": true,
+        "num_frames": 1125,
+        "parent_id": "data_045",
+        "source_sugar_clip": "data_045",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.4836,
+        "carry_dist_m": 1.6934,
+        "carry_yaw_delta_rad": -1.5843,
+        "clip_name": "data_072",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.41618,
+          -0.03834,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.40516685255273044,
+          0.0,
+          0.0,
+          -0.9142427585671729
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1219,
+        "parent_id": "data_046",
+        "source_sugar_clip": "data_046",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.4836,
+        "carry_dist_m": 1.6934,
+        "carry_yaw_delta_rad": 1.5843,
+        "clip_name": "data_073",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.41618,
+          0.03834,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.40516685255273044,
+          0.0,
+          0.0,
+          0.9142427585671729
+        ],
+        "mirror_source_clip": "data_072",
+        "mirrored": true,
+        "num_frames": 1219,
+        "parent_id": "data_046",
+        "source_sugar_clip": "data_046",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.9405,
+        "carry_dist_m": 1.0238,
+        "carry_yaw_delta_rad": -2.0202,
+        "clip_name": "data_074",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.41198,
+          -0.02303,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.13948006413518235,
+          0.0,
+          0.0,
+          -0.9902248793626857
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1044,
+        "parent_id": "data_047",
+        "source_sugar_clip": "data_047",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.9405,
+        "carry_dist_m": 1.0238,
+        "carry_yaw_delta_rad": 2.0202,
+        "clip_name": "data_075",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.41198,
+          0.02303,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.13948006413518235,
+          0.0,
+          0.0,
+          0.9902248793626857
+        ],
+        "mirror_source_clip": "data_074",
+        "mirrored": true,
+        "num_frames": 1044,
+        "parent_id": "data_047",
+        "source_sugar_clip": "data_047",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.7999,
+        "carry_dist_m": 1.6394,
+        "carry_yaw_delta_rad": -1.6499,
+        "clip_name": "data_076",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.57851,
+          0.333,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.19826878726637048,
+          0.0,
+          0.0,
+          -0.9801476868288385
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1073,
+        "parent_id": "data_049",
+        "source_sugar_clip": "data_049",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.7999,
+        "carry_dist_m": 1.6394,
+        "carry_yaw_delta_rad": 1.6499,
+        "clip_name": "data_077",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.57851,
+          -0.333,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.19826878726637048,
+          0.0,
+          0.0,
+          0.9801476868288385
+        ],
+        "mirror_source_clip": "data_076",
+        "mirrored": true,
+        "num_frames": 1073,
+        "parent_id": "data_049",
+        "source_sugar_clip": "data_049",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.4418,
+        "carry_dist_m": 1.2501,
+        "carry_yaw_delta_rad": 2.9402,
+        "clip_name": "data_078",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.46707,
+          0.72935,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9972175921446395,
+          0.0,
+          0.0,
+          0.07454578403402565
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1299,
+        "parent_id": "data_050",
+        "source_sugar_clip": "data_050",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.4418,
+        "carry_dist_m": 1.2501,
+        "carry_yaw_delta_rad": -2.9402,
+        "clip_name": "data_079",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.46707,
+          -0.72935,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9972175921446395,
+          0.0,
+          0.0,
+          -0.07454578403402565
+        ],
+        "mirror_source_clip": "data_078",
+        "mirrored": true,
+        "num_frames": 1299,
+        "parent_id": "data_050",
+        "source_sugar_clip": "data_050",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.7979,
+        "carry_dist_m": 1.6779,
+        "carry_yaw_delta_rad": -1.9597,
+        "clip_name": "data_080",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.3374,
+          -0.70586,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.611398219936226,
+          0.0,
+          0.0,
+          -0.7913230798218982
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1103,
+        "parent_id": "data_051",
+        "source_sugar_clip": "data_051",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.7979,
+        "carry_dist_m": 1.6779,
+        "carry_yaw_delta_rad": 1.9597,
+        "clip_name": "data_081",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.3374,
+          0.70586,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.611398219936226,
+          0.0,
+          0.0,
+          0.7913230798218982
+        ],
+        "mirror_source_clip": "data_080",
+        "mirrored": true,
+        "num_frames": 1103,
+        "parent_id": "data_051",
+        "source_sugar_clip": "data_051",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.2116,
+        "carry_dist_m": 1.2292,
+        "carry_yaw_delta_rad": 2.5805,
+        "clip_name": "data_082",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.5036,
+          0.43035,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9132784501998217,
+          0.0,
+          0.0,
+          0.4073358226336248
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1229,
+        "parent_id": "data_052",
+        "source_sugar_clip": "data_052",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.2116,
+        "carry_dist_m": 1.2292,
+        "carry_yaw_delta_rad": -2.5805,
+        "clip_name": "data_083",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.5036,
+          -0.43035,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9132784501998217,
+          0.0,
+          0.0,
+          -0.4073358226336248
+        ],
+        "mirror_source_clip": "data_082",
+        "mirrored": true,
+        "num_frames": 1229,
+        "parent_id": "data_052",
+        "source_sugar_clip": "data_052",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.5162,
+        "carry_dist_m": 1.5383,
+        "carry_yaw_delta_rad": -2.932,
+        "clip_name": "data_084",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.53638,
+          0.31946,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.04695905100175053,
+          0.0,
+          0.0,
+          -0.998896815256218
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1114,
+        "parent_id": "data_053",
+        "source_sugar_clip": "data_053",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.5162,
+        "carry_dist_m": 1.5383,
+        "carry_yaw_delta_rad": 2.932,
+        "clip_name": "data_085",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.53638,
+          -0.31946,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.04695905100175053,
+          0.0,
+          0.0,
+          0.998896815256218
+        ],
+        "mirror_source_clip": "data_084",
+        "mirrored": true,
+        "num_frames": 1114,
+        "parent_id": "data_053",
+        "source_sugar_clip": "data_053",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.0026,
+        "carry_dist_m": 1.1001,
+        "carry_yaw_delta_rad": 3.0185,
+        "clip_name": "data_086",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.21909,
+          0.13555,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9978778382201624,
+          0.0,
+          0.0,
+          0.06511390012167452
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1203,
+        "parent_id": "data_054",
+        "source_sugar_clip": "data_054",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.0026,
+        "carry_dist_m": 1.1001,
+        "carry_yaw_delta_rad": -3.0185,
+        "clip_name": "data_087",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.21909,
+          -0.13555,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9978778382201624,
+          0.0,
+          0.0,
+          -0.06511390012167452
+        ],
+        "mirror_source_clip": "data_086",
+        "mirrored": true,
+        "num_frames": 1203,
+        "parent_id": "data_054",
+        "source_sugar_clip": "data_054",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.5573,
+        "carry_dist_m": 1.3817,
+        "carry_yaw_delta_rad": 0.7402,
+        "clip_name": "data_088",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.85702,
+          -0.29007,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9666376108653669,
+          0.0,
+          0.0,
+          -0.2561478660080843
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1075,
+        "parent_id": "data_055",
+        "source_sugar_clip": "data_055",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.5573,
+        "carry_dist_m": 1.3817,
+        "carry_yaw_delta_rad": -0.7402,
+        "clip_name": "data_089",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.85702,
+          0.29007,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9666376108653669,
+          0.0,
+          0.0,
+          0.2561478660080843
+        ],
+        "mirror_source_clip": "data_088",
+        "mirrored": true,
+        "num_frames": 1075,
+        "parent_id": "data_055",
+        "source_sugar_clip": "data_055",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.1233,
+        "carry_dist_m": 1.5013,
+        "carry_yaw_delta_rad": -2.7012,
+        "clip_name": "data_090",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.43412,
+          0.3602,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.0034613198833331952,
+          0.0,
+          0.0,
+          0.9999940096143902
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1099,
+        "parent_id": "data_056",
+        "source_sugar_clip": "data_056",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.1233,
+        "carry_dist_m": 1.5013,
+        "carry_yaw_delta_rad": 2.7012,
+        "clip_name": "data_091",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.43412,
+          -0.3602,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.0034613198833331952,
+          0.0,
+          0.0,
+          -0.9999940096143902
+        ],
+        "mirror_source_clip": "data_090",
+        "mirrored": true,
+        "num_frames": 1099,
+        "parent_id": "data_056",
+        "source_sugar_clip": "data_056",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.425,
+        "carry_dist_m": 2.065,
+        "carry_yaw_delta_rad": -1.7661,
+        "clip_name": "data_092",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.84248,
+          0.27894,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.10753300071791372,
+          0.0,
+          0.0,
+          -0.9942015156680265
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 972,
+        "parent_id": "data_058",
+        "source_sugar_clip": "data_058",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.425,
+        "carry_dist_m": 2.065,
+        "carry_yaw_delta_rad": 1.7661,
+        "clip_name": "data_093",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.84248,
+          -0.27894,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.10753300071791372,
+          0.0,
+          0.0,
+          0.9942015156680265
+        ],
+        "mirror_source_clip": "data_092",
+        "mirrored": true,
+        "num_frames": 972,
+        "parent_id": "data_058",
+        "source_sugar_clip": "data_058",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.3103,
+        "carry_dist_m": 1.5419,
+        "carry_yaw_delta_rad": 3.0843,
+        "clip_name": "data_094",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.42131,
+          0.86159,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9922902745498666,
+          0.0,
+          0.0,
+          0.1239355115927244
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1119,
+        "parent_id": "data_059",
+        "source_sugar_clip": "data_059",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.3103,
+        "carry_dist_m": 1.5419,
+        "carry_yaw_delta_rad": -3.0843,
+        "clip_name": "data_095",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.42131,
+          -0.86159,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9922902745498666,
+          0.0,
+          0.0,
+          -0.1239355115927244
+        ],
+        "mirror_source_clip": "data_094",
+        "mirrored": true,
+        "num_frames": 1119,
+        "parent_id": "data_059",
+        "source_sugar_clip": "data_059",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.9624,
+        "carry_dist_m": 1.1609,
+        "carry_yaw_delta_rad": -0.9943,
+        "clip_name": "data_096",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.0001,
+          0.95156,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.687209879068168,
+          0.0,
+          0.0,
+          -0.726458933533833
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1411,
+        "parent_id": "data_060",
+        "source_sugar_clip": "data_060",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.9624,
+        "carry_dist_m": 1.1609,
+        "carry_yaw_delta_rad": 0.9943,
+        "clip_name": "data_097",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.0001,
+          -0.95156,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.687209879068168,
+          0.0,
+          0.0,
+          0.726458933533833
+        ],
+        "mirror_source_clip": "data_096",
+        "mirrored": true,
+        "num_frames": 1411,
+        "parent_id": "data_060",
+        "source_sugar_clip": "data_060",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.1033,
+        "carry_dist_m": 2.3458,
+        "carry_yaw_delta_rad": 2.8642,
+        "clip_name": "data_098",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.84447,
+          0.8254,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9963871271234315,
+          0.0,
+          0.0,
+          0.08492757445444264
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1125,
+        "parent_id": "data_061",
+        "source_sugar_clip": "data_061",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.1033,
+        "carry_dist_m": 2.3458,
+        "carry_yaw_delta_rad": -2.8642,
+        "clip_name": "data_099",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.84447,
+          -0.8254,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9963871271234315,
+          0.0,
+          0.0,
+          -0.08492757445444264
+        ],
+        "mirror_source_clip": "data_098",
+        "mirrored": true,
+        "num_frames": 1125,
+        "parent_id": "data_061",
+        "source_sugar_clip": "data_061",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.2778,
+        "carry_dist_m": 2.023,
+        "carry_yaw_delta_rad": -1.9446,
+        "clip_name": "data_100",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.09171,
+          -0.92774,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.5477280680969818,
+          0.0,
+          0.0,
+          -0.8366564189789905
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1102,
+        "parent_id": "data_062",
+        "source_sugar_clip": "data_062",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.2778,
+        "carry_dist_m": 2.023,
+        "carry_yaw_delta_rad": 1.9446,
+        "clip_name": "data_101",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.09171,
+          0.92774,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.5477280680969818,
+          0.0,
+          0.0,
+          0.8366564189789905
+        ],
+        "mirror_source_clip": "data_100",
+        "mirrored": true,
+        "num_frames": 1102,
+        "parent_id": "data_062",
+        "source_sugar_clip": "data_062",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.5809,
+        "carry_dist_m": 1.1744,
+        "carry_yaw_delta_rad": 0.9931,
+        "clip_name": "data_102",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.17565,
+          0.17468,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9414721839747665,
+          0.0,
+          0.0,
+          0.33709068038405254
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1099,
+        "parent_id": "data_063",
+        "source_sugar_clip": "data_063",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.5809,
+        "carry_dist_m": 1.1744,
+        "carry_yaw_delta_rad": -0.9931,
+        "clip_name": "data_103",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.17565,
+          -0.17468,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9414721839747665,
+          0.0,
+          0.0,
+          -0.33709068038405254
+        ],
+        "mirror_source_clip": "data_102",
+        "mirrored": true,
+        "num_frames": 1099,
+        "parent_id": "data_063",
+        "source_sugar_clip": "data_063",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.0453,
+        "carry_dist_m": 1.3127,
+        "carry_yaw_delta_rad": -2.6686,
+        "clip_name": "data_104",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.14192,
+          0.26479,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.16331646855613643,
+          0.0,
+          0.0,
+          -0.9865737332294796
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1131,
+        "parent_id": "data_064",
+        "source_sugar_clip": "data_064",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.0453,
+        "carry_dist_m": 1.3127,
+        "carry_yaw_delta_rad": 2.6686,
+        "clip_name": "data_105",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.14192,
+          -0.26479,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.16331646855613643,
+          0.0,
+          0.0,
+          0.9865737332294796
+        ],
+        "mirror_source_clip": "data_104",
+        "mirrored": true,
+        "num_frames": 1131,
+        "parent_id": "data_064",
+        "source_sugar_clip": "data_064",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.8868,
+        "carry_dist_m": 0.8735,
+        "carry_yaw_delta_rad": 1.8175,
+        "clip_name": "data_106",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.16166,
+          0.24234,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9968486824759938,
+          0.0,
+          0.0,
+          -0.0793265670874224
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1099,
+        "parent_id": "data_065",
+        "source_sugar_clip": "data_065",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.8868,
+        "carry_dist_m": 0.8735,
+        "carry_yaw_delta_rad": -1.8175,
+        "clip_name": "data_107",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.16166,
+          -0.24234,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9968486824759938,
+          0.0,
+          0.0,
+          0.0793265670874224
+        ],
+        "mirror_source_clip": "data_106",
+        "mirrored": true,
+        "num_frames": 1099,
+        "parent_id": "data_065",
+        "source_sugar_clip": "data_065",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.8922,
+        "carry_dist_m": 0.5329,
+        "carry_yaw_delta_rad": -0.8006,
+        "clip_name": "data_108",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.16357,
+          1.73015,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9991233702973886,
+          0.0,
+          0.0,
+          -0.04186276299513876
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1244,
+        "parent_id": "data_066",
+        "source_sugar_clip": "data_066",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.8922,
+        "carry_dist_m": 0.5329,
+        "carry_yaw_delta_rad": 0.8006,
+        "clip_name": "data_109",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.16357,
+          -1.73015,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9991233702973886,
+          0.0,
+          0.0,
+          0.04186276299513876
+        ],
+        "mirror_source_clip": "data_108",
+        "mirrored": true,
+        "num_frames": 1244,
+        "parent_id": "data_066",
+        "source_sugar_clip": "data_066",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.62,
+        "carry_dist_m": 2.5493,
+        "carry_yaw_delta_rad": -2.3995,
+        "clip_name": "data_110",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -1.2446,
+          0.28188,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.1820455133259359,
+          0.0,
+          0.0,
+          -0.9832901052476306
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1144,
+        "parent_id": "data_068",
+        "source_sugar_clip": "data_068",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.62,
+        "carry_dist_m": 2.5493,
+        "carry_yaw_delta_rad": 2.3995,
+        "clip_name": "data_111",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -1.2446,
+          -0.28188,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.1820455133259359,
+          0.0,
+          0.0,
+          0.9832901052476306
+        ],
+        "mirror_source_clip": "data_110",
+        "mirrored": true,
+        "num_frames": 1144,
+        "parent_id": "data_068",
+        "source_sugar_clip": "data_068",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.7099,
+        "carry_dist_m": 1.9557,
+        "carry_yaw_delta_rad": 2.3813,
+        "clip_name": "data_112",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.59104,
+          0.49594,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.99984078221273,
+          0.0,
+          0.0,
+          -0.017844052909475536
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1019,
+        "parent_id": "data_069",
+        "source_sugar_clip": "data_069",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.7099,
+        "carry_dist_m": 1.9557,
+        "carry_yaw_delta_rad": -2.3813,
+        "clip_name": "data_113",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.59104,
+          -0.49594,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.99984078221273,
+          0.0,
+          0.0,
+          0.017844052909475536
+        ],
+        "mirror_source_clip": "data_112",
+        "mirrored": true,
+        "num_frames": 1019,
+        "parent_id": "data_069",
+        "source_sugar_clip": "data_069",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.425,
+        "carry_dist_m": 1.654,
+        "carry_yaw_delta_rad": -1.5937,
+        "clip_name": "data_114",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.18489,
+          -0.7209,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.6888825398463723,
+          0.0,
+          0.0,
+          -0.7248729863188524
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1644,
+        "parent_id": "data_070",
+        "source_sugar_clip": "data_070",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.425,
+        "carry_dist_m": 1.654,
+        "carry_yaw_delta_rad": 1.5937,
+        "clip_name": "data_115",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.18489,
+          0.7209,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.6888825398463723,
+          0.0,
+          0.0,
+          0.7248729863188524
+        ],
+        "mirror_source_clip": "data_114",
+        "mirrored": true,
+        "num_frames": 1644,
+        "parent_id": "data_070",
+        "source_sugar_clip": "data_070",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.0104,
+        "carry_dist_m": 1.378,
+        "carry_yaw_delta_rad": 1.4602,
+        "clip_name": "data_116",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.25589,
+          -0.52435,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9470856706281573,
+          0.0,
+          0.0,
+          -0.32098089116147344
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 819,
+        "parent_id": "data_071",
+        "source_sugar_clip": "data_071",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.0104,
+        "carry_dist_m": 1.378,
+        "carry_yaw_delta_rad": -1.4602,
+        "clip_name": "data_117",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.25589,
+          0.52435,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9470856706281573,
+          0.0,
+          0.0,
+          0.32098089116147344
+        ],
+        "mirror_source_clip": "data_116",
+        "mirrored": true,
+        "num_frames": 819,
+        "parent_id": "data_071",
+        "source_sugar_clip": "data_071",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.425,
+        "carry_dist_m": 1.3852,
+        "carry_yaw_delta_rad": 0.9225,
+        "clip_name": "data_118",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.57787,
+          0.85943,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9842024398217541,
+          0.0,
+          0.0,
+          0.17704676627633276
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1546,
+        "parent_id": "data_072",
+        "source_sugar_clip": "data_072",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.425,
+        "carry_dist_m": 1.3852,
+        "carry_yaw_delta_rad": -0.9225,
+        "clip_name": "data_119",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.57787,
+          -0.85943,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9842024398217541,
+          0.0,
+          0.0,
+          -0.17704676627633276
+        ],
+        "mirror_source_clip": "data_118",
+        "mirrored": true,
+        "num_frames": 1546,
+        "parent_id": "data_072",
+        "source_sugar_clip": "data_072",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.4605,
+        "carry_dist_m": 1.4086,
+        "carry_yaw_delta_rad": 2.9421,
+        "clip_name": "data_120",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.89856,
+          0.71786,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.05587720864643153,
+          0.0,
+          0.0,
+          -0.9984376483055329
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 938,
+        "parent_id": "data_073",
+        "source_sugar_clip": "data_073",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.4605,
+        "carry_dist_m": 1.4086,
+        "carry_yaw_delta_rad": -2.9421,
+        "clip_name": "data_121",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.89856,
+          -0.71786,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.05587720864643153,
+          0.0,
+          0.0,
+          0.9984376483055329
+        ],
+        "mirror_source_clip": "data_120",
+        "mirrored": true,
+        "num_frames": 938,
+        "parent_id": "data_073",
+        "source_sugar_clip": "data_073",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.3391,
+        "carry_dist_m": 1.2907,
+        "carry_yaw_delta_rad": -2.0455,
+        "clip_name": "data_122",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.07453,
+          0.59826,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.13067652637379357,
+          0.0,
+          0.0,
+          0.9914250579115294
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1294,
+        "parent_id": "data_076",
+        "source_sugar_clip": "data_076",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.3391,
+        "carry_dist_m": 1.2907,
+        "carry_yaw_delta_rad": 2.0455,
+        "clip_name": "data_123",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.07453,
+          -0.59826,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.13067652637379357,
+          0.0,
+          0.0,
+          -0.9914250579115294
+        ],
+        "mirror_source_clip": "data_122",
+        "mirrored": true,
+        "num_frames": 1294,
+        "parent_id": "data_076",
+        "source_sugar_clip": "data_076",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.242,
+        "carry_dist_m": 1.2225,
+        "carry_yaw_delta_rad": 2.0347,
+        "clip_name": "data_124",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.16635,
+          0.18772,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9777412598136397,
+          0.0,
+          0.0,
+          0.20981427229346625
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1194,
+        "parent_id": "data_077",
+        "source_sugar_clip": "data_077",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.242,
+        "carry_dist_m": 1.2225,
+        "carry_yaw_delta_rad": -2.0347,
+        "clip_name": "data_125",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.16635,
+          -0.18772,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9777412598136397,
+          0.0,
+          0.0,
+          -0.20981427229346625
+        ],
+        "mirror_source_clip": "data_124",
+        "mirrored": true,
+        "num_frames": 1194,
+        "parent_id": "data_077",
+        "source_sugar_clip": "data_077",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.1382,
+        "carry_dist_m": 1.5447,
+        "carry_yaw_delta_rad": -1.3655,
+        "clip_name": "data_126",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.30725,
+          -0.85925,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.5525547659385329,
+          0.0,
+          0.0,
+          -0.8334765927358806
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 944,
+        "parent_id": "data_078",
+        "source_sugar_clip": "data_078",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.1382,
+        "carry_dist_m": 1.5447,
+        "carry_yaw_delta_rad": 1.3655,
+        "clip_name": "data_127",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.30725,
+          0.85925,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.5525547659385329,
+          0.0,
+          0.0,
+          0.8334765927358806
+        ],
+        "mirror_source_clip": "data_126",
+        "mirrored": true,
+        "num_frames": 944,
+        "parent_id": "data_078",
+        "source_sugar_clip": "data_078",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.2901,
+        "carry_dist_m": 2.1875,
+        "carry_yaw_delta_rad": 0.9569,
+        "clip_name": "data_128",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.05722,
+          1.11536,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9681019904241658,
+          0.0,
+          0.0,
+          0.2505564529936687
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1210,
+        "parent_id": "data_079",
+        "source_sugar_clip": "data_079",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.2901,
+        "carry_dist_m": 2.1875,
+        "carry_yaw_delta_rad": -0.9569,
+        "clip_name": "data_129",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.05722,
+          -1.11536,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9681019904241658,
+          0.0,
+          0.0,
+          -0.2505564529936687
+        ],
+        "mirror_source_clip": "data_128",
+        "mirrored": true,
+        "num_frames": 1210,
+        "parent_id": "data_079",
+        "source_sugar_clip": "data_079",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.2424,
+        "carry_dist_m": 1.9636,
+        "carry_yaw_delta_rad": -1.2036,
+        "clip_name": "data_130",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.76906,
+          -0.54071,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.5547573761134597,
+          0.0,
+          0.0,
+          -0.8320121715742562
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1047,
+        "parent_id": "data_080",
+        "source_sugar_clip": "data_080",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.2424,
+        "carry_dist_m": 1.9636,
+        "carry_yaw_delta_rad": 1.2036,
+        "clip_name": "data_131",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.76906,
+          0.54071,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.5547573761134597,
+          0.0,
+          0.0,
+          0.8320121715742562
+        ],
+        "mirror_source_clip": "data_130",
+        "mirrored": true,
+        "num_frames": 1047,
+        "parent_id": "data_080",
+        "source_sugar_clip": "data_080",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.425,
+        "carry_dist_m": 1.0782,
+        "carry_yaw_delta_rad": 2.8786,
+        "clip_name": "data_132",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.54506,
+          0.26624,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.8933682027606115,
+          0.0,
+          0.0,
+          0.4493253323553826
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1519,
+        "parent_id": "data_081",
+        "source_sugar_clip": "data_081",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.425,
+        "carry_dist_m": 1.0782,
+        "carry_yaw_delta_rad": -2.8786,
+        "clip_name": "data_133",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.54506,
+          -0.26624,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.8933682027606115,
+          0.0,
+          0.0,
+          -0.4493253323553826
+        ],
+        "mirror_source_clip": "data_132",
+        "mirrored": true,
+        "num_frames": 1519,
+        "parent_id": "data_081",
+        "source_sugar_clip": "data_081",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.4232,
+        "carry_dist_m": 1.3779,
+        "carry_yaw_delta_rad": 1.1361,
+        "clip_name": "data_134",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.89188,
+          0.45353,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9690248902136762,
+          0.0,
+          0.0,
+          0.24696307850845403
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1210,
+        "parent_id": "data_084",
+        "source_sugar_clip": "data_084",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.4232,
+        "carry_dist_m": 1.3779,
+        "carry_yaw_delta_rad": -1.1361,
+        "clip_name": "data_135",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.89188,
+          -0.45353,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9690248902136762,
+          0.0,
+          0.0,
+          -0.24696307850845403
+        ],
+        "mirror_source_clip": "data_134",
+        "mirrored": true,
+        "num_frames": 1210,
+        "parent_id": "data_084",
+        "source_sugar_clip": "data_084",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.7982,
+        "carry_dist_m": 1.2659,
+        "carry_yaw_delta_rad": -1.5041,
+        "clip_name": "data_136",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.64231,
+          -0.00102,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.20352929632629524,
+          0.0,
+          0.0,
+          -0.9790688563818803
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1183,
+        "parent_id": "data_085",
+        "source_sugar_clip": "data_085",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.7982,
+        "carry_dist_m": 1.2659,
+        "carry_yaw_delta_rad": 1.5041,
+        "clip_name": "data_137",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.64231,
+          0.00102,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.20352929632629524,
+          0.0,
+          0.0,
+          0.9790688563818803
+        ],
+        "mirror_source_clip": "data_136",
+        "mirrored": true,
+        "num_frames": 1183,
+        "parent_id": "data_085",
+        "source_sugar_clip": "data_085",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.9192,
+        "carry_dist_m": 1.8053,
+        "carry_yaw_delta_rad": 2.8293,
+        "clip_name": "data_138",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.61541,
+          0.58885,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9912736401635596,
+          0.0,
+          0.0,
+          0.1318202196815259
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1306,
+        "parent_id": "data_086",
+        "source_sugar_clip": "data_086",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.9192,
+        "carry_dist_m": 1.8053,
+        "carry_yaw_delta_rad": -2.8293,
+        "clip_name": "data_139",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.61541,
+          -0.58885,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9912736401635596,
+          0.0,
+          0.0,
+          -0.1318202196815259
+        ],
+        "mirror_source_clip": "data_138",
+        "mirrored": true,
+        "num_frames": 1306,
+        "parent_id": "data_086",
+        "source_sugar_clip": "data_086",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.62,
+        "carry_dist_m": 1.9794,
+        "carry_yaw_delta_rad": -2.3855,
+        "clip_name": "data_140",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.75225,
+          -0.36294,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.1925217504683441,
+          0.0,
+          0.0,
+          -0.9812927063810292
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 970,
+        "parent_id": "data_089",
+        "source_sugar_clip": "data_089",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 0.62,
+        "carry_dist_m": 1.9794,
+        "carry_yaw_delta_rad": 2.3855,
+        "clip_name": "data_141",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.75225,
+          0.36294,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.1925217504683441,
+          0.0,
+          0.0,
+          0.9812927063810292
+        ],
+        "mirror_source_clip": "data_140",
+        "mirrored": true,
+        "num_frames": 970,
+        "parent_id": "data_089",
+        "source_sugar_clip": "data_089",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.4674,
+        "carry_dist_m": 1.7628,
+        "carry_yaw_delta_rad": 2.8503,
+        "clip_name": "data_142",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.72867,
+          0.28078,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9933297938805019,
+          0.0,
+          0.0,
+          0.11530793810193424
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1159,
+        "parent_id": "data_090",
+        "source_sugar_clip": "data_090",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.4674,
+        "carry_dist_m": 1.7628,
+        "carry_yaw_delta_rad": -2.8503,
+        "clip_name": "data_143",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.72867,
+          -0.28078,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9933297938805019,
+          0.0,
+          0.0,
+          -0.11530793810193424
+        ],
+        "mirror_source_clip": "data_142",
+        "mirrored": true,
+        "num_frames": 1159,
+        "parent_id": "data_090",
+        "source_sugar_clip": "data_090",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.4285,
+        "carry_dist_m": 1.7609,
+        "carry_yaw_delta_rad": -1.2811,
+        "clip_name": "data_144",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.74433,
+          -0.54862,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.31389378397584855,
+          0.0,
+          0.0,
+          -0.9494581045951018
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1119,
+        "parent_id": "data_091",
+        "source_sugar_clip": "data_091",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.4285,
+        "carry_dist_m": 1.7609,
+        "carry_yaw_delta_rad": 1.2811,
+        "clip_name": "data_145",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.74433,
+          0.54862,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.31389378397584855,
+          0.0,
+          0.0,
+          0.9494581045951018
+        ],
+        "mirror_source_clip": "data_144",
+        "mirrored": true,
+        "num_frames": 1119,
+        "parent_id": "data_091",
+        "source_sugar_clip": "data_091",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.964,
+        "carry_dist_m": 1.5498,
+        "carry_yaw_delta_rad": 1.4951,
+        "clip_name": "data_146",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.05482,
+          0.72412,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9534497347002172,
+          0.0,
+          0.0,
+          0.3015519912056384
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1215,
+        "parent_id": "data_092",
+        "source_sugar_clip": "data_092",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.964,
+        "carry_dist_m": 1.5498,
+        "carry_yaw_delta_rad": -1.4951,
+        "clip_name": "data_147",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.05482,
+          -0.72412,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9534497347002172,
+          0.0,
+          0.0,
+          -0.3015519912056384
+        ],
+        "mirror_source_clip": "data_146",
+        "mirrored": true,
+        "num_frames": 1215,
+        "parent_id": "data_092",
+        "source_sugar_clip": "data_092",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.0608,
+        "carry_dist_m": 1.7318,
+        "carry_yaw_delta_rad": 1.453,
+        "clip_name": "data_148",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.04965,
+          -0.88008,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.8229085522404471,
+          0.0,
+          0.0,
+          -0.5681738419265104
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1021,
+        "parent_id": "data_093",
+        "source_sugar_clip": "data_093",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 1.0608,
+        "carry_dist_m": 1.7318,
+        "carry_yaw_delta_rad": -1.453,
+        "clip_name": "data_149",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.04965,
+          0.88008,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.8229085522404471,
+          0.0,
+          0.0,
+          0.5681738419265104
+        ],
+        "mirror_source_clip": "data_148",
+        "mirrored": true,
+        "num_frames": 1021,
+        "parent_id": "data_093",
+        "source_sugar_clip": "data_093",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.0725,
+        "carry_dist_m": 1.0655,
+        "carry_yaw_delta_rad": 3.103,
+        "clip_name": "data_150",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.14774,
+          -0.05756,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9962009239239623,
+          0.0,
+          0.0,
+          0.08708455186222139
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1119,
+        "parent_id": "data_094",
+        "source_sugar_clip": "data_094",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.0725,
+        "carry_dist_m": 1.0655,
+        "carry_yaw_delta_rad": -3.103,
+        "clip_name": "data_151",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.14774,
+          0.05756,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9962009239239623,
+          0.0,
+          0.0,
+          -0.08708455186222139
+        ],
+        "mirror_source_clip": "data_150",
+        "mirrored": true,
+        "num_frames": 1119,
+        "parent_id": "data_094",
+        "source_sugar_clip": "data_094",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.0262,
+        "carry_dist_m": 1.3187,
+        "carry_yaw_delta_rad": -2.9827,
+        "clip_name": "data_152",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.44057,
+          0.13511,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.12206117960940578,
+          0.0,
+          0.0,
+          -0.9925225782985294
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1183,
+        "parent_id": "data_095",
+        "source_sugar_clip": "data_095",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.0262,
+        "carry_dist_m": 1.3187,
+        "carry_yaw_delta_rad": 2.9827,
+        "clip_name": "data_153",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.44057,
+          -0.13511,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.12206117960940578,
+          0.0,
+          0.0,
+          0.9925225782985294
+        ],
+        "mirror_source_clip": "data_152",
+        "mirrored": true,
+        "num_frames": 1183,
+        "parent_id": "data_095",
+        "source_sugar_clip": "data_095",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.3074,
+        "carry_dist_m": 1.9882,
+        "carry_yaw_delta_rad": 2.8914,
+        "clip_name": "data_154",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.86034,
+          0.45157,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9980940744832401,
+          0.0,
+          0.0,
+          0.06171076471284802
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1307,
+        "parent_id": "data_096",
+        "source_sugar_clip": "data_096",
+        "split": "train"
+      },
+      {
+        "approach_dist_m": 2.3074,
+        "carry_dist_m": 1.9882,
+        "carry_yaw_delta_rad": -2.8914,
+        "clip_name": "data_155",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.86034,
+          -0.45157,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9980940744832401,
+          0.0,
+          0.0,
+          -0.06171076471284802
+        ],
+        "mirror_source_clip": "data_154",
+        "mirrored": true,
+        "num_frames": 1307,
+        "parent_id": "data_096",
+        "source_sugar_clip": "data_096",
+        "split": "train"
+      }
+    ],
+    "val": [
+      {
+        "approach_dist_m": 1.3386,
+        "carry_dist_m": 1.4561,
+        "carry_yaw_delta_rad": -0.1524,
+        "clip_name": "data_156",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.24037,
+          -0.34099,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.805276294800027,
+          0.0,
+          0.0,
+          -0.5928997293245629
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1094,
+        "parent_id": "data_008",
+        "source_sugar_clip": "data_008",
+        "split": "val"
+      },
+      {
+        "approach_dist_m": 1.3386,
+        "carry_dist_m": 1.4561,
+        "carry_yaw_delta_rad": 0.1524,
+        "clip_name": "data_157",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.24037,
+          0.34099,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.805276294800027,
+          0.0,
+          0.0,
+          0.5928997293245629
+        ],
+        "mirror_source_clip": "data_156",
+        "mirrored": true,
+        "num_frames": 1094,
+        "parent_id": "data_008",
+        "source_sugar_clip": "data_008",
+        "split": "val"
+      },
+      {
+        "approach_dist_m": 1.2248,
+        "carry_dist_m": 2.0626,
+        "carry_yaw_delta_rad": 0.1229,
+        "clip_name": "data_158",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.74843,
+          0.7553,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9864987205657911,
+          0.0,
+          0.0,
+          0.16376896629721116
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1103,
+        "parent_id": "data_015",
+        "source_sugar_clip": "data_015",
+        "split": "val"
+      },
+      {
+        "approach_dist_m": 1.2248,
+        "carry_dist_m": 2.0626,
+        "carry_yaw_delta_rad": -0.1229,
+        "clip_name": "data_159",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.74843,
+          -0.7553,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9864987205657911,
+          0.0,
+          0.0,
+          -0.16376896629721116
+        ],
+        "mirror_source_clip": "data_158",
+        "mirrored": true,
+        "num_frames": 1103,
+        "parent_id": "data_015",
+        "source_sugar_clip": "data_015",
+        "split": "val"
+      },
+      {
+        "approach_dist_m": 1.2955,
+        "carry_dist_m": 0.9924,
+        "carry_yaw_delta_rad": -0.2098,
+        "clip_name": "data_160",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.00318,
+          -0.30063,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.5846076096536614,
+          0.0,
+          0.0,
+          -0.8113161792636902
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1048,
+        "parent_id": "data_032",
+        "source_sugar_clip": "data_032",
+        "split": "val"
+      },
+      {
+        "approach_dist_m": 1.2955,
+        "carry_dist_m": 0.9924,
+        "carry_yaw_delta_rad": 0.2098,
+        "clip_name": "data_161",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.00318,
+          0.30063,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.5846076096536614,
+          0.0,
+          0.0,
+          0.8113161792636902
+        ],
+        "mirror_source_clip": "data_160",
+        "mirrored": true,
+        "num_frames": 1048,
+        "parent_id": "data_032",
+        "source_sugar_clip": "data_032",
+        "split": "val"
+      },
+      {
+        "approach_dist_m": 0.62,
+        "carry_dist_m": 0.9344,
+        "carry_yaw_delta_rad": 0.5553,
+        "clip_name": "data_162",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.61244,
+          -0.45221,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.4732763383333712,
+          0.0,
+          0.0,
+          -0.8809140182638464
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1047,
+        "parent_id": "data_033",
+        "source_sugar_clip": "data_033",
+        "split": "val"
+      },
+      {
+        "approach_dist_m": 0.62,
+        "carry_dist_m": 0.9344,
+        "carry_yaw_delta_rad": -0.5553,
+        "clip_name": "data_163",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.61244,
+          0.45221,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.4732763383333712,
+          0.0,
+          0.0,
+          0.8809140182638464
+        ],
+        "mirror_source_clip": "data_162",
+        "mirrored": true,
+        "num_frames": 1047,
+        "parent_id": "data_033",
+        "source_sugar_clip": "data_033",
+        "split": "val"
+      },
+      {
+        "approach_dist_m": 1.1786,
+        "carry_dist_m": 1.5654,
+        "carry_yaw_delta_rad": -0.3742,
+        "clip_name": "data_164",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.55467,
+          -0.56477,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.8637458695039895,
+          0.0,
+          0.0,
+          -0.5039276465077077
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 935,
+        "parent_id": "data_057",
+        "source_sugar_clip": "data_057",
+        "split": "val"
+      },
+      {
+        "approach_dist_m": 1.1786,
+        "carry_dist_m": 1.5654,
+        "carry_yaw_delta_rad": 0.3742,
+        "clip_name": "data_165",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.55467,
+          0.56477,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.8637458695039895,
+          0.0,
+          0.0,
+          0.5039276465077077
+        ],
+        "mirror_source_clip": "data_164",
+        "mirrored": true,
+        "num_frames": 935,
+        "parent_id": "data_057",
+        "source_sugar_clip": "data_057",
+        "split": "val"
+      },
+      {
+        "approach_dist_m": 2.2959,
+        "carry_dist_m": 1.7024,
+        "carry_yaw_delta_rad": 0.2479,
+        "clip_name": "data_166",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.03328,
+          -0.70572,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.85551068599865,
+          0.0,
+          0.0,
+          -0.5177851544242257
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1099,
+        "parent_id": "data_074",
+        "source_sugar_clip": "data_074",
+        "split": "val"
+      },
+      {
+        "approach_dist_m": 2.2959,
+        "carry_dist_m": 1.7024,
+        "carry_yaw_delta_rad": -0.2479,
+        "clip_name": "data_167",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.03328,
+          0.70572,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.85551068599865,
+          0.0,
+          0.0,
+          0.5177851544242257
+        ],
+        "mirror_source_clip": "data_166",
+        "mirrored": true,
+        "num_frames": 1099,
+        "parent_id": "data_074",
+        "source_sugar_clip": "data_074",
+        "split": "val"
+      },
+      {
+        "approach_dist_m": 1.5928,
+        "carry_dist_m": 1.4922,
+        "carry_yaw_delta_rad": -0.4486,
+        "clip_name": "data_168",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.5001,
+          -0.5332,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.7571742831835939,
+          0.0,
+          0.0,
+          -0.6532129093070733
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1018,
+        "parent_id": "data_075",
+        "source_sugar_clip": "data_075",
+        "split": "val"
+      },
+      {
+        "approach_dist_m": 1.5928,
+        "carry_dist_m": 1.4922,
+        "carry_yaw_delta_rad": 0.4486,
+        "clip_name": "data_169",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.5001,
+          0.5332,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.7571742831835939,
+          0.0,
+          0.0,
+          0.6532129093070733
+        ],
+        "mirror_source_clip": "data_168",
+        "mirrored": true,
+        "num_frames": 1018,
+        "parent_id": "data_075",
+        "source_sugar_clip": "data_075",
+        "split": "val"
+      },
+      {
+        "approach_dist_m": 1.3537,
+        "carry_dist_m": 1.4593,
+        "carry_yaw_delta_rad": 0.1207,
+        "clip_name": "data_170",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.81896,
+          -0.67117,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9372409098368933,
+          0.0,
+          0.0,
+          -0.34868248726902284
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 1019,
+        "parent_id": "data_087",
+        "source_sugar_clip": "data_087",
+        "split": "val"
+      },
+      {
+        "approach_dist_m": 1.3537,
+        "carry_dist_m": 1.4593,
+        "carry_yaw_delta_rad": -0.1207,
+        "clip_name": "data_171",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.81896,
+          0.67117,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9372409098368933,
+          0.0,
+          0.0,
+          0.34868248726902284
+        ],
+        "mirror_source_clip": "data_170",
+        "mirrored": true,
+        "num_frames": 1019,
+        "parent_id": "data_087",
+        "source_sugar_clip": "data_087",
+        "split": "val"
+      },
+      {
+        "approach_dist_m": 1.1881,
+        "carry_dist_m": 1.6017,
+        "carry_yaw_delta_rad": 0.0047,
+        "clip_name": "data_172",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.94743,
+          -0.36384,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.095177041629926,
+          0.0,
+          0.0,
+          -0.9954603612131301
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 963,
+        "parent_id": "data_097",
+        "source_sugar_clip": "data_097",
+        "split": "val"
+      },
+      {
+        "approach_dist_m": 1.1881,
+        "carry_dist_m": 1.6017,
+        "carry_yaw_delta_rad": -0.0047,
+        "clip_name": "data_173",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          -0.94743,
+          0.36384,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.095177041629926,
+          0.0,
+          0.0,
+          0.9954603612131301
+        ],
+        "mirror_source_clip": "data_172",
+        "mirrored": true,
+        "num_frames": 963,
+        "parent_id": "data_097",
+        "source_sugar_clip": "data_097",
+        "split": "val"
+      },
+      {
+        "approach_dist_m": 1.4223,
+        "carry_dist_m": 1.5289,
+        "carry_yaw_delta_rad": -0.0736,
+        "clip_name": "data_174",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.4471,
+          -0.5422,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9593574429944103,
+          0.0,
+          0.0,
+          -0.2821937217076715
+        ],
+        "mirror_source_clip": null,
+        "mirrored": false,
+        "num_frames": 969,
+        "parent_id": "data_098",
+        "source_sugar_clip": "data_098",
+        "split": "val"
+      },
+      {
+        "approach_dist_m": 1.4223,
+        "carry_dist_m": 1.5289,
+        "carry_yaw_delta_rad": 0.0736,
+        "clip_name": "data_175",
+        "feasible_ratio": 1.0,
+        "fixed_target_pos": [
+          0.4471,
+          0.5422,
+          0.14
+        ],
+        "fixed_target_quat": [
+          0.9593574429944103,
+          0.0,
+          0.0,
+          0.2821937217076715
+        ],
+        "mirror_source_clip": "data_174",
+        "mirrored": true,
+        "num_frames": 969,
+        "parent_id": "data_098",
+        "source_sugar_clip": "data_098",
+        "split": "val"
+      }
+    ]
+  },
+  "created_at": "2026-12-15T12:35:52Z",
+  "drop_anomalous": true,
+  "min_feasible_ratio": 1.0,
+  "mirror_augmentation": {
+    "enabled": true,
+    "method": "forward_xz_mirrored_synthesis"
+  },
+  "pose_spec_sha256": "3f74a57f7b5a24918e0dea243d5cbcc81aade06835063d06236623c9a37a699d",
+  "schema_version": "unified_carrybox_v6_manifest_v1",
+  "source_sugar_dir": "D:\\ai_coding\\robot\\SUGAR\\SUGAR-supermimic2\\SUGAR-main\\data\\CarryBox",
+  "split_counts": {
+    "test": 20,
+    "train": 156,
+    "val": 20
+  },
+  "split_disjoint_verified": true,
+  "version": "v6",
+  "xy_adjust_mode": "anchor_xy_with_clearance_guard"
+}

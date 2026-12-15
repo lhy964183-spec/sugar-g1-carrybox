@@ -153,9 +153,10 @@ def g1_forward_kinematics(
     """Exact pure-Python FK matching G1 29-DoF URDF links and ``TRACKED_BODY_NAMES``.
 
     ``palm_offset_x=0.1035`` (0.0415 wrist->hand + 0.062 palm collider center),
-    ``palm_offset_y=-0.0270`` (+0.003 wrist->hand - 0.012 center - 0.018 half-thickness),
+    ``palm_offset_y=-0.0350`` (+0.003 wrist->hand - 0.020 center - 0.018 half-thickness),
     and ``palm_offset_z=0.004`` place the FK palm point directly on the inner contact plane
-    of the matched URDF & MuJoCo rubber palm collider box.
+    of the matched URDF (``g1_29dof_rev_1_0_with_rubber_hand.urdf``) & MuJoCo rubber palm
+    collider box (``pos="0.062 ±0.020 0.004"``, ``size="0.052 0.018 0.042"``).
     """
     p0 = (float(root_pos_w[0]), float(root_pos_w[1]), float(root_pos_w[2]))
     q0 = quat_normalize_py((float(root_quat_w[0]), float(root_quat_w[1]), float(root_quat_w[2]), float(root_quat_w[3])))
@@ -319,7 +320,7 @@ def solve_leg_ik(
     foot_pos_w: tuple[float, float, float],
     foot_quat_w: tuple[float, float, float, float],
     side: str,
-    max_iters: int = 6,
+    max_iters: int = 10,
 ) -> list[float]:
     """Exact 6-DoF leg IK placing ``ankle_roll_link`` at ``(foot_pos_w, foot_quat_w)``.
 
@@ -364,14 +365,15 @@ def solve_leg_ik(
     _, _, _, q_k = _leg_fk_single(p0, q0, q6, side)
     q6[4], q6[5] = _solve_ankle_orientation(q_k, ft_q, lims[4], lims[5])
 
-    # Fast 3x3 Gauss-Newton refinement on (hip_pitch, hip_roll, knee)
-    eps = 1.5e-3
-    damping = 1e-4
+    # Fast 3x3 Gauss-Newton refinement on (hip_pitch, hip_roll, knee) to 0.01 mm precision
+    # (eliminates sub-millimeter leg-IK stopping jitter and keeps foot sole exact on z = 0)
+    eps = 1.0e-3
+    damping = 1e-6
     active = (0, 1, 3)
     for _ in range(max_iters):
         p_ar, _, _, q_k = _leg_fk_single(p0, q0, q6, side)
         err = _vsub(ft_p, p_ar)
-        if _vnorm(err) < 4e-4:
+        if _vnorm(err) < 1e-5:
             break
         cols: list[tuple[float, float, float]] = []
         for k_idx in active:
@@ -416,6 +418,7 @@ class WholeBodyIKTargets:
     right_foot_quat_w: tuple[float, float, float, float] | None = None
     box_quat_w: tuple[float, float, float, float] | None = None
     ori_blend: float = 1.0
+    palm_toe_in_rad: float = 0.115
     root_pos_prior_w: tuple[float, float, float] | None = None
     root_yaw_prior: float | None = None
 
@@ -446,9 +449,10 @@ def compute_bilateral_palm_targets(
     ``z_frac`` shifts the grasp patch slightly above box mid-height (e.g. +0.25 * hz)
     so the G1 rubber palms grip near the upper-middle side faces when squatting.
     """
-    # FK palm point already lies on the inner rubber palm contact surface; target exact flush
-    # contact (retreat_m == 0) so flat palms press cleanly onto ±Y box faces with zero air gap.
-    hy = box_spec.half_extents[1] + max(0.0, retreat_m)
+    # FK palm point already lies on the inner rubber palm contact surface (-0.0350 m in wrist
+    # frame, matching URDF & MuJoCo colliders). Positive retreat_m pulls palms away for approach/
+    # release; small negative retreat_m optionally applies controlled inward elastic clamping preload.
+    hy = max(0.02, box_spec.half_extents[1] + float(retreat_m))
     z_off = box_spec.half_extents[2] * z_frac
     left_local = (x_offset_m, +hy, z_off)
     right_local = (x_offset_m, -hy, z_off)
@@ -488,29 +492,35 @@ def solve_whole_body_ik(
         joints[6:12] = solve_leg_ik(tuple(root_pos), root_quat, targets.right_foot_pos_w, rf_q, "right")
 
     # Align pelvis height to keep lowest foot sole point flush on ground plane z = 0
-    fk0 = g1_forward_kinematics(tuple(root_pos), root_quat, joints)
-    min_sole = min(fk0.left_foot_sole_z, fk0.right_foot_sole_z)
-    root_pos[2] = max(0.42, min(0.88, root_pos[2] - min_sole))
+    # only when no explicit world foot targets were solved (explicit targets already
+    # lock stance soles onto z=0 via solve_leg_ik and keep C2 pelvis-Z smooth).
+    if targets.left_foot_pos_w is None and targets.right_foot_pos_w is None:
+        fk0 = g1_forward_kinematics(tuple(root_pos), root_quat, joints)
+        min_sole = min(fk0.left_foot_sole_z, fk0.right_foot_sole_z)
+        root_pos[2] = max(0.42, min(0.88, root_pos[2] - min_sole))
 
     # Coupled Levenberg-Marquardt 7-DoF arm IK with quadratic temporal & posture regularization
     # (eliminates multi-joint Jacobi limit-cycle oscillation completely!)
     left_arm_active = [15, 16, 17, 18, 19, 20, 21]
     right_arm_active = [22, 23, 24, 25, 26, 27, 28]
     eps = 1.5e-3
-    lm_damp = 4e-3
+    lm_damp = 1.5e-3
     # Quadratic penalty weights in residual-squared units (m^2 / rad^2):
     # smooth_q penalizes frame-to-frame arm velocity (prevents nullspace drift/jitter);
     # prior_q gently anchors redundant DoFs (e.g. elbow/shoulder roll) toward natural posture.
-    w_smooth_q = max(1e-4, smooth_weight * 0.08)
-    w_prior_q = max(1e-4, prior_weight * 0.03)
+    w_smooth_q = max(5e-5, smooth_weight * 0.025)
+    w_prior_q = max(2e-5, prior_weight * 0.005)
 
     ori_b = max(0.0, min(1.0, float(targets.ori_blend)))
     ori_w_n = 0.20 * ori_b
     ori_w_f = 0.10 * ori_b
     use_ori = targets.box_quat_w is not None and ori_b > 1e-4
-    box_n_l = quat_apply_py(targets.box_quat_w, (0.0, -1.0, 0.0)) if use_ori else None
-    box_n_r = quat_apply_py(targets.box_quat_w, (0.0, 1.0, 0.0)) if use_ori else None
-    box_fwd = quat_apply_py(targets.box_quat_w, (1.0, 0.0, 0.0)) if use_ori else None
+    toe = float(targets.palm_toe_in_rad)
+    c_t, s_t = math.cos(toe), math.sin(toe)
+    box_n_l = quat_apply_py(targets.box_quat_w, (-s_t, -c_t, 0.0)) if use_ori else None
+    box_n_r = quat_apply_py(targets.box_quat_w, (-s_t, c_t, 0.0)) if use_ori else None
+    box_f_l = quat_apply_py(targets.box_quat_w, (c_t, -s_t, 0.0)) if use_ori else None
+    box_f_r = quat_apply_py(targets.box_quat_w, (c_t, s_t, 0.0)) if use_ori else None
 
     def _palm_res_from_pose(
         side: str, p_palm: tuple[float, float, float], q_palm: tuple[float, float, float, float]
@@ -520,7 +530,8 @@ def solve_whole_body_ik(
             return (0.0, 0.0, 0.0)
         d = _vsub(tgt, p_palm)
         box_n = box_n_l if side == "left" else box_n_r
-        if box_n is None or box_fwd is None:
+        box_f = box_f_l if side == "left" else box_f_r
+        if box_n is None or box_f is None:
             return d
         n_loc = (0.0, -1.0, 0.0) if side == "left" else (0.0, 1.0, 0.0)
         cur_n = quat_apply_py(q_palm, n_loc)
@@ -528,7 +539,7 @@ def solve_whole_body_ik(
         return (
             d[0], d[1], d[2],
             ori_w_n * (box_n[0] - cur_n[0]), ori_w_n * (box_n[1] - cur_n[1]), ori_w_n * (box_n[2] - cur_n[2]),
-            ori_w_f * (box_fwd[0] - cur_f[0]), ori_w_f * (box_fwd[1] - cur_f[1]), ori_w_f * (box_fwd[2] - cur_f[2]),
+            ori_w_f * (box_f[0] - cur_f[0]), ori_w_f * (box_f[1] - cur_f[1]), ori_w_f * (box_f[2] - cur_f[2]),
         )
 
     rp_t = (root_pos[0], root_pos[1], root_pos[2])

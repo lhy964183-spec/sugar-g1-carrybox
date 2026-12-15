@@ -1,0 +1,78 @@
+{
+  "angular_damping": 0.05,
+  "box_usd_path": "",
+  "calibrated": false,
+  "calibration_fit_error_m": 0.0,
+  "com_offset_m": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "contact_offset": 0.002,
+  "dynamic_friction": 0.7,
+  "inertia_diag": [
+    0.010525,
+    0.012125000000000002,
+    0.01285
+  ],
+  "linear_damping": 0.05,
+  "mass_kg": 0.75,
+  "mujoco_friction": [
+    0.8,
+    0.02,
+    0.001
+  ],
+  "name": "unified_carrybox",
+  "palm_patch": {
+    "height_m": 0.08,
+    "left_center_offset_local": [
+      0.04,
+      -0.01,
+      0.0
+    ],
+    "left_normal_local": [
+      0.0,
+      -1.0,
+      0.0
+    ],
+    "min_coverage_ratio": 0.35,
+    "palm_patch_offset_m": 0.008,
+    "right_center_offset_local": [
+      0.04,
+      0.01,
+      0.0
+    ],
+    "right_normal_local": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "sample_grid": [
+      3,
+      3
+    ],
+    "width_m": 0.06
+  },
+  "rest_offset": 0.0,
+  "restitution": 0.05,
+  "size_m": [
+    0.34,
+    0.3,
+    0.28
+  ],
+  "source_box_urdf": "",
+  "source_to_canonical_pos": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "source_to_canonical_quat_wxyz": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "static_friction": 0.8,
+  "urdf_path": "descriptions/robots/g1/g1_29dof_rev_1_0_with_rubber_hand.urdf",
+  "version": "v1"
+}

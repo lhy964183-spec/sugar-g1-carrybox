@@ -59,9 +59,21 @@ class ObservationsCfg(BaseObservationsCfg):
 
 @configclass
 class EventCfg(BaseEventCfg):
-    # Calibrated CarryBoxUnified cardboard-on-rubber DR (avoid 0.06 ice friction & 2x wrist overload)
+    # Calibrated CarryBoxUnified cardboard-on-rubber DR (avoid 0.06 ice friction, restitution bounce, & L/R mismatch)
+    robot_physics_material = EventTerm(
+        func=mdp.randomize_rigid_body_material_uniform,
+        mode="startup",
+        params={
+            "asset_cfg": SceneEntityCfg("robot", body_names=".*"),
+            "static_friction_range": (0.7, 1.3),
+            "dynamic_friction_range": (0.6, 1.1),
+            "restitution_range": (0.0, 0.15),
+            "num_buckets": 64,
+            "make_consistent": True,
+        },
+    )
     obj_physics_material = EventTerm(
-        func=mdp.randomize_rigid_body_material,
+        func=mdp.randomize_rigid_body_material_uniform,
         mode="startup",
         params={
             "asset_cfg": SceneEntityCfg("obj", body_names=".*"),
@@ -69,6 +81,7 @@ class EventCfg(BaseEventCfg):
             "dynamic_friction_range": (0.6, 1.1),
             "restitution_range": (0.0, 0.2),
             "num_buckets": 64,
+            "make_consistent": True,
         },
     )
     obj_mass = EventTerm(

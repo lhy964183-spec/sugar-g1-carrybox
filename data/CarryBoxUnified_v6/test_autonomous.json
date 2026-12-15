@@ -1,0 +1,568 @@
+{
+  "box_spec_sha256": "7b1890506c3e50d9ee82881aebdf6530a0f90566bf0c49d0ecf8f27a8701e5e8",
+  "count": 20,
+  "name": "test_autonomous",
+  "scenarios": [
+    {
+      "approach_dist_m": 2.447,
+      "box_start_pos": [
+        2.957,
+        -0.127,
+        0.14
+      ],
+      "box_start_yaw": 0.196,
+      "carry_dist_m": 2.0547,
+      "clip_name": "data_176",
+      "mode": "autonomous",
+      "parent_id": "canonical",
+      "robot_start_pos": [
+        0.0,
+        0.0,
+        0.75
+      ],
+      "robot_start_yaw": 0.0,
+      "scenario_id": "test_autonomous_000",
+      "seed": 4026,
+      "split": "test_autonomous",
+      "target_pos": [
+        5.008,
+        -0.251,
+        0.14
+      ],
+      "target_yaw": 0.013
+    },
+    {
+      "approach_dist_m": 2.485,
+      "box_start_pos": [
+        2.995,
+        -0.007,
+        0.14
+      ],
+      "box_start_yaw": 0.282,
+      "carry_dist_m": 1.2749,
+      "clip_name": "data_177",
+      "mode": "autonomous",
+      "parent_id": "canonical",
+      "robot_start_pos": [
+        0.0,
+        0.0,
+        0.75
+      ],
+      "robot_start_yaw": 0.0,
+      "scenario_id": "test_autonomous_001",
+      "seed": 4057,
+      "split": "test_autonomous",
+      "target_pos": [
+        4.252,
+        -0.22,
+        0.14
+      ],
+      "target_yaw": 0.347
+    },
+    {
+      "approach_dist_m": 2.377,
+      "box_start_pos": [
+        2.887,
+        0.063,
+        0.14
+      ],
+      "box_start_yaw": -0.082,
+      "carry_dist_m": 1.5572,
+      "clip_name": "data_178",
+      "mode": "autonomous",
+      "parent_id": "canonical",
+      "robot_start_pos": [
+        0.0,
+        0.0,
+        0.75
+      ],
+      "robot_start_yaw": 0.0,
+      "scenario_id": "test_autonomous_002",
+      "seed": 4088,
+      "split": "test_autonomous",
+      "target_pos": [
+        4.427,
+        0.294,
+        0.14
+      ],
+      "target_yaw": 0.039
+    },
+    {
+      "approach_dist_m": 1.522,
+      "box_start_pos": [
+        2.032,
+        -0.097,
+        0.14
+      ],
+      "box_start_yaw": 0.115,
+      "carry_dist_m": 1.598,
+      "clip_name": "data_179",
+      "mode": "autonomous",
+      "parent_id": "canonical",
+      "robot_start_pos": [
+        0.0,
+        0.0,
+        0.75
+      ],
+      "robot_start_yaw": 0.0,
+      "scenario_id": "test_autonomous_003",
+      "seed": 4119,
+      "split": "test_autonomous",
+      "target_pos": [
+        3.63,
+        -0.107,
+        0.14
+      ],
+      "target_yaw": 0.177
+    },
+    {
+      "approach_dist_m": 2.271,
+      "box_start_pos": [
+        2.781,
+        0.17,
+        0.14
+      ],
+      "box_start_yaw": 0.218,
+      "carry_dist_m": 1.6891,
+      "clip_name": "data_180",
+      "mode": "autonomous",
+      "parent_id": "canonical",
+      "robot_start_pos": [
+        0.0,
+        0.0,
+        0.75
+      ],
+      "robot_start_yaw": 0.0,
+      "scenario_id": "test_autonomous_004",
+      "seed": 4150,
+      "split": "test_autonomous",
+      "target_pos": [
+        4.47,
+        0.155,
+        0.14
+      ],
+      "target_yaw": 0.133
+    },
+    {
+      "approach_dist_m": 1.437,
+      "box_start_pos": [
+        1.947,
+        0.134,
+        0.14
+      ],
+      "box_start_yaw": -0.016,
+      "carry_dist_m": 1.7237,
+      "clip_name": "data_181",
+      "mode": "autonomous",
+      "parent_id": "canonical",
+      "robot_start_pos": [
+        0.0,
+        0.0,
+        0.75
+      ],
+      "robot_start_yaw": 0.0,
+      "scenario_id": "test_autonomous_005",
+      "seed": 4181,
+      "split": "test_autonomous",
+      "target_pos": [
+        3.622,
+        -0.273,
+        0.14
+      ],
+      "target_yaw": 0.212
+    },
+    {
+      "approach_dist_m": 1.208,
+      "box_start_pos": [
+        1.718,
+        -0.181,
+        0.14
+      ],
+      "box_start_yaw": 0.121,
+      "carry_dist_m": 2.1558,
+      "clip_name": "data_182",
+      "mode": "autonomous",
+      "parent_id": "canonical",
+      "robot_start_pos": [
+        0.0,
+        0.0,
+        0.75
+      ],
+      "robot_start_yaw": 0.0,
+      "scenario_id": "test_autonomous_006",
+      "seed": 4212,
+      "split": "test_autonomous",
+      "target_pos": [
+        3.846,
+        0.164,
+        0.14
+      ],
+      "target_yaw": 0.102
+    },
+    {
+      "approach_dist_m": 1.126,
+      "box_start_pos": [
+        1.636,
+        0.1,
+        0.14
+      ],
+      "box_start_yaw": -0.008,
+      "carry_dist_m": 1.7424,
+      "clip_name": "data_183",
+      "mode": "autonomous",
+      "parent_id": "canonical",
+      "robot_start_pos": [
+        0.0,
+        0.0,
+        0.75
+      ],
+      "robot_start_yaw": 0.0,
+      "scenario_id": "test_autonomous_007",
+      "seed": 4243,
+      "split": "test_autonomous",
+      "target_pos": [
+        3.357,
+        0.372,
+        0.14
+      ],
+      "target_yaw": -0.144
+    },
+    {
+      "approach_dist_m": 2.174,
+      "box_start_pos": [
+        2.684,
+        0.138,
+        0.14
+      ],
+      "box_start_yaw": -0.055,
+      "carry_dist_m": 1.1745,
+      "clip_name": "data_184",
+      "mode": "autonomous",
+      "parent_id": "canonical",
+      "robot_start_pos": [
+        0.0,
+        0.0,
+        0.75
+      ],
+      "robot_start_yaw": 0.0,
+      "scenario_id": "test_autonomous_008",
+      "seed": 4274,
+      "split": "test_autonomous",
+      "target_pos": [
+        3.797,
+        0.513,
+        0.14
+      ],
+      "target_yaw": 0.132
+    },
+    {
+      "approach_dist_m": 1.617,
+      "box_start_pos": [
+        2.127,
+        0.137,
+        0.14
+      ],
+      "box_start_yaw": 0.001,
+      "carry_dist_m": 1.6187,
+      "clip_name": "data_185",
+      "mode": "autonomous",
+      "parent_id": "canonical",
+      "robot_start_pos": [
+        0.0,
+        0.0,
+        0.75
+      ],
+      "robot_start_yaw": 0.0,
+      "scenario_id": "test_autonomous_009",
+      "seed": 4305,
+      "split": "test_autonomous",
+      "target_pos": [
+        3.745,
+        0.089,
+        0.14
+      ],
+      "target_yaw": -0.183
+    },
+    {
+      "approach_dist_m": 1.587,
+      "box_start_pos": [
+        2.097,
+        0.113,
+        0.14
+      ],
+      "box_start_yaw": -0.191,
+      "carry_dist_m": 1.4622,
+      "clip_name": "data_186",
+      "mode": "autonomous",
+      "parent_id": "canonical",
+      "robot_start_pos": [
+        0.0,
+        0.0,
+        0.75
+      ],
+      "robot_start_yaw": 0.0,
+      "scenario_id": "test_autonomous_010",
+      "seed": 4336,
+      "split": "test_autonomous",
+      "target_pos": [
+        3.559,
+        0.088,
+        0.14
+      ],
+      "target_yaw": -0.344
+    },
+    {
+      "approach_dist_m": 1.772,
+      "box_start_pos": [
+        2.282,
+        -0.181,
+        0.14
+      ],
+      "box_start_yaw": 0.042,
+      "carry_dist_m": 1.1965,
+      "clip_name": "data_187",
+      "mode": "autonomous",
+      "parent_id": "canonical",
+      "robot_start_pos": [
+        0.0,
+        0.0,
+        0.75
+      ],
+      "robot_start_yaw": 0.0,
+      "scenario_id": "test_autonomous_011",
+      "seed": 4367,
+      "split": "test_autonomous",
+      "target_pos": [
+        3.369,
+        0.319,
+        0.14
+      ],
+      "target_yaw": -0.098
+    },
+    {
+      "approach_dist_m": 1.927,
+      "box_start_pos": [
+        2.437,
+        0.052,
+        0.14
+      ],
+      "box_start_yaw": 0.278,
+      "carry_dist_m": 1.4213,
+      "clip_name": "data_188",
+      "mode": "autonomous",
+      "parent_id": "canonical",
+      "robot_start_pos": [
+        0.0,
+        0.0,
+        0.75
+      ],
+      "robot_start_yaw": 0.0,
+      "scenario_id": "test_autonomous_012",
+      "seed": 4398,
+      "split": "test_autonomous",
+      "target_pos": [
+        3.809,
+        -0.319,
+        0.14
+      ],
+      "target_yaw": 0.457
+    },
+    {
+      "approach_dist_m": 1.616,
+      "box_start_pos": [
+        2.126,
+        0.132,
+        0.14
+      ],
+      "box_start_yaw": -0.145,
+      "carry_dist_m": 1.0797,
+      "clip_name": "data_189",
+      "mode": "autonomous",
+      "parent_id": "canonical",
+      "robot_start_pos": [
+        0.0,
+        0.0,
+        0.75
+      ],
+      "robot_start_yaw": 0.0,
+      "scenario_id": "test_autonomous_013",
+      "seed": 4429,
+      "split": "test_autonomous",
+      "target_pos": [
+        3.145,
+        0.489,
+        0.14
+      ],
+      "target_yaw": -0.326
+    },
+    {
+      "approach_dist_m": 2.16,
+      "box_start_pos": [
+        2.67,
+        -0.105,
+        0.14
+      ],
+      "box_start_yaw": 0.025,
+      "carry_dist_m": 1.2565,
+      "clip_name": "data_190",
+      "mode": "autonomous",
+      "parent_id": "canonical",
+      "robot_start_pos": [
+        0.0,
+        0.0,
+        0.75
+      ],
+      "robot_start_yaw": 0.0,
+      "scenario_id": "test_autonomous_014",
+      "seed": 4460,
+      "split": "test_autonomous",
+      "target_pos": [
+        3.894,
+        0.179,
+        0.14
+      ],
+      "target_yaw": -0.219
+    },
+    {
+      "approach_dist_m": 1.2,
+      "box_start_pos": [
+        1.71,
+        0.188,
+        0.14
+      ],
+      "box_start_yaw": -0.144,
+      "carry_dist_m": 1.1354,
+      "clip_name": "data_191",
+      "mode": "autonomous",
+      "parent_id": "canonical",
+      "robot_start_pos": [
+        0.0,
+        0.0,
+        0.75
+      ],
+      "robot_start_yaw": 0.0,
+      "scenario_id": "test_autonomous_015",
+      "seed": 4491,
+      "split": "test_autonomous",
+      "target_pos": [
+        2.826,
+        -0.021,
+        0.14
+      ],
+      "target_yaw": -0.018
+    },
+    {
+      "approach_dist_m": 1.655,
+      "box_start_pos": [
+        2.165,
+        -0.08,
+        0.14
+      ],
+      "box_start_yaw": 0.26,
+      "carry_dist_m": 1.6746,
+      "clip_name": "data_192",
+      "mode": "autonomous",
+      "parent_id": "canonical",
+      "robot_start_pos": [
+        0.0,
+        0.0,
+        0.75
+      ],
+      "robot_start_yaw": 0.0,
+      "scenario_id": "test_autonomous_016",
+      "seed": 4522,
+      "split": "test_autonomous",
+      "target_pos": [
+        3.812,
+        -0.383,
+        0.14
+      ],
+      "target_yaw": 0.232
+    },
+    {
+      "approach_dist_m": 1.912,
+      "box_start_pos": [
+        2.422,
+        -0.151,
+        0.14
+      ],
+      "box_start_yaw": -0.021,
+      "carry_dist_m": 1.3888,
+      "clip_name": "data_193",
+      "mode": "autonomous",
+      "parent_id": "canonical",
+      "robot_start_pos": [
+        0.0,
+        0.0,
+        0.75
+      ],
+      "robot_start_yaw": 0.0,
+      "scenario_id": "test_autonomous_017",
+      "seed": 4553,
+      "split": "test_autonomous",
+      "target_pos": [
+        3.801,
+        0.014,
+        0.14
+      ],
+      "target_yaw": -0.114
+    },
+    {
+      "approach_dist_m": 1.99,
+      "box_start_pos": [
+        2.5,
+        0.16,
+        0.14
+      ],
+      "box_start_yaw": 0.096,
+      "carry_dist_m": 1.9939,
+      "clip_name": "data_194",
+      "mode": "autonomous",
+      "parent_id": "canonical",
+      "robot_start_pos": [
+        0.0,
+        0.0,
+        0.75
+      ],
+      "robot_start_yaw": 0.0,
+      "scenario_id": "test_autonomous_018",
+      "seed": 4584,
+      "split": "test_autonomous",
+      "target_pos": [
+        4.471,
+        0.461,
+        0.14
+      ],
+      "target_yaw": -0.142
+    },
+    {
+      "approach_dist_m": 1.457,
+      "box_start_pos": [
+        1.967,
+        0.186,
+        0.14
+      ],
+      "box_start_yaw": 0.19,
+      "carry_dist_m": 1.6054,
+      "clip_name": "data_195",
+      "mode": "autonomous",
+      "parent_id": "canonical",
+      "robot_start_pos": [
+        0.0,
+        0.0,
+        0.75
+      ],
+      "robot_start_yaw": 0.0,
+      "scenario_id": "test_autonomous_019",
+      "seed": 4615,
+      "split": "test_autonomous",
+      "target_pos": [
+        3.54,
+        0.507,
+        0.14
+      ],
+      "target_yaw": 0.28
+    }
+  ],
+  "sha256": "418aec70774f988ba924324fd6f7b0178f8edd6d493cd1ef43fb46b69d618bb3"
+}

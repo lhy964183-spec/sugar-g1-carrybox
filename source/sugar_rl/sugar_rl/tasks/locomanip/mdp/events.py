@@ -121,3 +121,53 @@ def push_by_setting_velocity_on_contact(
     vel_w += math_utils.sample_uniform(ranges[:, 0], ranges[:, 1], vel_w.shape, device=asset.device)
     
     asset.write_root_velocity_to_sim(vel_w, env_ids=pushed_env_ids)
+
+
+def randomize_rigid_body_material_uniform(
+    env: ManagerBasedEnv,
+    env_ids: torch.Tensor | None,
+    static_friction_range: tuple[float, float],
+    dynamic_friction_range: tuple[float, float],
+    restitution_range: tuple[float, float],
+    num_buckets: int,
+    asset_cfg: SceneEntityCfg,
+    make_consistent: bool = True,
+):
+    """Randomize rigid-body physics materials once per environment with optional static>=dynamic consistency.
+
+    Unlike stock `randomize_rigid_body_material` (which samples an independent bucket per collision shape
+    and defaults `make_consistent=False`), this shares a single bucket across all selected shapes in each
+    environment so feet, left/right rubber palms, and object faces stay symmetric and consistent.
+    """
+    asset: RigidObject | Articulation = env.scene[asset_cfg.name]
+    if env_ids is None:
+        env_ids_cpu = torch.arange(env.scene.num_envs, device="cpu")
+    else:
+        env_ids_cpu = env_ids.to("cpu")
+
+    n_buckets = max(1, int(num_buckets))
+    s_lo, s_hi = float(static_friction_range[0]), float(static_friction_range[1])
+    d_lo, d_hi = float(dynamic_friction_range[0]), float(dynamic_friction_range[1])
+    r_lo, r_hi = float(restitution_range[0]), float(restitution_range[1])
+
+    material_buckets = torch.empty((n_buckets, 3), dtype=torch.float32, device="cpu")
+    material_buckets[:, 0] = math_utils.sample_uniform(s_lo, s_hi, (n_buckets,), device="cpu")
+    material_buckets[:, 1] = math_utils.sample_uniform(d_lo, d_hi, (n_buckets,), device="cpu")
+    material_buckets[:, 2] = math_utils.sample_uniform(r_lo, r_hi, (n_buckets,), device="cpu")
+    if make_consistent:
+        material_buckets[:, 1] = torch.minimum(material_buckets[:, 0], material_buckets[:, 1])
+
+    materials = asset.root_physx_view.get_material_properties().clone()
+    bucket_ids = torch.randint(0, n_buckets, (len(env_ids_cpu), 1), device="cpu")
+    samples = material_buckets[bucket_ids]  # (len(env_ids), 1, 3)
+
+    if isinstance(asset_cfg.body_ids, slice) or asset_cfg.body_ids is None:
+        materials[env_ids_cpu, :, :] = samples
+    else:
+        num_shapes = materials.shape[1]
+        if num_shapes == asset.num_bodies:
+            materials[env_ids_cpu[:, None], asset_cfg.body_ids, :] = samples
+        else:
+            materials[env_ids_cpu, :, :] = samples
+
+    asset.root_physx_view.set_material_properties(materials, env_ids_cpu)

@@ -91,6 +91,8 @@ descriptions/robots/g1/*
 data/*
 !data/CarryBoxUnified/
 !data/CarryBoxUnified/**
+!data/CarryBoxUnified_v6/
+!data/CarryBoxUnified_v6/**
 
 outputs
 demo_ckpts

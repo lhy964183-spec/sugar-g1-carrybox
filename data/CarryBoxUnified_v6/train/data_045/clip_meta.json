@@ -1,0 +1,50 @@
+{
+  "approach_dist_m": 1.9380644192595868,
+  "box_face_flip": false,
+  "box_spec_sha256": "7b1890506c3e50d9ee82881aebdf6530a0f90566bf0c49d0ecf8f27a8701e5e8",
+  "box_start_xy": [
+    0.85819,
+    0.57059
+  ],
+  "box_start_yaw_rad": 1.40787,
+  "box_target_xy": [
+    -0.00491,
+    0.33456
+  ],
+  "box_target_yaw_rad": 2.69359,
+  "c2_flipped": false,
+  "carry_dist_m": 0.8947914678292367,
+  "carry_height_m": 0.712,
+  "carry_yaw_delta_rad": 1.28572,
+  "clamp_preload_m": 0.01,
+  "clip_name": "data_045",
+  "feasible_ratio": 1.0,
+  "fixed_target_pos": [
+    -0.00491,
+    0.33456,
+    0.14
+  ],
+  "fixed_target_quat": [
+    0.2221327502809911,
+    0.0,
+    0.0,
+    0.9750164312731364
+  ],
+  "mirror_source_clip": "data_044",
+  "mirrored": true,
+  "num_frames": 1151,
+  "parent_id": "data_030",
+  "pushed_start_clearance": false,
+  "regime": "sugar_v6",
+  "rng_check": 0.1280170528129292,
+  "robot_start_xy": [
+    -0.58645,
+    -0.72135
+  ],
+  "robot_start_yaw_rad": 1.72636,
+  "seed": 2792,
+  "source_start_frame": 0,
+  "source_sugar_clip": "data_030",
+  "split": "train",
+  "step_cadence_scale": 0.983
+}
