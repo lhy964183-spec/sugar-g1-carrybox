@@ -6,14 +6,40 @@ from rsl_rl.networks.mlp import MLP
 import copy
 
 
-def build_teacher(checkpoint: dict, device) -> tuple[MLP, torch.Tensor]:
-    """Build and validate a frozen ELU MLP teacher + action std from a checkpoint dict.
+def build_teacher(checkpoint: dict, device) -> tuple[nn.Module, torch.Tensor]:
+    """Build and validate a frozen Teacher (`model_state_dict` RSL-RL MLP or `policy_state_dict` PartyMimic/SuperMimic).
 
-    Validates ``model_state_dict``, ELU actor linear layer ordering, and strictly
-    positive finite ``std`` of shape ``(num_actions,)`` (Design §7.3).
+    Validates actor weights/shape and strictly positive finite ``std`` of shape ``(num_actions,)`` (Design §7.3).
     """
-    if not isinstance(checkpoint, dict) or "model_state_dict" not in checkpoint:
-        raise ValueError("Teacher checkpoint must be a dict containing 'model_state_dict'.")
+    if not isinstance(checkpoint, dict):
+        raise ValueError("Teacher checkpoint must be a dict.")
+
+    if "policy_state_dict" in checkpoint:
+        from sugar_rl.supermimic.trainer import load_supermimic_policy_from_payload
+
+        class _SuperMimicTeacherAdapter(nn.Module):
+            def __init__(self, policy_mod: nn.Module) -> None:
+                super().__init__()
+                self.policy = policy_mod
+
+            def forward(self, obs: torch.Tensor) -> torch.Tensor:
+                return self.policy.act_inference(obs)
+
+        pol = load_supermimic_policy_from_payload(checkpoint, device=device, source_label="teacher_ckpt")
+        teacher_model = _SuperMimicTeacherAdapter(pol).to(device)
+        teacher_model.eval()
+        for param in teacher_model.parameters():
+            param.requires_grad = False
+
+        num_actions = int(getattr(pol, "action_dim", 29))
+        std_val = float(checkpoint.get("bcppo_teacher_std", 0.15))
+        if not (std_val > 0.0) or not torch.isfinite(torch.tensor(std_val)):
+            raise ValueError(f"Invalid bcppo_teacher_std={std_val} in PartyMimic teacher checkpoint.")
+        teacher_std = torch.full((num_actions,), std_val, dtype=torch.float32, device=device)
+        return teacher_model, teacher_std
+
+    if "model_state_dict" not in checkpoint:
+        raise ValueError("Teacher checkpoint must contain 'model_state_dict' or 'policy_state_dict'.")
     state_dict = checkpoint["model_state_dict"]
 
     actor_weight_keys = sorted(
@@ -58,17 +84,30 @@ def build_teacher(checkpoint: dict, device) -> tuple[MLP, torch.Tensor]:
 
 
 class BCPPO(PPO):
-    def __init__(self, policy,teacher_ckpt=None, **kwargs):
+    def __init__(
+        self,
+        policy,
+        teacher_ckpt=None,
+        bc_only_steps=200,
+        critic_warmup_steps=400,
+        full_ppo_warmup_steps=1100,
+        **kwargs,
+    ):
         super().__init__(policy, **kwargs)
         if self.symmetry:
             raise NotImplementedError(
                 "BCPPO does not currently support symmetry data augmentation or mirror loss."
             )
-        
+
         self.distill_loss_coef = 1.0
-        self.bc_only_steps = 500
-        self.critic_warmup_steps = 1000
-        self.full_ppo_warmup_steps = 2000
+        self.bc_only_steps = int(bc_only_steps)
+        self.critic_warmup_steps = int(critic_warmup_steps)
+        self.full_ppo_warmup_steps = int(full_ppo_warmup_steps)
+        if not (0 <= self.bc_only_steps < self.critic_warmup_steps < self.full_ppo_warmup_steps):
+            raise ValueError(
+                f"Invalid BCPPO warmup milestones: bc_only_steps={self.bc_only_steps}, "
+                f"critic_warmup_steps={self.critic_warmup_steps}, full_ppo_warmup_steps={self.full_ppo_warmup_steps}"
+            )
 
         self.distill_loss_fn = nn.MSELoss()
         self.update_step = 0

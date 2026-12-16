@@ -1,0 +1,582 @@
+"""Train SUGAR Stage 1 (Refiner) or Stage 2 (Tracker) using SuperMimic differentiable World-Model BPTT.
+
+Drop-in CLI replacement for `scripts/sugar_rl/train.py`:
+- Stage 1 Refiner:
+    python -u scripts/supermimic/train.py \
+      --task Sugar-G129dof-CarryBox-Refiner \
+      --num_envs 2048 \
+      --log_dir outputs/CarryBox_sm/logs/refiner \
+      --max_iterations 5001 \
+      --motion_folder data/OmniCarryBox \
+      --headless
+
+- Stage 2 Tracker (with frozen SuperMimic Refiner Teacher):
+    python -u scripts/supermimic/train.py \
+      --task Sugar-G129dof-CarryBox-Tracker \
+      --num_envs 2048 \
+      --teacher_ckpt outputs/CarryBox_sm/ckpts/refiner.pt \
+      --motion_folder outputs/CarryBox_sm/rollout_datasets/refiner/rl_dataset \
+      --teacher_motion_folder data/OmniCarryBox \
+      --log_dir outputs/CarryBox_sm/logs/tracker \
+      --max_iterations 5001 \
+      --headless
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import pathlib
+import sys
+from datetime import datetime
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from list_envs import import_packages  # noqa: F401
+sys.path.pop(0)
+
+import gymnasium as gym
+from isaaclab.app import AppLauncher
+
+tasks = [
+    spec.id
+    for spec in gym.registry.values()
+    if "Sugar" in spec.id and "Isaac" not in spec.id
+]
+
+parser = argparse.ArgumentParser(description="Train SUGAR Refiner / Tracker with SuperMimic WM-BPTT.")
+parser.add_argument("--video", action="store_true", default=False, help="Record videos during training.")
+parser.add_argument("--video_length", type=int, default=200, help="Length of recorded video in steps.")
+parser.add_argument("--video_interval", type=int, default=2000, help="Interval between video recordings.")
+parser.add_argument("--num_envs", type=int, default=None, help="Number of parallel IsaacLab environments.")
+parser.add_argument("--task", type=str, required=True, choices=tasks, help="SUGAR Gymnasium task ID.")
+parser.add_argument("--seed", type=int, default=42, help="Random seed.")
+parser.add_argument(
+    "--max_iterations",
+    type=int,
+    default=None,
+    help="Number of SuperMimic training iterations (defaults to 2000 for Tracker tasks, 1000 for Refiner tasks).",
+)
+parser.add_argument("--log_dir", type=str, default=None, help="Directory to store checkpoints and TensorBoard logs.")
+parser.add_argument("--resume_ckpt", type=str, default=None, help="Optional SuperMimic checkpoint to resume from.")
+parser.add_argument(
+    "--auto_resume",
+    action="store_true",
+    default=False,
+    help="Automatically resume from model_latest.pt (or latest model_<iter>.pt) in --log_dir if present.",
+)
+
+# SUGAR motion & Teacher distillation arguments
+parser.add_argument("--motion_folder", type=str, default=None, help="Path to reference motion dataset folder.")
+parser.add_argument(
+    "--teacher_motion_folder", type=str, default=None, help="Path to raw teacher motion folder (Stage 2 Tracker)."
+)
+parser.add_argument(
+    "--teacher_ckpt", type=str, default=None, help="Path to Stage 1 SuperMimic Refiner `.pt` checkpoint."
+)
+
+# SuperMimic algorithm hyperparameters (v2 anti-chatter & high-UTD defaults)
+parser.add_argument("--horizon", type=int, default=32, help="Differentiable imagination rollout horizon H.")
+parser.add_argument("--wm_seq_len", type=int, default=8, help="Autoregressive world-model training sequence length k.")
+parser.add_argument("--wm_updates", type=int, default=16, help="World model gradient updates per iteration.")
+parser.add_argument("--policy_updates", type=int, default=8, help="Policy BPTT updates per iteration.")
+parser.add_argument("--wm_batch_size", type=int, default=2048, help="Minibatch size for world-model updates.")
+parser.add_argument("--policy_batch_size", type=int, default=2048, help="Batch size of 32-step imagination rollouts.")
+parser.add_argument("--replay_capacity", type=int, default=256, help="Ring replay buffer steps per environment.")
+parser.add_argument(
+    "--policy_arch",
+    type=str,
+    default="enc_dec",
+    choices=["enc_dec", "mlp"],
+    help="Actor architecture: 'enc_dec' (paper dual-stream 2048..256 + 32D latent) or 'mlp' (legacy v2).",
+)
+parser.add_argument("--actor_latent_dim", type=int, default=32, help="MotionEncoder tanh latent dimension.")
+parser.add_argument(
+    "--wm_hidden",
+    type=str,
+    default="1024,1024,1024",
+    help="World model hidden widths (PartyMimic 1024x3 with 0.625 4-substep trapezoidal integration).",
+)
+parser.add_argument(
+    "--policy_hidden",
+    type=str,
+    default="2048,1024,512,256",
+    help="Policy hidden widths (applied to MotionEncoder & Decoder when --policy_arch=enc_dec).",
+)
+parser.add_argument(
+    "--optimizer",
+    type=str,
+    default="muon",
+    choices=["muon", "adamw"],
+    help="Optimizer for WM & Policy ('muon': Newton-Schulz on internal 2D weights + AdamW; or pure 'adamw').",
+)
+parser.add_argument("--muon_wd", type=float, default=0.10, help="Decoupled weight decay for Muon 2D matrices.")
+parser.add_argument(
+    "--policy_ema_decay",
+    type=float,
+    default=0.995,
+    help="Polyak EMA decay for deterministic eval/rollout/exported policy weights (<=0 disables EMA).",
+)
+parser.add_argument(
+    "--term_mode",
+    type=str,
+    default="hybrid",
+    choices=["hybrid", "learned", "analytic"],
+    help="Imagination termination probability mode ('hybrid' = max(learned term_head, analytic OOD envelope)).",
+)
+parser.add_argument(
+    "--wm_loss_guard",
+    type=float,
+    default=5.0,
+    help="Skip single WM step when total loss exceeds guard * running_ema (<=0 disables spike guard).",
+)
+parser.add_argument(
+    "--critic_loss_guard",
+    type=float,
+    default=5.0,
+    help="Skip single Critic minibatch step when loss exceeds guard * running_ema (<=0 disables spike guard).",
+)
+parser.add_argument(
+    "--imag_microbatches",
+    type=int,
+    default=1,
+    help="Split --policy_batch_size into M gradient-accumulated imagination microbatches to save VRAM.",
+)
+parser.add_argument(
+    "--freeze_wm_norm_iters",
+    type=int,
+    default=None,
+    help="Iteration to freeze WM running normalizers (defaults to 450 for 1000-iter Refiner, or bc_anneal_iters=1100 for 2000-iter Tracker; <=0 keeps updating).",
+)
+parser.add_argument(
+    "--no_init_wm_from_teacher",
+    action="store_true",
+    default=False,
+    help="Disable Stage 1 -> Stage 3 JointWorldModel warm-start from --teacher_ckpt.",
+)
+parser.add_argument("--wm_lr", type=float, default=1e-3, help="World model learning rate.")
+parser.add_argument("--policy_lr", type=float, default=3e-4, help="Policy BPTT learning rate.")
+parser.add_argument("--critic_lr", type=float, default=5e-4, help="Critic learning rate.")
+parser.add_argument(
+    "--residual_rate_weight",
+    type=float,
+    default=None,
+    help="Override 1st-order residual rate smoothness weight (defaults to SuperMimicTrainCfg).",
+)
+parser.add_argument(
+    "--residual_jerk_weight",
+    type=float,
+    default=None,
+    help="Override 2nd-order residual jerk smoothness weight (defaults to SuperMimicTrainCfg).",
+)
+parser.add_argument(
+    "--torso_sway_weight",
+    type=float,
+    default=0.0,
+    help="Extra local torso roll/pitch sway penalty weight during BPTT imagination (e.g. 0.08 for Tracker fine-tuning).",
+)
+parser.add_argument(
+    "--stand_still_weight",
+    type=float,
+    default=0.0,
+    help="Static stance anti-tiptoe foot-grounding penalty weight when reference motion is stationary (e.g. 0.8).",
+)
+parser.add_argument(
+    "--stand_still_ratio",
+    type=float,
+    default=0.0,
+    help="Fraction of synthetic zero-velocity upright standing clips appended in-memory during training (e.g. 0.18).",
+)
+parser.add_argument(
+    "--flat_feet_weight",
+    type=float,
+    default=0.0,
+    help="Stance foot sole roll/pitch alignment penalty weight against reference during BPTT (e.g. 12.0).",
+)
+parser.add_argument(
+    "--action_delay_prob",
+    type=float,
+    default=0.0,
+    help="Per-rollout probability of 1-step (20ms) causal action delay in Tracker BPTT (e.g. 0.50 for 0~1 step DR).",
+)
+parser.add_argument(
+    "--action_delay2_prob",
+    type=float,
+    default=0.0,
+    help="Per-rollout probability of 2-step (40ms) causal action delay in Tracker BPTT (must satisfy p1 + p2 <= 1.0).",
+)
+parser.add_argument(
+    "--delay_warmup_iters",
+    type=int,
+    default=None,
+    help="Iterations to linearly ramp causal delay probs from 0 (defaults to 400 on long runs >=500 iters, else 0).",
+)
+parser.add_argument(
+    "--cmd_noise_scale",
+    type=float,
+    default=1.0,
+    help="Multiplier on Tracker 36-D command observation noise during imagination (e.g. 2.5 for Generator robustness).",
+)
+parser.add_argument(
+    "--palm_slip_weight",
+    type=float,
+    default=0.35,
+    help="Tangential palm-on-box zero-slip penalty weight during contact in BPTT (eliminates stick-slip re-grasping).",
+)
+parser.add_argument(
+    "--cam_delay2_prob",
+    type=float,
+    default=0.50,
+    help="Per-rollout prob of 2-step (40ms) G1 onboard camera pose delay in Tracker BPTT.",
+)
+parser.add_argument(
+    "--cam_delay3_prob",
+    type=float,
+    default=0.35,
+    help="Per-rollout prob of 3-step (60ms) G1 onboard camera pose delay in Tracker BPTT.",
+)
+parser.add_argument(
+    "--cam_zoh_period",
+    type=int,
+    default=2,
+    help="G1 onboard camera refresh period in 50Hz steps (2 = 25Hz zero-order hold; <=1 refreshes every step).",
+)
+parser.add_argument(
+    "--cam_occlusion_prob",
+    type=float,
+    default=0.25,
+    help="Probability of near-chest camera blindspot (<0.36m in contact) falling back to bilateral palm FK.",
+)
+parser.add_argument(
+    "--wm_warmup_iters",
+    type=int,
+    default=None,
+    help="Initial iterations before enabling BPTT (defaults to 32 for scratch Refiner >=200 iters, else 8).",
+)
+parser.add_argument(
+    "--arm_explore_std_init",
+    type=float,
+    default=None,
+    help="Initial upper-limb exploration std (default 0.25).",
+)
+parser.add_argument(
+    "--explore_std_scale",
+    type=float,
+    default=1.0,
+    help="Multiplier on initial rollout exploration std (use <1.0 e.g. 0.45 for warm-start fine-tuning).",
+)
+parser.add_argument(
+    "--finetune_reset_iter",
+    action="store_true",
+    default=False,
+    help="When initializing from --resume_ckpt, reset iteration to 0 and start fresh optimizer/LR schedules.",
+)
+parser.add_argument("--bc_coef", type=float, default=1.0, help="Initial Teacher BC weight in Tracker mode.")
+parser.add_argument(
+    "--bc_min_coef",
+    type=float,
+    default=0.0,
+    help="Minimum Teacher BC weight floor after annealing (default 0.0 unshackles physical balance).",
+)
+parser.add_argument(
+    "--bc_warmup_iters",
+    type=int,
+    default=None,
+    help="Full-weight Teacher BC imitation iterations before annealing (defaults to 20%% of --max_iterations, e.g. 400 for 2000).",
+)
+parser.add_argument(
+    "--bc_anneal_iters",
+    type=int,
+    default=None,
+    help="Iteration at which Teacher BC finishes annealing to --bc_min_coef (defaults to 55%% of --max_iterations, e.g. 1100 for 2000).",
+)
+parser.add_argument("--save_interval", type=int, default=200, help="Checkpoint save interval (iterations).")
+parser.add_argument(
+    "--ref_residual",
+    action="store_true",
+    default=False,
+    help="Enable reference joint feed-forward residual bias (disabled by default for enc_dec).",
+)
+parser.add_argument("--no_ref_residual", action="store_true", default=False, help="Disable reference joint residual bias.")
+parser.add_argument(
+    "--legs_residual",
+    action="store_true",
+    default=False,
+    help="Enable reference joint residual bias on leg joints (disabled by default).",
+)
+parser.add_argument(
+    "--no_legs_residual",
+    action="store_true",
+    default=False,
+    help="Disable reference joint residual bias on leg joints.",
+)
+parser.add_argument("--no_verify_obs", action="store_true", default=False, help="Skip startup obs alignment assertion.")
+parser.add_argument(
+    "--no_verify_reward",
+    action="store_true",
+    default=False,
+    help="Skip startup analytical reward & hard termination parity assertion.",
+)
+parser.add_argument(
+    "--obs_verify_atol",
+    type=float,
+    default=5e-3,
+    help="Max allowed per-dimension absolute difference in startup 890-D privileged obs check.",
+)
+parser.add_argument("--compile", action="store_true", default=False, help="Enable whole-step torch.compile fusion.")
+parser.add_argument(
+    "--compile_mode",
+    type=str,
+    default="default",
+    help="torch.compile inductor mode ('default' is safe with IsaacLab; 'reduce-overhead' enables CUDA Graphs).",
+)
+parser.add_argument(
+    "--pipeline",
+    action="store_true",
+    default=False,
+    help="Enable 2-GPU async Actor-Learner pipeline (Actor+WM on cuda:0 || 32-step BPTT+Critic on cuda:1).",
+)
+parser.add_argument(
+    "--learner_device",
+    type=str,
+    default=None,
+    help="Optional explicit PyTorch device for async Learner worker when --pipeline is enabled (defaults to cuda:1).",
+)
+
+AppLauncher.add_app_launcher_args(parser)
+args_cli, hydra_args = parser.parse_known_args()
+hydra_args.append("hydra.run.dir=.")
+hydra_args.append("hydra.output_subdir=null")
+
+if args_cli.video:
+    args_cli.enable_cameras = True
+
+sys.argv = [sys.argv[0]] + hydra_args
+app_launcher = AppLauncher(args_cli)
+simulation_app = app_launcher.app
+
+# Post-Omniverse imports
+import torch
+import isaaclab_tasks  # noqa: F401
+from isaaclab.envs import DirectMARLEnv, ManagerBasedRLEnvCfg, multi_agent_to_single_agent
+from isaaclab.utils.dict import print_dict
+from isaaclab_tasks.utils.hydra import hydra_task_config
+
+import sugar_rl.tasks  # noqa: F401
+from sugar_rl.supermimic.env_bridge import SugarEnvBridge, scale_physx_cfg_for_num_envs
+from sugar_rl.supermimic.trainer import SuperMimicTrainCfg, SuperMimicTrainer
+
+torch.backends.cuda.matmul.allow_tf32 = True
+torch.backends.cudnn.allow_tf32 = True
+
+
+@hydra_task_config(args_cli.task, "rsl_rl_cfg_entry_point")
+def main(env_cfg: ManagerBasedRLEnvCfg, _agent_cfg) -> None:
+    torch.manual_seed(args_cli.seed)
+    if args_cli.num_envs is not None:
+        env_cfg.scene.num_envs = args_cli.num_envs
+    scale_physx_cfg_for_num_envs(env_cfg)
+    env_cfg.seed = args_cli.seed
+    if args_cli.device is not None:
+        env_cfg.sim.device = args_cli.device
+
+    if args_cli.motion_folder is not None and hasattr(env_cfg, "commands") and hasattr(env_cfg.commands, "motion"):
+        env_cfg.commands.motion.motion_folder = args_cli.motion_folder
+    if args_cli.stand_still_ratio > 0.0 and hasattr(env_cfg, "commands") and hasattr(env_cfg.commands, "motion") and hasattr(env_cfg.commands.motion, "stand_still_ratio"):
+        env_cfg.commands.motion.stand_still_ratio = float(args_cli.stand_still_ratio)
+
+    if (
+        args_cli.teacher_motion_folder is not None
+        and hasattr(env_cfg, "commands")
+        and hasattr(env_cfg.commands, "motion")
+    ):
+        env_cfg.commands.motion.teacher_motion_folder = args_cli.teacher_motion_folder
+
+    if hasattr(env_cfg, "commands") and hasattr(env_cfg.commands, "motion"):
+        from sugar_rl.assets.objects.objects import apply_dataset_box_spec
+
+        apply_dataset_box_spec(
+            env_cfg,
+            env_cfg.commands.motion.motion_folder,
+            env_cfg.commands.motion.teacher_motion_folder,
+        )
+
+    if args_cli.log_dir is not None:
+        log_dir = os.path.abspath(args_cli.log_dir)
+    else:
+        stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        log_dir = os.path.abspath(os.path.join("logs", "supermimic", args_cli.task, stamp))
+    os.makedirs(log_dir, exist_ok=True)
+    print(f"[SuperMimic] Logging to: {log_dir}")
+
+    env = gym.make(args_cli.task, cfg=env_cfg, render_mode="rgb_array" if args_cli.video else None)
+    if isinstance(env.unwrapped, DirectMARLEnv):
+        env = multi_agent_to_single_agent(env)
+
+    if args_cli.video:
+        video_kwargs = {
+            "video_folder": os.path.join(log_dir, "videos", "train"),
+            "step_trigger": lambda step: step % args_cli.video_interval == 0,
+            "video_length": args_cli.video_length,
+            "disable_logger": True,
+        }
+        print("[SuperMimic] Recording training videos:")
+        print_dict(video_kwargs, nesting=4)
+        env = gym.wrappers.RecordVideo(env, **video_kwargs)
+
+    # Scale batch sizes gracefully when running small smoke tests (e.g. --num_envs 64 or 512)
+    total_ring_transitions = env.unwrapped.num_envs * args_cli.replay_capacity
+    wm_bs = min(args_cli.wm_batch_size, max(64, total_ring_transitions // 8))
+    pol_bs = min(args_cli.policy_batch_size, max(32, env.unwrapped.num_envs))
+
+    is_tracker_task = ("tracker" in args_cli.task.lower()) or (args_cli.teacher_ckpt is not None)
+    max_iterations = (
+        int(args_cli.max_iterations)
+        if args_cli.max_iterations is not None
+        else (2000 if is_tracker_task else 1000)
+    )
+    bc_warmup_iters = (
+        int(args_cli.bc_warmup_iters)
+        if args_cli.bc_warmup_iters is not None
+        else int(0.20 * max_iterations)
+    )
+    bc_anneal_iters = (
+        int(args_cli.bc_anneal_iters)
+        if args_cli.bc_anneal_iters is not None
+        else max(bc_warmup_iters + 1, int(0.55 * max_iterations))
+    )
+
+    def _dims(text: str) -> tuple[int, ...]:
+        return tuple(int(x) for x in text.split(",") if x.strip())
+
+    pol_dims = _dims(args_cli.policy_hidden)
+    if args_cli.policy_arch == "enc_dec":
+        use_ref_res = bool(args_cli.ref_residual and not args_cli.no_ref_residual)
+        use_legs_res = bool(args_cli.legs_residual and not args_cli.no_legs_residual)
+    else:
+        use_ref_res = not bool(args_cli.no_ref_residual)
+        use_legs_res = bool(args_cli.legs_residual and not args_cli.no_legs_residual)
+
+    if args_cli.wm_warmup_iters is not None:
+        wm_warmup_iters = int(args_cli.wm_warmup_iters)
+    elif args_cli.resume_ckpt is None and max_iterations >= 200:
+        wm_warmup_iters = 32  # 512 WM updates before BPTT (and 32 iters pure single-step Teacher BC for Tracker)
+    else:
+        wm_warmup_iters = 8
+
+    if args_cli.freeze_wm_norm_iters is not None:
+        freeze_wm_norm_iters = int(args_cli.freeze_wm_norm_iters)
+    elif is_tracker_task:
+        freeze_wm_norm_iters = bc_anneal_iters
+    else:
+        freeze_wm_norm_iters = max(1, int(0.45 * max_iterations))
+
+    if args_cli.delay_warmup_iters is not None:
+        delay_warmup_iters = int(args_cli.delay_warmup_iters)
+    elif is_tracker_task and max_iterations >= 200:
+        delay_warmup_iters = bc_warmup_iters
+    else:
+        delay_warmup_iters = 0
+
+    res_rate_w = (
+        float(args_cli.residual_rate_weight)
+        if args_cli.residual_rate_weight is not None
+        else (0.08 if is_tracker_task else 0.05)
+    )
+    res_jerk_w = (
+        float(args_cli.residual_jerk_weight)
+        if args_cli.residual_jerk_weight is not None
+        else (0.08 if is_tracker_task else 0.05)
+    )
+    arm_std_init = (
+        float(args_cli.arm_explore_std_init)
+        if args_cli.arm_explore_std_init is not None
+        else 0.25
+    )
+
+    sm_cfg = SuperMimicTrainCfg(
+        replay_capacity=args_cli.replay_capacity,
+        wm_hidden_dims=_dims(args_cli.wm_hidden),
+        wm_seq_len=args_cli.wm_seq_len,
+        wm_updates_per_iter=args_cli.wm_updates,
+        wm_batch_size=wm_bs,
+        wm_lr=args_cli.wm_lr,
+        wm_loss_guard=args_cli.wm_loss_guard,
+        freeze_wm_norm_iters=freeze_wm_norm_iters,
+        term_mode=args_cli.term_mode,
+        use_learned_termination=(args_cli.term_mode != "analytic"),
+        init_wm_from_teacher=not args_cli.no_init_wm_from_teacher,
+        wm_warmup_iters=wm_warmup_iters,
+        policy_arch=args_cli.policy_arch,
+        actor_latent_dim=args_cli.actor_latent_dim,
+        actor_hidden_dims=pol_dims,
+        policy_hidden_dims=pol_dims,
+        arm_explore_std_init=arm_std_init,
+        explore_std_scale=args_cli.explore_std_scale,
+        imagination_horizon=args_cli.horizon,
+        imag_microbatches=max(1, int(args_cli.imag_microbatches)),
+        policy_updates_per_iter=args_cli.policy_updates,
+        policy_batch_size=pol_bs,
+        residual_rate_weight=res_rate_w,
+        residual_jerk_weight=res_jerk_w,
+        torso_sway_weight=args_cli.torso_sway_weight,
+        stand_still_weight=args_cli.stand_still_weight,
+        flat_feet_weight=args_cli.flat_feet_weight,
+        action_delay_prob=max(0.0, min(1.0, float(args_cli.action_delay_prob))),
+        action_delay2_prob=max(0.0, min(1.0, float(args_cli.action_delay2_prob))),
+        delay_warmup_iters=delay_warmup_iters,
+        cmd_noise_scale=args_cli.cmd_noise_scale,
+        palm_slip_weight=args_cli.palm_slip_weight,
+        cam_delay2_prob=args_cli.cam_delay2_prob,
+        cam_delay3_prob=args_cli.cam_delay3_prob,
+        cam_zoh_period=args_cli.cam_zoh_period,
+        cam_occlusion_prob=args_cli.cam_occlusion_prob,
+        optimizer=args_cli.optimizer,
+        muon_wd=args_cli.muon_wd,
+        policy_ema_decay=args_cli.policy_ema_decay,
+        policy_lr=args_cli.policy_lr,
+        critic_lr=args_cli.critic_lr,
+        critic_loss_guard=args_cli.critic_loss_guard,
+        use_ref_residual=use_ref_res,
+        legs_use_residual=use_legs_res,
+        bc_init_coef=args_cli.bc_coef,
+        bc_min_coef=args_cli.bc_min_coef,
+        bc_warmup_iters=bc_warmup_iters,
+        bc_anneal_iters=bc_anneal_iters,
+        save_interval=args_cli.save_interval,
+        compile_models=args_cli.compile,
+        compile_mode=args_cli.compile_mode,
+        pipeline=bool(args_cli.pipeline),
+        learner_device=args_cli.learner_device,
+    )
+
+    bridge = SugarEnvBridge(
+        env=env,
+        task_name_or_id=args_cli.task,
+        verify_obs_on_init=not args_cli.no_verify_obs,
+        obs_verify_atol=args_cli.obs_verify_atol,
+        verify_reward_on_init=not args_cli.no_verify_reward,
+    )
+    trainer = SuperMimicTrainer(
+        bridge=bridge,
+        log_dir=log_dir,
+        cfg=sm_cfg,
+        teacher_ckpt=args_cli.teacher_ckpt,
+    )
+
+    resumed_local = trainer.auto_resume() if args_cli.auto_resume else None
+    if resumed_local is None and args_cli.resume_ckpt is not None:
+        reset_ft = bool(args_cli.finetune_reset_iter)
+        resumed_it = trainer.load_checkpoint(
+            args_cli.resume_ckpt, reset_iter=reset_ft, load_optimizers=not reset_ft
+        )
+        mode_tag = "Fine-tuned (iter reset to 0)" if reset_ft else f"Resumed at iteration {resumed_it}"
+        print(f"[SuperMimic] {mode_tag} from {args_cli.resume_ckpt}")
+
+    final_ckpt = trainer.learn(max_iterations=max_iterations)
+    print(f"[SuperMimic] Training complete! Final checkpoint saved at: {final_ckpt}")
+    bridge.close()
+
+
+if __name__ == "__main__":
+    main()
+    simulation_app.close()

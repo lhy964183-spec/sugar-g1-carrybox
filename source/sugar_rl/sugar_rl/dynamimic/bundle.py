@@ -251,6 +251,33 @@ def _detect_checkpoint_kind(ckpt_path: Path) -> str:
         return "generator"
     if "tracker" in parents:
         return "tracker"
+    if "refiner" in parents or "teacher" in parents:
+        return "refiner"
+    # Metadata fallback for generically named `.pt` files (SuperMimic / RSL-RL)
+    try:
+        import torch
+
+        payload = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+        if isinstance(payload, dict):
+            stage = str(payload.get("stage", "")).lower()
+            if stage in ("tracker", "refiner", "generator"):
+                return stage
+            obs_dim = payload.get("obs_dim")
+            if obs_dim is not None:
+                if int(obs_dim) == 510:
+                    return "tracker"
+                if int(obs_dim) == 890:
+                    return "refiner"
+            sd = payload.get("model_state_dict")
+            if isinstance(sd, dict):
+                w0 = sd.get("actor.0.weight")
+                if w0 is not None and len(getattr(w0, "shape", ())) == 2:
+                    if int(w0.shape[1]) == 510:
+                        return "tracker"
+                    if int(w0.shape[1]) == 890:
+                        return "refiner"
+    except Exception:
+        pass
     return "refiner"
 
 
@@ -328,10 +355,12 @@ def resolve_model_input(
             manifest=manifest,
         )
 
-    # Case 2: Reference trajectory folder (single clip with robot_50hz.npz or parent dir with data_*)
+    # Case 2: Reference trajectory folder (single clip with robot_50hz.npz or parent dir with data_* / train/data_*)
     if p.is_dir():
         has_single = (p / "robot_50hz.npz").is_file()
-        has_clips = any(p.glob("data_*"))
+        has_clips = any(p.glob("data_*")) or any(
+            (p / sp).is_dir() and any((p / sp).glob("data_*")) for sp in ("train", "val", "test")
+        )
         if has_single or has_clips:
             bs_p = Path(explicit_box_spec_path).resolve() if explicit_box_spec_path else None
             if bs_p is None:

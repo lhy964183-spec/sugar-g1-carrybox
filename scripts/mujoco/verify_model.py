@@ -27,11 +27,11 @@ from pathlib import Path
 MODEL_PATH = r"verify_bundles\carrybox_v4_dynamimic_run01"
 # =============================================================================
 
-# Ensure local source/sugar_rl is importable without pip install or IsaacLab
+# Ensure local source/sugar_rl and source/sugar_il are importable without pip install or IsaacLab
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_SUGAR_RL_SRC = _REPO_ROOT / "source" / "sugar_rl"
-if str(_SUGAR_RL_SRC) not in sys.path:
-    sys.path.insert(0, str(_SUGAR_RL_SRC))
+for _src_dir in (_REPO_ROOT / "source" / "sugar_rl", _REPO_ROOT / "source" / "sugar_il"):
+    if _src_dir.is_dir() and str(_src_dir) not in sys.path:
+        sys.path.insert(0, str(_src_dir))
 
 from sugar_rl.dynamimic.bundle import resolve_model_input  # noqa: E402
 from sugar_rl.mujoco_verify.sim_runner import MuJoCoVerifyConfig, run_mujoco_verification  # noqa: E402
@@ -39,7 +39,7 @@ from sugar_rl.mujoco_verify.sim_runner import MuJoCoVerifyConfig, run_mujoco_ver
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Single-path offline MuJoCo CarryBoxUnified verifier.")
-    parser.add_argument("--model-path", type=str, default=MODEL_PATH, help="Override top-of-file MODEL_PATH.")
+    parser.add_argument("--model-path", "--model", dest="model_path", type=str, default=MODEL_PATH, help="Override top-of-file MODEL_PATH.")
     parser.add_argument(
         "--stage",
         choices=["all", "reference", "refiner", "tracker", "generator"],
@@ -73,13 +73,15 @@ def main() -> None:
         explicit_box_spec_path=args.box_spec,
     )
 
-    # For standalone Refiner/Tracker checkpoints, attach reference trajectories & BoxSpec so MuJoCo can track a real clip
+    # For standalone Refiner/Tracker/Generator checkpoints, attach reference trajectories & BoxSpec
     if args.ref_dir:
         resolved.reference_dir = Path(args.ref_dir).expanduser().resolve()
-    elif resolved.reference_dir is None and resolved.kind in ("refiner", "tracker"):
-        default_ds = _REPO_ROOT / "data" / "CarryBoxUnified"
-        if default_ds.is_dir():
-            resolved.reference_dir = default_ds
+    elif resolved.reference_dir is None and resolved.kind in ("refiner", "tracker", "generator"):
+        for ds_name in ("CarryBoxUnified_v6", "CarryBoxUnified"):
+            default_ds = _REPO_ROOT / "data" / ds_name
+            if default_ds.is_dir():
+                resolved.reference_dir = default_ds
+                break
     if resolved.box_spec_path is None and resolved.reference_dir is not None:
         for cand in (resolved.reference_dir / "box_spec.json", resolved.reference_dir.parent / "box_spec.json"):
             if cand.is_file():

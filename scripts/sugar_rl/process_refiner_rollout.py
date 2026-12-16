@@ -1,4 +1,5 @@
 import argparse
+from concurrent.futures import ProcessPoolExecutor
 import glob
 import os
 import pickle
@@ -214,6 +215,18 @@ def process_data_to_rl_dataset(npz_path, data_dir, contact_label_type,
     
     return motion_id, env_id, t_start, stable_frame_t
 
+def _process_refiner_worker(task_args: tuple[str, str, str, float, float, bool]) -> tuple[int, int, int, int]:
+    npz_path, data_dir, contact_label_type, lin_vel_thresh, ang_vel_thresh, stabilize_flag = task_args
+    return process_data_to_rl_dataset(
+        npz_path,
+        data_dir,
+        contact_label_type,
+        lin_vel_thresh=lin_vel_thresh,
+        ang_vel_thresh=ang_vel_thresh,
+        stabilize_initial_frames_flag=stabilize_flag,
+    )
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data_dir", type=str, required=True)
@@ -243,20 +256,24 @@ def main():
     else:
         raise ValueError(f"Unsupported task name: {args.task_name}")
 
+    # Preserve last-writer-wins semantics for identical (motion_id, env_id, t_start) keys before parallel fan-out
+    dedup_paths: dict[tuple[int, int, int], str] = {}
+    for npz_path in npz_file_paths:
+        key = (extract_motion_id(npz_path), extract_env_id(npz_path), extract_t_start(npz_path))
+        dedup_paths[key] = npz_path
+    unique_paths = list(dedup_paths.values())
 
-    stable_frame_records = []
-
-    print(f"Processing {len(npz_file_paths)} files...")
-    for idx, npz_path in enumerate(tqdm(npz_file_paths)):
-        motion_id, env_id, t_start, stable_frame_t = process_data_to_rl_dataset(
-            npz_path, 
-            args.data_dir, 
-            contact_label_type,
-            lin_vel_thresh=args.lin_vel_thresh,
-            ang_vel_thresh=args.ang_vel_thresh,
-            stabilize_initial_frames_flag=stabilize_initial_frames_flag
-        )
-        stable_frame_records.append((motion_id, env_id, t_start, stable_frame_t))
+    print(f"Processing {len(unique_paths)} files (from {len(npz_file_paths)} raw npz)...")
+    worker_args = [
+        (npz_path, args.data_dir, contact_label_type, args.lin_vel_thresh, args.ang_vel_thresh, stabilize_initial_frames_flag)
+        for npz_path in unique_paths
+    ]
+    num_workers = min(16, os.cpu_count() or 4, max(1, len(worker_args)))
+    if num_workers > 1:
+        with ProcessPoolExecutor(max_workers=num_workers) as pool:
+            stable_frame_records = list(tqdm(pool.map(_process_refiner_worker, worker_args), total=len(worker_args)))
+    else:
+        stable_frame_records = [_process_refiner_worker(item) for item in tqdm(worker_args)]
     
     output_txt_path = os.path.join(args.data_dir, 'stable_frame_records.txt')
     with open(output_txt_path, 'w') as f:

@@ -1,4 +1,5 @@
 import argparse
+from concurrent.futures import ProcessPoolExecutor
 import glob
 import os
 import pickle
@@ -196,17 +197,19 @@ def main():
     end_padding_count = 0
 
     print(f"Processing {len(npz_file_paths)} files...")
-    for idx,npz_path in enumerate(tqdm(npz_file_paths)):
+    num_workers = min(16, os.cpu_count() or 4, max(1, len(npz_file_paths)))
+    if num_workers > 1:
+        with ProcessPoolExecutor(max_workers=num_workers) as pool:
+            results = list(tqdm(pool.map(process_data_to_dict, npz_file_paths), total=len(npz_file_paths)))
+    else:
+        results = [process_data_to_dict(npz_path) for npz_path in tqdm(npz_file_paths)]
 
-
-        e_data, start_padded, end_padded = process_data_to_dict(npz_path)
+    for e_data, start_padded, end_padded in results:
         all_episode_data.append(e_data)
-        
         if start_padded:
             start_padding_count += 1
         if end_padded:
             end_padding_count += 1
-        
         current_end += e_data['action'].shape[0]
         episode_ends.append(current_end)
 

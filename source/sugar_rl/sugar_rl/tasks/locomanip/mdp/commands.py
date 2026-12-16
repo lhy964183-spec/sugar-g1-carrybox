@@ -263,6 +263,11 @@ class MotionCommand(CommandTerm):
     cfg: MotionCommandCfg
 
     def __init__(self, cfg: MotionCommandCfg, env: ManagerBasedRLEnv):
+        target_marker_cfg = FRAME_MARKER_CFG.copy()
+        target_marker_cfg.markers["frame"].scale = (0.1, 0.1, 0.1)  # Slightly smaller for distinction
+        target_marker_cfg.prim_path = "/Visuals/Command/target"
+        self._target_marker_cfg = target_marker_cfg
+        self.target_visualizer: Optional[VisualizationMarkers] = None
         super().__init__(cfg, env)
 
         self.count = 0
@@ -439,6 +444,42 @@ class MotionCommand(CommandTerm):
         self.metrics["error_obj_lin_vel"] = torch.zeros(self.num_envs, device=self.device)
         self.metrics["error_obj_ang_vel"] = torch.zeros(self.num_envs, device=self.device)
 
+        # Logging-only strict success trackers (never affect terminations or training)
+        self._strict_ee_body_indexes = [
+            self.cfg.body_names.index(n)
+            for n in getattr(self.cfg, "strict_success_ee_body_names", ())
+            if n in self.cfg.body_names
+        ]
+        self._ep_strict_violated = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+        self._ep_strict_obj_violated = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+        self._last_strict_full_traj_success = 0.0
+        self._last_raw_full_traj_success = 0.0
+        self.metrics["strict_success_rate"] = torch.zeros(self.num_envs, device=self.device)
+        self.metrics["strict_obj_success_rate"] = torch.zeros(self.num_envs, device=self.device)
+
+        # Pre-allocate reusable buffers and caches (zero mathematical change)
+        dof = self.motion.joint_pos.shape[-1]
+        self._future_offsets = torch.arange(self.cfg.future_frames, device=self.device)
+        range_list = [self.cfg.pose_range.get(k, (0.0, 0.0)) for k in ("x", "y", "z", "roll", "pitch", "yaw")]
+        self._pose_ranges = torch.tensor(range_list, dtype=torch.float32, device=self.device)
+        self._init_state_buf = {
+            "root_pos_w": torch.zeros(self.num_envs, 3, device=self.device),
+            "root_quat_w": torch.zeros(self.num_envs, 4, device=self.device),
+            "root_lin_vel_w": torch.zeros(self.num_envs, 3, device=self.device),
+            "root_ang_vel_w": torch.zeros(self.num_envs, 3, device=self.device),
+            "joint_pos": torch.zeros(self.num_envs, dof, device=self.device),
+            "joint_vel": torch.zeros(self.num_envs, dof, device=self.device),
+            "obj_pos_w": torch.zeros(self.num_envs, 3, device=self.device),
+            "obj_quat_w": torch.zeros(self.num_envs, 4, device=self.device),
+            "obj_lin_vel_w": torch.zeros(self.num_envs, 3, device=self.device),
+            "obj_ang_vel_w": torch.zeros(self.num_envs, 3, device=self.device),
+            "last_action": torch.zeros(self.num_envs, dof, device=self.device),
+        }
+        self._ref_version: int = 0
+        self._ref_cache: dict = {}
+        self._pose_cache_key: tuple[int, int] | None = None
+        self._pose_cache: dict = {}
+
         
         # Record the timestep at the last reset for each env, used to compute episode length.
         self.last_reset_timestep = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
@@ -448,12 +489,6 @@ class MotionCommand(CommandTerm):
         self.obj_target_pos_w = torch.zeros(self.num_envs, 3, device=self.device)
         self.obj_target_quat_w = torch.zeros(self.num_envs, 4, device=self.device)
         self.obj_target_quat_w[:, 0] = 1.0  # Initialize as the identity quaternion
-        
-        # Visualization markers for the target object pose.
-        target_marker_cfg = FRAME_MARKER_CFG.copy()
-        target_marker_cfg.markers["frame"].scale = (0.1, 0.1, 0.1)  # Slightly smaller for distinction
-        target_marker_cfg.prim_path = "/Visuals/Command/target"
-        self.target_visualizer = VisualizationMarkers(target_marker_cfg)
         
 
         # =====================================================================
@@ -919,97 +954,140 @@ class MotionCommand(CommandTerm):
         # ========== 8. Contact labels ==========
 
         # Both-hands label
-        left_hand_sensor = self._env.scene.sensors["left_hand_forces"]
-        right_hand_sensor = self._env.scene.sensors["right_hand_forces"]
-        
-        left_hand_forces = left_hand_sensor.data.force_matrix_w_history[active_envs]
-        right_hand_forces = right_hand_sensor.data.force_matrix_w_history[active_envs]
-        
-        left_hand_max_force = torch.max(torch.norm(left_hand_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
-        right_hand_max_force = torch.max(torch.norm(right_hand_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
-        hands_contact_label = (left_hand_max_force > 0.1) & (right_hand_max_force > 0.1)
+        sensors = self._env.scene.sensors
+        if "left_hand_forces" in sensors and "right_hand_forces" in sensors:
+            left_hand_forces = sensors["left_hand_forces"].data.force_matrix_w_history[active_envs]
+            right_hand_forces = sensors["right_hand_forces"].data.force_matrix_w_history[active_envs]
+            left_hand_max_force = torch.max(torch.norm(left_hand_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
+            right_hand_max_force = torch.max(torch.norm(right_hand_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
+            hands_contact_label = (left_hand_max_force > 0.1) & (right_hand_max_force > 0.1)
+        else:
+            hands_contact_label = torch.zeros(len(active_envs), dtype=torch.bool, device=self.device)
 
-        # Single-foot label
-        left_foot_sensor = self._env.scene.sensors["left_foot_forces"]
-        right_foot_sensor = self._env.scene.sensors["right_foot_forces"]
-        
-        left_foot_forces = left_foot_sensor.data.force_matrix_w_history[active_envs]
-        right_foot_forces = right_foot_sensor.data.force_matrix_w_history[active_envs]
-        
-        left_foot_max_force = torch.max(torch.norm(left_foot_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
-        right_foot_max_force = torch.max(torch.norm(right_foot_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
-        foot_contact_label = (left_foot_max_force > 0.1) | (right_foot_max_force > 0.1)
+        # Single-foot label (optional sensors may be disabled in CarryBoxUnified)
+        if "left_foot_forces" in sensors and "right_foot_forces" in sensors:
+            left_foot_forces = sensors["left_foot_forces"].data.force_matrix_w_history[active_envs]
+            right_foot_forces = sensors["right_foot_forces"].data.force_matrix_w_history[active_envs]
+            left_foot_max_force = torch.max(torch.norm(left_foot_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
+            right_foot_max_force = torch.max(torch.norm(right_foot_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
+            foot_contact_label = (left_foot_max_force > 0.1) | (right_foot_max_force > 0.1)
+        else:
+            foot_contact_label = torch.zeros(len(active_envs), dtype=torch.bool, device=self.device)
 
-        # Hip/pelvis contact label
-        left_hip_sensor = self._env.scene.sensors["left_hip_forces"]
-        right_hip_sensor = self._env.scene.sensors["right_hip_forces"]
-        pelvis_sensor = self._env.scene.sensors["pelvis_forces"]
-        
-        left_hip_forces = left_hip_sensor.data.force_matrix_w_history[active_envs]
-        right_hip_forces = right_hip_sensor.data.force_matrix_w_history[active_envs]
-        pelvis_forces = pelvis_sensor.data.force_matrix_w_history[active_envs]
-        
-        left_hip_max_force = torch.max(torch.norm(left_hip_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
-        right_hip_max_force = torch.max(torch.norm(right_hip_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
-        pelvis_max_force = torch.max(torch.norm(pelvis_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
+        # Hip/pelvis contact label (optional sensors may be disabled in CarryBoxUnified)
+        if "left_hip_forces" in sensors and "right_hip_forces" in sensors and "pelvis_forces" in sensors:
+            left_hip_forces = sensors["left_hip_forces"].data.force_matrix_w_history[active_envs]
+            right_hip_forces = sensors["right_hip_forces"].data.force_matrix_w_history[active_envs]
+            pelvis_forces = sensors["pelvis_forces"].data.force_matrix_w_history[active_envs]
+            left_hip_max_force = torch.max(torch.norm(left_hip_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
+            right_hip_max_force = torch.max(torch.norm(right_hip_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
+            pelvis_max_force = torch.max(torch.norm(pelvis_forces[:, :, 0, 0, :], dim=-1), dim=1)[0]
+            sit_contact_label = (left_hip_max_force > 0.1) | (right_hip_max_force > 0.1) | (pelvis_max_force > 0.1)
+        else:
+            sit_contact_label = torch.zeros(len(active_envs), dtype=torch.bool, device=self.device)
 
-        sit_contact_label = (left_hip_max_force > 0.1) | (right_hip_max_force > 0.1) | (pelvis_max_force > 0.1) 
-        
-
+        # Batch GPU->CPU conversion once per step instead of N_env * 35 small synchronous transfers
+        ref_joint_pos_np = ref_joint_pos.cpu().numpy()
+        ref_root_lin_vel_b_np = ref_root_lin_vel_b.cpu().numpy()
+        ref_root_ang_vel_b_np = ref_root_ang_vel_b.cpu().numpy()
+        ref_contact_label_np = ref_contact_label.cpu().numpy()
+        anchor_pos_w_np = anchor_pos_w.cpu().numpy()
+        anchor_ori_w_np = anchor_ori_w.cpu().numpy()
+        anchor_lin_vel_w_np = anchor_lin_vel_w.cpu().numpy()
+        anchor_ang_vel_w_np = anchor_ang_vel_w.cpu().numpy()
+        anchor_lin_vel_b_np = anchor_lin_vel_b.cpu().numpy()
+        anchor_ang_vel_b_np = anchor_ang_vel_b.cpu().numpy()
+        project_gravity_np = project_gravity.cpu().numpy()
+        root_pos_w_np = root_pos_w.cpu().numpy()
+        root_ori_w_np = root_ori_w.cpu().numpy()
+        root_lin_vel_w_np = root_lin_vel_w.cpu().numpy()
+        root_ang_vel_w_np = root_ang_vel_w.cpu().numpy()
+        root_lin_vel_b_np = root_lin_vel_b.cpu().numpy()
+        root_ang_vel_b_np = root_ang_vel_b.cpu().numpy()
+        body_pos_b_np = body_pos_b.cpu().numpy()
+        body_ori_b_np = body_ori_b.cpu().numpy()
+        body_pos_w_np = body_pos_w.cpu().numpy()
+        body_ori_w_np = body_ori_w.cpu().numpy()
+        body_lin_vel_w_np = body_lin_vel_w.cpu().numpy()
+        body_ang_vel_w_np = body_ang_vel_w.cpu().numpy()
+        joint_pos_np = joint_pos.cpu().numpy()
+        joint_vel_np = joint_vel.cpu().numpy()
+        action_np = action.cpu().numpy()
+        obj_pos_w_np = obj_pos_w.cpu().numpy()
+        obj_ori_w_np = obj_ori_w.cpu().numpy()
+        obj_pos_b_np = obj_pos_b.cpu().numpy()
+        obj_ori_b_np = obj_ori_b.cpu().numpy()
+        obj_lin_vel_w_np = obj_lin_vel_w.cpu().numpy()
+        obj_ang_vel_w_np = obj_ang_vel_w.cpu().numpy()
+        obj2body_pos_np = obj2body_pos.cpu().numpy()
+        obj2body_ori_np = obj2body_ori.cpu().numpy()
+        target_obj_pos_b_np = target_obj_pos_b.cpu().numpy()
+        target_obj_ori_b_np = target_obj_ori_b.cpu().numpy()
+        hands_contact_label_np = hands_contact_label.cpu().numpy()
+        foot_contact_label_np = foot_contact_label.cpu().numpy()
+        sit_contact_label_np = sit_contact_label.cpu().numpy()
 
         # ========== Store into buffers ==========
         for i, env_id in enumerate(active_envs.tolist()):
-            # new action
-            self.rollout_trajectories['ref_joint_pos'][env_id].append(ref_joint_pos[i].cpu().numpy())
-            self.rollout_trajectories['ref_root_lin_vel_b'][env_id].append(ref_root_lin_vel_b[i].cpu().numpy())
-            self.rollout_trajectories['ref_root_ang_vel_b'][env_id].append(ref_root_ang_vel_b[i].cpu().numpy())
-            self.rollout_trajectories['ref_contact_label'][env_id].append(ref_contact_label[i].cpu().numpy())
+            self.rollout_trajectories['ref_joint_pos'][env_id].append(ref_joint_pos_np[i])
+            self.rollout_trajectories['ref_root_lin_vel_b'][env_id].append(ref_root_lin_vel_b_np[i])
+            self.rollout_trajectories['ref_root_ang_vel_b'][env_id].append(ref_root_ang_vel_b_np[i])
+            self.rollout_trajectories['ref_contact_label'][env_id].append(ref_contact_label_np[i])
 
-            
-            # Anchor data
-            self.rollout_trajectories['anchor_pos_w'][env_id].append(anchor_pos_w[i].cpu().numpy())
-            self.rollout_trajectories['anchor_quat_w'][env_id].append(anchor_ori_w[i].cpu().numpy())
-            self.rollout_trajectories['anchor_lin_vel_w'][env_id].append(anchor_lin_vel_w[i].cpu().numpy())
-            self.rollout_trajectories['anchor_ang_vel_w'][env_id].append(anchor_ang_vel_w[i].cpu().numpy())
-            self.rollout_trajectories['anchor_lin_vel_b'][env_id].append(anchor_lin_vel_b[i].cpu().numpy())
-            self.rollout_trajectories['anchor_ang_vel_b'][env_id].append(anchor_ang_vel_b[i].cpu().numpy())
-            self.rollout_trajectories['project_gravity'][env_id].append(project_gravity[i].cpu().numpy())
-            # Root data
-            self.rollout_trajectories['root_pos_w'][env_id].append(root_pos_w[i].cpu().numpy())
-            self.rollout_trajectories['root_quat_w'][env_id].append(root_ori_w[i].cpu().numpy())
-            self.rollout_trajectories['root_lin_vel_w'][env_id].append(root_lin_vel_w[i].cpu().numpy())
-            self.rollout_trajectories['root_ang_vel_w'][env_id].append(root_ang_vel_w[i].cpu().numpy())
+            self.rollout_trajectories['anchor_pos_w'][env_id].append(anchor_pos_w_np[i])
+            self.rollout_trajectories['anchor_quat_w'][env_id].append(anchor_ori_w_np[i])
+            self.rollout_trajectories['anchor_lin_vel_w'][env_id].append(anchor_lin_vel_w_np[i])
+            self.rollout_trajectories['anchor_ang_vel_w'][env_id].append(anchor_ang_vel_w_np[i])
+            self.rollout_trajectories['anchor_lin_vel_b'][env_id].append(anchor_lin_vel_b_np[i])
+            self.rollout_trajectories['anchor_ang_vel_b'][env_id].append(anchor_ang_vel_b_np[i])
+            self.rollout_trajectories['project_gravity'][env_id].append(project_gravity_np[i])
 
-            self.rollout_trajectories['root_lin_vel_b'][env_id].append(root_lin_vel_b[i].cpu().numpy())
-            self.rollout_trajectories['root_ang_vel_b'][env_id].append(root_ang_vel_b[i].cpu().numpy())
-            # Body data
-            self.rollout_trajectories['body_pos_b'][env_id].append(body_pos_b[i].cpu().numpy())
-            self.rollout_trajectories['body_quat_b'][env_id].append(body_ori_b[i].cpu().numpy())
-            self.rollout_trajectories['body_pos_w'][env_id].append(body_pos_w[i].cpu().numpy())
-            self.rollout_trajectories['body_quat_w'][env_id].append(body_ori_w[i].cpu().numpy())
-            self.rollout_trajectories['body_lin_vel_w'][env_id].append(body_lin_vel_w[i].cpu().numpy())
-            self.rollout_trajectories['body_ang_vel_w'][env_id].append(body_ang_vel_w[i].cpu().numpy())
-            # Joint/action data
-            self.rollout_trajectories['joint_pos'][env_id].append(joint_pos[i].cpu().numpy())
-            self.rollout_trajectories['joint_vel'][env_id].append(joint_vel[i].cpu().numpy())
-            self.rollout_trajectories['action'][env_id].append(action[i].cpu().numpy())
-            # Object data
-            self.rollout_trajectories['obj_pos_w'][env_id].append(obj_pos_w[i].cpu().numpy())
-            self.rollout_trajectories['obj_quat_w'][env_id].append(obj_ori_w[i].cpu().numpy())
-            self.rollout_trajectories['obj_pos_b'][env_id].append(obj_pos_b[i].cpu().numpy())
-            self.rollout_trajectories['obj_quat_b'][env_id].append(obj_ori_b[i].cpu().numpy())
-            self.rollout_trajectories['obj_lin_vel_w'][env_id].append(obj_lin_vel_w[i].cpu().numpy())
-            self.rollout_trajectories['obj_ang_vel_w'][env_id].append(obj_ang_vel_w[i].cpu().numpy())
-            # Obj2Body data
-            self.rollout_trajectories['obj2body_pos'][env_id].append(obj2body_pos[i].cpu().numpy())
-            self.rollout_trajectories['obj2body_quat'][env_id].append(obj2body_ori[i].cpu().numpy())
-            # Target data
-            self.rollout_trajectories['target_obj_pos_b'][env_id].append(target_obj_pos_b[i].cpu().numpy())
-            self.rollout_trajectories['target_obj_quat_b'][env_id].append(target_obj_ori_b[i].cpu().numpy())
-            # Contact data
-            self.rollout_trajectories['hands_contact_label'][env_id].append(hands_contact_label[i].cpu().numpy())
-            self.rollout_trajectories['foot_contact_label'][env_id].append(foot_contact_label[i].cpu().numpy())
-            self.rollout_trajectories['sit_contact_label'][env_id].append(sit_contact_label[i].cpu().numpy())
+            self.rollout_trajectories['root_pos_w'][env_id].append(root_pos_w_np[i])
+            self.rollout_trajectories['root_quat_w'][env_id].append(root_ori_w_np[i])
+            self.rollout_trajectories['root_lin_vel_w'][env_id].append(root_lin_vel_w_np[i])
+            self.rollout_trajectories['root_ang_vel_w'][env_id].append(root_ang_vel_w_np[i])
+            self.rollout_trajectories['root_lin_vel_b'][env_id].append(root_lin_vel_b_np[i])
+            self.rollout_trajectories['root_ang_vel_b'][env_id].append(root_ang_vel_b_np[i])
+
+            self.rollout_trajectories['body_pos_b'][env_id].append(body_pos_b_np[i])
+            self.rollout_trajectories['body_quat_b'][env_id].append(body_ori_b_np[i])
+            self.rollout_trajectories['body_pos_w'][env_id].append(body_pos_w_np[i])
+            self.rollout_trajectories['body_quat_w'][env_id].append(body_ori_w_np[i])
+            self.rollout_trajectories['body_lin_vel_w'][env_id].append(body_lin_vel_w_np[i])
+            self.rollout_trajectories['body_ang_vel_w'][env_id].append(body_ang_vel_w_np[i])
+
+            self.rollout_trajectories['joint_pos'][env_id].append(joint_pos_np[i])
+            self.rollout_trajectories['joint_vel'][env_id].append(joint_vel_np[i])
+            self.rollout_trajectories['action'][env_id].append(action_np[i])
+
+            self.rollout_trajectories['obj_pos_w'][env_id].append(obj_pos_w_np[i])
+            self.rollout_trajectories['obj_quat_w'][env_id].append(obj_ori_w_np[i])
+            self.rollout_trajectories['obj_pos_b'][env_id].append(obj_pos_b_np[i])
+            self.rollout_trajectories['obj_quat_b'][env_id].append(obj_ori_b_np[i])
+            self.rollout_trajectories['obj_lin_vel_w'][env_id].append(obj_lin_vel_w_np[i])
+            self.rollout_trajectories['obj_ang_vel_w'][env_id].append(obj_ang_vel_w_np[i])
+
+            self.rollout_trajectories['obj2body_pos'][env_id].append(obj2body_pos_np[i])
+            self.rollout_trajectories['obj2body_quat'][env_id].append(obj2body_ori_np[i])
+
+            self.rollout_trajectories['target_obj_pos_b'][env_id].append(target_obj_pos_b_np[i])
+            self.rollout_trajectories['target_obj_quat_b'][env_id].append(target_obj_ori_b_np[i])
+
+            self.rollout_trajectories['hands_contact_label'][env_id].append(hands_contact_label_np[i])
+            self.rollout_trajectories['foot_contact_label'][env_id].append(foot_contact_label_np[i])
+            self.rollout_trajectories['sit_contact_label'][env_id].append(sit_contact_label_np[i])
+
+    def _invalidate_ref_cache(self):
+        self._ref_version += 1
+        self._ref_cache.clear()
+        self._pose_cache.clear()
+
+    def get_pose_cache(self) -> dict:
+        key = (int(getattr(self._env, "common_step_counter", 0)), self._ref_version)
+        if key != self._pose_cache_key:
+            self._pose_cache.clear()
+            self._pose_cache_key = key
+        return self._pose_cache
 
     def _advance_rollout_env(self, env_id: int, motion_id: int, current_start: int, max_timestep: int):
         """Advance rollout start timestep for ``env_id``, picking up a queued motion or completing the env."""
@@ -1023,6 +1101,7 @@ class MotionCommand(CommandTerm):
                 self.motion_id[env_id] = next_mid
                 self.rollout_start_timesteps[env_id] = 0
                 self._rollout_empty_retries[env_id] = 0
+                self._invalidate_ref_cache()
             else:
                 self.rollout_completed[env_id] = True
                 self.rollout_start_timesteps[env_id] = 0
@@ -1172,6 +1251,39 @@ class MotionCommand(CommandTerm):
         for key in self.rollout_trajectories:
             self.rollout_trajectories[key][env_id] = []
 
+    def _compute_strict_step_violations(self, env_ids: torch.Tensor | None = None) -> tuple[torch.Tensor, torch.Tensor]:
+        """Evaluate logging-only strict tracking criteria per environment without affecting terminations."""
+        sl = slice(None) if env_ids is None else env_ids
+        obj_pos_err = torch.norm(self.obj_pos_w[sl] - self.obj_ref_pos_w[sl], dim=-1)
+        obj_ori_err = quat_error_magnitude(self.obj_quat_w[sl], self.obj_ref_quat_w[sl])
+        anchor_pos_err = torch.norm(self.anchor_pos_w[sl] - self.robot_anchor_pos_w[sl], dim=-1)
+        gravity_all = self.robot.data.GRAVITY_VEC_W
+        gravity_w = (
+            gravity_all[sl]
+            if gravity_all.shape[0] == self.num_envs
+            else gravity_all.expand(self.anchor_quat_w[sl].shape[0], -1)
+        )
+        motion_g = quat_apply_inverse(self.anchor_quat_w[sl], gravity_w)
+        robot_g = quat_apply_inverse(self.robot_anchor_quat_w[sl], gravity_w)
+        anchor_ori_err = (motion_g[:, 2] - robot_g[:, 2]).abs()
+
+        obj_viol = (obj_pos_err > self.cfg.strict_success_obj_pos_threshold) | (
+            obj_ori_err > self.cfg.strict_success_obj_ori_threshold
+        )
+        any_viol = (
+            obj_viol
+            | (anchor_pos_err > self.cfg.strict_success_anchor_pos_threshold)
+            | (anchor_ori_err > self.cfg.strict_success_anchor_ori_threshold)
+        )
+        if self._strict_ee_body_indexes:
+            ee_err = torch.norm(
+                self.body_pos_relative_w[sl][:, self._strict_ee_body_indexes]
+                - self.robot_body_pos_w[sl][:, self._strict_ee_body_indexes],
+                dim=-1,
+            )
+            any_viol = any_viol | torch.any(ee_err > self.cfg.strict_success_ee_body_pos_threshold, dim=-1)
+        return any_viol, obj_viol
+
     def _update_metrics(self):
         self.metrics["error_anchor_pos"] = torch.norm(self.anchor_pos_w - self.robot_anchor_pos_w, dim=-1)
         self.metrics["error_anchor_rot"] = quat_error_magnitude(self.anchor_quat_w, self.robot_anchor_quat_w)
@@ -1199,6 +1311,10 @@ class MotionCommand(CommandTerm):
         self.metrics["error_obj_rot"] = quat_error_magnitude(self.obj_quat_w, self.obj_ref_quat_w)
         self.metrics["error_obj_lin_vel"] = torch.norm(self.obj_lin_vel_w - self.obj_ref_lin_vel_w, dim=-1)
         self.metrics["error_obj_ang_vel"] = torch.norm(self.obj_ang_vel_w - self.obj_ref_ang_vel_w, dim=-1)
+
+        any_viol, obj_viol = self._compute_strict_step_violations()
+        self._ep_strict_violated |= any_viol
+        self._ep_strict_obj_violated |= obj_viol
 
     def _update_pool_metrics(self):
         """Update pool- and motion-related metrics at every step to avoid dilution from averaging."""
@@ -1298,7 +1414,9 @@ class MotionCommand(CommandTerm):
                     
                 # Mark the data source as pool
                 self._use_motion_data[free_env_ids] = False
-    
+
+        self._invalidate_ref_cache()
+
     def _get_init_state(self, env_ids: torch.Tensor) -> dict:
         """Get initialization states using a unified path based on the _use_motion_data flag.
         
@@ -1308,22 +1426,8 @@ class MotionCommand(CommandTerm):
         Returns:
             A dictionary containing the initial robot and object states, sized for num_envs.
         """
-        dof = self.motion.joint_pos.shape[-1]
-        
-        # Initialize state buffers with size num_envs
-        state = {
-            'root_pos_w': torch.zeros(self.num_envs, 3, device=self.device),
-            'root_quat_w': torch.zeros(self.num_envs, 4, device=self.device),
-            'root_lin_vel_w': torch.zeros(self.num_envs, 3, device=self.device),
-            'root_ang_vel_w': torch.zeros(self.num_envs, 3, device=self.device),
-            'joint_pos': torch.zeros(self.num_envs, dof, device=self.device),
-            'joint_vel': torch.zeros(self.num_envs, dof, device=self.device),
-            'obj_pos_w': torch.zeros(self.num_envs, 3, device=self.device),
-            'obj_quat_w': torch.zeros(self.num_envs, 4, device=self.device),
-            'obj_lin_vel_w': torch.zeros(self.num_envs, 3, device=self.device),
-            'obj_ang_vel_w': torch.zeros(self.num_envs, 3, device=self.device),
-            'last_action': torch.zeros(self.num_envs, dof, device=self.device),
-        }
+        state = self._init_state_buf
+        state["last_action"][env_ids] = 0.0
         
         # Fetch data using absolute indices
         motion_ids = self.motion_id[env_ids]
@@ -1389,18 +1493,64 @@ class MotionCommand(CommandTerm):
         goal_quat_w = self.motion.obj_quat[motion_ids, last_frame_indices]
 
         if getattr(self.cfg, "use_fixed_take_target", False):
-            fixed_mask = self.motion.has_fixed_target[motion_ids]
-            if fixed_mask.any():
-                fixed_pos_w = self.motion.fixed_target_pos[motion_ids] + self._env.scene.env_origins[env_ids]
-                fixed_quat_w = self.motion.fixed_target_quat[motion_ids]
-                goal_pos_w = torch.where(fixed_mask.unsqueeze(-1), fixed_pos_w, goal_pos_w)
-                goal_quat_w = torch.where(fixed_mask.unsqueeze(-1), fixed_quat_w, goal_quat_w)
+            fixed_mask = self.motion.has_fixed_target[motion_ids].unsqueeze(-1)
+            fixed_pos_w = self.motion.fixed_target_pos[motion_ids] + self._env.scene.env_origins[env_ids]
+            fixed_quat_w = self.motion.fixed_target_quat[motion_ids]
+            goal_pos_w = torch.where(fixed_mask, fixed_pos_w, goal_pos_w)
+            goal_quat_w = torch.where(fixed_mask, fixed_quat_w, goal_quat_w)
         
         self.obj_target_pos_w[env_ids] = goal_pos_w
         self.obj_target_quat_w[env_ids] = goal_quat_w
         
         self._update_target_visualization()
         
+    def reset(self, env_ids: Sequence[int] | None = None) -> dict[str, float]:
+        ids = (
+            torch.arange(self.num_envs, device=self.device)
+            if env_ids is None
+            else (env_ids if isinstance(env_ids, torch.Tensor) else torch.tensor(env_ids, dtype=torch.long, device=self.device))
+        )
+        if len(ids) > 0:
+            step_any_viol, step_obj_viol = self._compute_strict_step_violations(ids)
+            ep_any_viol = self._ep_strict_violated[ids] | step_any_viol
+            ep_obj_viol = self._ep_strict_obj_violated[ids] | step_obj_viol
+
+            ep_len_buf = getattr(self._env, "episode_length_buf", None)
+            ran_steps = (
+                (ep_len_buf[ids] > 0)
+                if ep_len_buf is not None
+                else torch.ones(len(ids), dtype=torch.bool, device=self.device)
+            )
+            tm = getattr(self._env, "termination_manager", None)
+            if tm is not None:
+                failed_term = tm.terminated[ids]
+                if "trajectory_complete" in tm.active_terms:
+                    traj_done = tm.get_term("trajectory_complete")[ids]
+                else:
+                    max_t = self.motion.time_step_total_permotion[self.motion_id[ids]]
+                    traj_done = (self.time_steps[ids] + 1) >= max_t
+                completed = ran_steps & traj_done & (~failed_term)
+            else:
+                completed = torch.zeros(len(ids), dtype=torch.bool, device=self.device)
+
+            strict_ok = completed & (~ep_any_viol)
+            strict_obj_ok = completed & (~ep_obj_viol)
+            self.metrics["strict_success_rate"][ids] = strict_ok.float()
+            self.metrics["strict_obj_success_rate"][ids] = strict_obj_ok.float()
+
+            from_start_mask = ran_steps & (self.last_reset_timestep[ids] == 0)
+            if from_start_mask.any():
+                self._last_strict_full_traj_success = strict_ok[from_start_mask].float().mean().item()
+                self._last_raw_full_traj_success = completed[from_start_mask].float().mean().item()
+
+            self._ep_strict_violated[ids] = False
+            self._ep_strict_obj_violated[ids] = False
+
+        extras = super().reset(env_ids)
+        extras["strict_full_traj_success_rate"] = self._last_strict_full_traj_success
+        extras["raw_full_traj_success_rate"] = self._last_raw_full_traj_success
+        return extras
+
     def _resample_command(self, env_ids: Sequence[int]):
         # This is part of the reset logic
         if len(env_ids) == 0:
@@ -1447,8 +1597,7 @@ class MotionCommand(CommandTerm):
         start_up_mask = self.time_steps[env_ids_tensor] == 0
         start_up_env_ids = env_ids_tensor[start_up_mask]
         if start_up_mask.any():
-            range_list = [self.cfg.pose_range.get(key, (0.0, 0.0)) for key in ["x", "y", "z", "roll", "pitch", "yaw"]]
-            ranges = torch.tensor(range_list, device=self.device)
+            ranges = self._pose_ranges
             rand_samples = sample_uniform(ranges[:, 0], ranges[:, 1], (len(start_up_env_ids), 6), device=self.device)
             root_pos[start_up_env_ids] += rand_samples[:, 0:3]
             orientations_delta = quat_from_euler_xyz(rand_samples[:, 3], rand_samples[:, 4], rand_samples[:, 5])
@@ -1500,6 +1649,7 @@ class MotionCommand(CommandTerm):
         self.body_pos_relative_w[env_ids_tensor] = delta_pos_w + quat_apply(
             delta_ori_w.expand_as(ref_body_quat_w), ref_body_pos_w - ref_root_pos_w
         )
+        self._invalidate_ref_cache()
         
         # ========== Generator reset logic ==========
         # Initialize last_command from the t=0 reference command (matching 10 Hz training
@@ -1525,7 +1675,8 @@ class MotionCommand(CommandTerm):
 
     def _update_target_visualization(self):
         """Update visualization markers for random targets."""
-        
+        if not self.cfg.debug_vis or self.target_visualizer is None:
+            return
         # Update the frame marker to display the target pose
         self.target_visualizer.visualize(
             translations=self.obj_target_pos_w,
@@ -1624,6 +1775,7 @@ class MotionCommand(CommandTerm):
         # Done before Stage 2 snapshot so candidate_time_steps matches the post-step robot/object state.
         stepped_mask = self._env.episode_length_buf > 0
         self.time_steps[stepped_mask] += 1
+        self._invalidate_ref_cache()
 
         # Stage 2: save candidate snapshots k steps before the validation step and start recording trajectories
         if (self.count % update_interval == update_interval - self.validation_k) and self.count > (warmup_steps - self.validation_k):
@@ -1648,13 +1800,14 @@ class MotionCommand(CommandTerm):
         if self.cfg.rollout_traj:
             self._collect_rollout_step()
 
-        anchor_pos_w_repeat = self.anchor_pos_w[:, None, :].repeat(1, len(self.cfg.body_names), 1)
-        anchor_quat_w_repeat = self.anchor_quat_w[:, None, :].repeat(1, len(self.cfg.body_names), 1)
-        robot_anchor_pos_w_repeat = self.robot_anchor_pos_w[:, None, :].repeat(1, len(self.cfg.body_names), 1)
-        robot_anchor_quat_w_repeat = self.robot_anchor_quat_w[:, None, :].repeat(1, len(self.cfg.body_names), 1)
+        num_bodies = len(self.cfg.body_names)
+        anchor_pos_w_repeat = self.anchor_pos_w[:, None, :].expand(-1, num_bodies, -1)
+        anchor_quat_w_repeat = self.anchor_quat_w[:, None, :].expand(-1, num_bodies, -1)
+        robot_anchor_quat_w_repeat = self.robot_anchor_quat_w[:, None, :].expand(-1, num_bodies, -1)
 
-        delta_pos_w = robot_anchor_pos_w_repeat
-        delta_pos_w[..., 2] = anchor_pos_w_repeat[..., 2]
+        delta_pos_w = torch.cat(
+            [self.robot_anchor_pos_w[:, :2], self.anchor_pos_w[:, 2:3]], dim=-1
+        )[:, None, :].expand(-1, num_bodies, -1)
         delta_ori_w = yaw_quat(quat_mul(robot_anchor_quat_w_repeat, quat_inv(anchor_quat_w_repeat)))
 
         self.body_quat_relative_w = quat_mul(delta_ori_w, self.body_quat_w)
@@ -1664,6 +1817,11 @@ class MotionCommand(CommandTerm):
     def _set_debug_vis_impl(self, debug_vis: bool):
 
         if debug_vis:
+            if getattr(self, "target_visualizer", None) is None:
+                self.target_visualizer = VisualizationMarkers(self._target_marker_cfg)
+            self.target_visualizer.set_visibility(True)
+            if hasattr(self, "obj_target_pos_w"):
+                self._update_target_visualization()
             if not hasattr(self, "current_body_visualizers"):
                 self.current_obj_visualizer = VisualizationMarkers(
                     self.cfg.object_visualizer_cfg.replace(prim_path="/Visuals/Command/current/object")
@@ -1696,6 +1854,8 @@ class MotionCommand(CommandTerm):
 
 
         else:
+            if getattr(self, "target_visualizer", None) is not None:
+                self.target_visualizer.set_visibility(False)
             if hasattr(self, "current_body_visualizers"):
 
                 self.current_obj_visualizer.set_visibility(False)
@@ -1726,28 +1886,38 @@ class MotionCommand(CommandTerm):
 
     def get_future_index(self, future_frames=None, use_teacher: bool = False): # Indices used for the main data; clamps against active_teacher_motion when use_teacher=True.
         # Used for the teacher when training the refiner and for distillation, with length refiner_future_frames.
-        
-        if future_frames is None:
-            num_future_frames = self.cfg.future_frames
-        else:
-            num_future_frames = future_frames
+        num_future_frames = self.cfg.future_frames if future_frames is None else future_frames
+        cache_key = ("future_idx", num_future_frames, bool(use_teacher))
+        cached = self._ref_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
         # Get motion length for each env from the corresponding motion loader
         target_motion = self.active_teacher_motion if use_teacher else self.motion
         motion_lengths = target_motion.time_step_total_permotion[self.motion_id]  # (num_envs,)
         
         # Calculate timestep indices: current + 0, 1, 2, 3, 4 (including the current frame)
-        future_offsets = torch.arange(num_future_frames, device=self.device)  # (5,)
-        future_timesteps = self.time_steps.unsqueeze(-1) + future_offsets.unsqueeze(0)  # (num_envs, 5)
+        if num_future_frames == self.cfg.future_frames:
+            future_offsets = self._future_offsets
+        else:
+            future_offsets = torch.arange(num_future_frames, device=self.device)
+        future_timesteps = self.time_steps.unsqueeze(-1) + future_offsets.unsqueeze(0)
         
         # Clamp to the valid range for each motion
         future_timesteps = future_timesteps.clamp(min=0).clamp_max(motion_lengths.unsqueeze(-1) - 1)
-        batch_motion_ids = self.motion_id.unsqueeze(-1).expand(-1, num_future_frames)  # (num_envs, 5)
-        return (batch_motion_ids, future_timesteps)
+        batch_motion_ids = self.motion_id.unsqueeze(-1).expand(-1, num_future_frames)
+        res = (batch_motion_ids, future_timesteps)
+        self._ref_cache[cache_key] = res
+        return res
 
     @property
     def _clamped_time_steps(self) -> torch.Tensor:
-        max_steps = self.motion.time_step_total_permotion[self.motion_id] - 1
-        return self.time_steps.clamp(min=0).clamp_max(max_steps)
+        res = self._ref_cache.get("_clamped_time_steps")
+        if res is None:
+            max_steps = self.motion.time_step_total_permotion[self.motion_id] - 1
+            res = self.time_steps.clamp(min=0).clamp_max(max_steps)
+            self._ref_cache["_clamped_time_steps"] = res
+        return res
 
     @property
     def command(self) -> torch.Tensor: 
@@ -1781,29 +1951,34 @@ class MotionCommand(CommandTerm):
 
     @property
     def teacher_joint_pos_vel_future(self) -> torch.Tensor:
-        batch_motion_ids, future_timesteps = self.get_future_index(use_teacher=True)
-        teacher_motion = self.active_teacher_motion
-        future_joint_pos = teacher_motion.joint_pos[batch_motion_ids, future_timesteps]
-        future_joint_vel = teacher_motion.joint_vel[batch_motion_ids, future_timesteps]
-        return torch.cat([future_joint_pos, future_joint_vel], dim=-1)
+        res = self._ref_cache.get("teacher_joint_pos_vel_future")
+        if res is None:
+            batch_motion_ids, future_timesteps = self.get_future_index(use_teacher=True)
+            teacher_motion = self.active_teacher_motion
+            future_joint_pos = teacher_motion.joint_pos[batch_motion_ids, future_timesteps]
+            future_joint_vel = teacher_motion.joint_vel[batch_motion_ids, future_timesteps]
+            res = torch.cat([future_joint_pos, future_joint_vel], dim=-1)
+            self._ref_cache["teacher_joint_pos_vel_future"] = res
+        return res
 
     @property
     def joint_pos_vel_future(self) -> torch.Tensor:
-        batch_motion_ids, future_timesteps = self.get_future_index()
-        
-        # Index into motion data
-        future_joint_pos = self.motion.joint_pos[batch_motion_ids, future_timesteps]  # (num_envs, 5, num_joints)
-        future_joint_vel = self.motion.joint_vel[batch_motion_ids, future_timesteps]  # (num_envs, 5, num_joints)
-        
-        # Concatenate pos and vel: (num_envs, 5, num_joints * 2)
-        future_joint_pos_vel = torch.cat([future_joint_pos, future_joint_vel], dim=-1)
-        
-        return future_joint_pos_vel
+        res = self._ref_cache.get("joint_pos_vel_future")
+        if res is None:
+            batch_motion_ids, future_timesteps = self.get_future_index()
+            future_joint_pos = self.motion.joint_pos[batch_motion_ids, future_timesteps]
+            future_joint_vel = self.motion.joint_vel[batch_motion_ids, future_timesteps]
+            res = torch.cat([future_joint_pos, future_joint_vel], dim=-1)
+            self._ref_cache["joint_pos_vel_future"] = res
+        return res
 
     @property
     def joint_pos(self) -> torch.Tensor:
-
-        return self.motion.joint_pos[self.motion_id, self._clamped_time_steps]
+        res = self._ref_cache.get("joint_pos")
+        if res is None:
+            res = self.motion.joint_pos[self.motion_id, self._clamped_time_steps]
+            self._ref_cache["joint_pos"] = res
+        return res
     
     @property
     def joint_pos_future(self) -> torch.Tensor:
@@ -1820,11 +1995,19 @@ class MotionCommand(CommandTerm):
 
     @property
     def joint_vel(self) -> torch.Tensor:
-        return self.motion.joint_vel[self.motion_id, self._clamped_time_steps]
+        res = self._ref_cache.get("joint_vel")
+        if res is None:
+            res = self.motion.joint_vel[self.motion_id, self._clamped_time_steps]
+            self._ref_cache["joint_vel"] = res
+        return res
 
     @property
     def body_pos_w(self) -> torch.Tensor:
-        return self.motion.body_pos_w[self.motion_id, self._clamped_time_steps] + self._env.scene.env_origins[:, None, :]
+        res = self._ref_cache.get("body_pos_w")
+        if res is None:
+            res = self.motion.body_pos_w[self.motion_id, self._clamped_time_steps] + self._env.scene.env_origins[:, None, :]
+            self._ref_cache["body_pos_w"] = res
+        return res
 
     @property
     def body_pos_w_future(self) -> torch.Tensor:
@@ -1835,7 +2018,11 @@ class MotionCommand(CommandTerm):
 
     @property
     def body_quat_w(self) -> torch.Tensor:
-        return self.motion.body_quat_w[self.motion_id, self._clamped_time_steps]
+        res = self._ref_cache.get("body_quat_w")
+        if res is None:
+            res = self.motion.body_quat_w[self.motion_id, self._clamped_time_steps]
+            self._ref_cache["body_quat_w"] = res
+        return res
     
     @property
     def body_quat_w_future(self) -> torch.Tensor:
@@ -1845,15 +2032,27 @@ class MotionCommand(CommandTerm):
 
     @property
     def body_lin_vel_w(self) -> torch.Tensor:
-        return self.motion.body_lin_vel_w[self.motion_id, self._clamped_time_steps]
+        res = self._ref_cache.get("body_lin_vel_w")
+        if res is None:
+            res = self.motion.body_lin_vel_w[self.motion_id, self._clamped_time_steps]
+            self._ref_cache["body_lin_vel_w"] = res
+        return res
 
     @property
     def body_ang_vel_w(self) -> torch.Tensor:
-        return self.motion.body_ang_vel_w[self.motion_id, self._clamped_time_steps]
+        res = self._ref_cache.get("body_ang_vel_w")
+        if res is None:
+            res = self.motion.body_ang_vel_w[self.motion_id, self._clamped_time_steps]
+            self._ref_cache["body_ang_vel_w"] = res
+        return res
 
     @property
     def anchor_pos_w(self) -> torch.Tensor:
-        return self.motion.body_pos_w[self.motion_id, self._clamped_time_steps, self.motion_anchor_body_index] + self._env.scene.env_origins
+        res = self._ref_cache.get("anchor_pos_w")
+        if res is None:
+            res = self.motion.body_pos_w[self.motion_id, self._clamped_time_steps, self.motion_anchor_body_index] + self._env.scene.env_origins
+            self._ref_cache["anchor_pos_w"] = res
+        return res
     
     @property
     def anchor_pos_w_final(self) -> torch.Tensor:
@@ -1862,7 +2061,11 @@ class MotionCommand(CommandTerm):
 
     @property
     def anchor_quat_w(self) -> torch.Tensor:
-        return self.motion.body_quat_w[self.motion_id, self._clamped_time_steps, self.motion_anchor_body_index]
+        res = self._ref_cache.get("anchor_quat_w")
+        if res is None:
+            res = self.motion.body_quat_w[self.motion_id, self._clamped_time_steps, self.motion_anchor_body_index]
+            self._ref_cache["anchor_quat_w"] = res
+        return res
 
     @property
     def anchor_quat_w_final(self) -> torch.Tensor:
@@ -1872,11 +2075,19 @@ class MotionCommand(CommandTerm):
     
     @property
     def anchor_lin_vel_w(self) -> torch.Tensor:
-        return self.motion.body_lin_vel_w[self.motion_id, self._clamped_time_steps, self.motion_anchor_body_index]
+        res = self._ref_cache.get("anchor_lin_vel_w")
+        if res is None:
+            res = self.motion.body_lin_vel_w[self.motion_id, self._clamped_time_steps, self.motion_anchor_body_index]
+            self._ref_cache["anchor_lin_vel_w"] = res
+        return res
 
     @property
     def anchor_ang_vel_w(self) -> torch.Tensor:
-        return self.motion.body_ang_vel_w[self.motion_id, self._clamped_time_steps, self.motion_anchor_body_index]
+        res = self._ref_cache.get("anchor_ang_vel_w")
+        if res is None:
+            res = self.motion.body_ang_vel_w[self.motion_id, self._clamped_time_steps, self.motion_anchor_body_index]
+            self._ref_cache["anchor_ang_vel_w"] = res
+        return res
     
     @property
     def anchor_lin_vel_b(self) -> torch.Tensor:
@@ -1891,21 +2102,25 @@ class MotionCommand(CommandTerm):
     
     @property
     def root_lin_vel_b(self) -> torch.Tensor:
-        ts = self._clamped_time_steps
-        root_lin_vel_w = self.motion.body_lin_vel_w[self.motion_id, ts, 0]
-        root_quat_w = self.motion.body_quat_w[self.motion_id, ts, 0]
-
-        root_lin_vel_b = quat_apply_inverse(root_quat_w, root_lin_vel_w)
-        return root_lin_vel_b
+        res = self._ref_cache.get("root_lin_vel_b")
+        if res is None:
+            ts = self._clamped_time_steps
+            root_lin_vel_w = self.motion.body_lin_vel_w[self.motion_id, ts, 0]
+            root_quat_w = self.motion.body_quat_w[self.motion_id, ts, 0]
+            res = quat_apply_inverse(root_quat_w, root_lin_vel_w)
+            self._ref_cache["root_lin_vel_b"] = res
+        return res
 
     @property
     def root_ang_vel_b(self) -> torch.Tensor:
-        ts = self._clamped_time_steps
-        root_ang_vel_w = self.motion.body_ang_vel_w[self.motion_id, ts, 0]
-        root_quat_w = self.motion.body_quat_w[self.motion_id, ts, 0]
-
-        root_ang_vel_b = quat_apply_inverse(root_quat_w, root_ang_vel_w)
-        return root_ang_vel_b
+        res = self._ref_cache.get("root_ang_vel_b")
+        if res is None:
+            ts = self._clamped_time_steps
+            root_ang_vel_w = self.motion.body_ang_vel_w[self.motion_id, ts, 0]
+            root_quat_w = self.motion.body_quat_w[self.motion_id, ts, 0]
+            res = quat_apply_inverse(root_quat_w, root_ang_vel_w)
+            self._ref_cache["root_ang_vel_b"] = res
+        return res
 
     @property
     def anchor_ang_vel_b(self) -> torch.Tensor:
@@ -1930,11 +2145,21 @@ class MotionCommand(CommandTerm):
 
     @property
     def robot_body_pos_w(self) -> torch.Tensor:
-        return self.robot.data.body_pos_w[:, self.body_indexes]
+        cache = self.get_pose_cache()
+        res = cache.get("robot_body_pos_w")
+        if res is None:
+            res = self.robot.data.body_pos_w[:, self.body_indexes]
+            cache["robot_body_pos_w"] = res
+        return res
 
     @property
     def robot_body_quat_w(self) -> torch.Tensor:
-        return self.robot.data.body_quat_w[:, self.body_indexes]
+        cache = self.get_pose_cache()
+        res = cache.get("robot_body_quat_w")
+        if res is None:
+            res = self.robot.data.body_quat_w[:, self.body_indexes]
+            cache["robot_body_quat_w"] = res
+        return res
 
     @property
     def robot_body_lin_vel_w(self) -> torch.Tensor:
@@ -2000,23 +2225,43 @@ class MotionCommand(CommandTerm):
 
     @property
     def obj_ref_pos_w(self) -> torch.Tensor:
-        return self.motion.obj_pos[self.motion_id, self._clamped_time_steps] + self._env.scene.env_origins
+        res = self._ref_cache.get("obj_ref_pos_w")
+        if res is None:
+            res = self.motion.obj_pos[self.motion_id, self._clamped_time_steps] + self._env.scene.env_origins
+            self._ref_cache["obj_ref_pos_w"] = res
+        return res
     
     @property
     def obj_ref_quat_w(self) -> torch.Tensor:
-        return self.motion.obj_quat[self.motion_id, self._clamped_time_steps]
+        res = self._ref_cache.get("obj_ref_quat_w")
+        if res is None:
+            res = self.motion.obj_quat[self.motion_id, self._clamped_time_steps]
+            self._ref_cache["obj_ref_quat_w"] = res
+        return res
 
     @property
     def obj_ref_lin_vel_w(self) -> torch.Tensor:
-        return self.motion.obj_lin_vel[self.motion_id, self._clamped_time_steps]
+        res = self._ref_cache.get("obj_ref_lin_vel_w")
+        if res is None:
+            res = self.motion.obj_lin_vel[self.motion_id, self._clamped_time_steps]
+            self._ref_cache["obj_ref_lin_vel_w"] = res
+        return res
 
     @property
     def obj_ref_ang_vel_w(self) -> torch.Tensor:
-        return self.motion.obj_ang_vel[self.motion_id, self._clamped_time_steps]
+        res = self._ref_cache.get("obj_ref_ang_vel_w")
+        if res is None:
+            res = self.motion.obj_ang_vel[self.motion_id, self._clamped_time_steps]
+            self._ref_cache["obj_ref_ang_vel_w"] = res
+        return res
 
     @property
     def contact_label(self) -> torch.Tensor:
-        return self.motion.contact_label[self.motion_id, self._clamped_time_steps]
+        res = self._ref_cache.get("contact_label")
+        if res is None:
+            res = self.motion.contact_label[self.motion_id, self._clamped_time_steps]
+            self._ref_cache["contact_label"] = res
+        return res
 
     @property
     def phase_id(self) -> torch.Tensor:
@@ -2085,5 +2330,18 @@ class MotionCommandCfg(CommandTermCfg):
 
     # Unified CarryBox: preserve complete-take fixed destination target across cropped windows
     use_fixed_take_target: bool = False
+
+    # Logging-only strict success criteria (does NOT affect episode termination or training dynamics)
+    strict_success_obj_pos_threshold: float = 0.18
+    strict_success_obj_ori_threshold: float = 0.45
+    strict_success_anchor_pos_threshold: float = 0.22
+    strict_success_anchor_ori_threshold: float = 0.45
+    strict_success_ee_body_pos_threshold: float = 0.22
+    strict_success_ee_body_names: tuple[str, ...] = (
+        "left_ankle_roll_link",
+        "right_ankle_roll_link",
+        "left_wrist_yaw_link",
+        "right_wrist_yaw_link",
+    )
     
     

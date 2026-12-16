@@ -195,6 +195,9 @@ def main():
                 sub_cfg = getattr(env_cfg.scene, attr_name, None)
                 if sub_cfg is not None and hasattr(sub_cfg, "debug_vis") and getattr(sub_cfg, "debug_vis", False):
                     sub_cfg.debug_vis = False
+            for _light_attr in ("light", "sky_light"):
+                if hasattr(env_cfg.scene, _light_attr):
+                    setattr(env_cfg.scene, _light_attr, None)
     if (
         hasattr(env_cfg, "sim")
         and hasattr(env_cfg.sim, "physx")

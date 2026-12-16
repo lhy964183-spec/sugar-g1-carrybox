@@ -1,3 +1,8 @@
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+
 from isaaclab.assets.rigid_object.rigid_object_cfg import RigidObjectCfg
 from isaaclab.sim.spawners.from_files import UsdFileCfg
 import isaaclab.sim as sim_utils
@@ -135,3 +140,33 @@ def make_unified_box_cfg(box_spec=None) -> RigidObjectCfg:
 
 
 UNIFIED_CARRYBOX_CFG = make_unified_box_cfg()
+
+
+def apply_dataset_box_spec(env_cfg, *motion_folders: str | None) -> None:
+    """Bind dataset `box_spec.json` cuboid/USD parameters onto `env_cfg.scene.obj` when present."""
+    if not hasattr(env_cfg, "scene") or not hasattr(env_cfg.scene, "obj"):
+        return
+    from sugar_rl.dynamimic.names import BoxSpec
+
+    for folder in motion_folders:
+        if not folder:
+            continue
+        base = Path(folder)
+        for cand in (
+            base / "box_spec.json",
+            base.parent / "box_spec.json",
+            base / "obj_aligned.usda",
+            base.parent / "obj_aligned.usda",
+        ):
+            if cand.name == "box_spec.json" and cand.is_file():
+                spec = BoxSpec.load(cand)
+                usda = cand.parent / "obj_aligned.usda"
+                if usda.is_file():
+                    spec = replace(spec, box_usd_path=str(usda))
+                env_cfg.scene.obj = make_unified_box_cfg(spec).replace(prim_path="{ENV_REGEX_NS}/Obj")
+                return
+            if cand.name == "obj_aligned.usda" and cand.is_file():
+                env_cfg.scene.obj = SMALLBOX_CFG.replace(prim_path="{ENV_REGEX_NS}/Obj")
+                if hasattr(env_cfg.scene.obj.spawn, "usd_path"):
+                    env_cfg.scene.obj.spawn.usd_path = str(cand)
+                return

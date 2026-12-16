@@ -6,11 +6,16 @@ from isaaclab_rl.rsl_rl import RslRlOnPolicyRunnerCfg, RslRlPpoActorCriticCfg, R
 class BCPPOCfg(RslRlPpoAlgorithmCfg):
     class_name = "BCPPO"
     teacher_ckpt = None
+    bc_only_steps: int = 200
+    critic_warmup_steps: int = 400
+    full_ppo_warmup_steps: int = 1100
+
+
 @configclass
 class BCPPORunnerCfg(RslRlOnPolicyRunnerCfg):
     num_steps_per_env = 24
-    max_iterations = 30001
-    save_interval = 1000
+    max_iterations = 2000
+    save_interval = 200
     experiment_name = ""  # same as task name
     empirical_normalization = False
     obs_groups = {"policy": ["policy"], "critic": ["critic"], "teacher": ["teacher"]}
@@ -33,4 +38,7 @@ class BCPPORunnerCfg(RslRlOnPolicyRunnerCfg):
         lam=0.95,
         desired_kl=0.01,
         max_grad_norm=1.0,
+        bc_only_steps=200,
+        critic_warmup_steps=400,
+        full_ppo_warmup_steps=1100,
     )

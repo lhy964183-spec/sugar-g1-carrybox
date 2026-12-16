@@ -11,6 +11,9 @@ import os
 import contextlib
 import hydra
 import torch
+
+torch.backends.cuda.matmul.allow_tf32 = True
+torch.backends.cudnn.allow_tf32 = True
 from omegaconf import OmegaConf
 import pathlib
 from torch.utils.data import DataLoader
@@ -409,7 +412,7 @@ class TrainGeneratorWorkspace(BaseWorkspace):
                     self.model = model_ddp
 
                 # Save model at specific epochs without affecting best model saving
-                if (completed_epoch % 100 == 0) and accelerator.is_main_process:
+                if ((completed_epoch % cfg.training.checkpoint_every == 0) or (completed_epoch == cfg.training.num_epochs - 1)) and accelerator.is_main_process:
                     model_ddp = self.model
                     self.model = accelerator.unwrap_model(self.model)
                     save_dir = os.path.join(self.output_dir, 'epoch_checkpoints')
@@ -431,7 +434,7 @@ class TrainGeneratorWorkspace(BaseWorkspace):
 
                 # Save resumable latest checkpoint/snapshot AFTER advancing epoch & global_step
                 # (with optimizer state intact) so resume=True continues at the exact next epoch/step.
-                if (completed_epoch % cfg.training.checkpoint_every) == 0 and accelerator.is_main_process:
+                if ((completed_epoch % cfg.training.checkpoint_every == 0) or (completed_epoch == cfg.training.num_epochs - 1)) and accelerator.is_main_process:
                     if cfg.checkpoint.save_last_ckpt or cfg.checkpoint.save_last_snapshot:
                         model_ddp = self.model
                         self.model = accelerator.unwrap_model(self.model)

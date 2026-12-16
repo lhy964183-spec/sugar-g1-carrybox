@@ -6,7 +6,6 @@ from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.managers import TerminationTermCfg as DoneTerm
-from isaaclab.sensors import ContactSensorCfg
 from isaaclab.utils import configclass
 
 import sugar_rl.tasks.locomanip.mdp as mdp
@@ -26,19 +25,22 @@ from .base_tracker_env_cfg import (
 @configclass
 class RobotSceneCfg(BaseRobotSceneCfg):
     obj: RigidObjectCfg = UNIFIED_CARRYBOX_CFG.replace(prim_path="{ENV_REGEX_NS}/Obj")
-    box_ground_forces = ContactSensorCfg(
-        prim_path="{ENV_REGEX_NS}/Obj",
-        history_length=4,
-        track_air_time=True,
-        force_threshold=0.1,
-        debug_vis=False,
-    )
+    # Unused 200 Hz PhysX contact sensors disabled for speedup (zero effect on rewards/obs)
+    box_ground_forces = None
+    left_foot_forces = None
+    right_foot_forces = None
+    left_hip_forces = None
+    right_hip_forces = None
+    pelvis_forces = None
 
 
 @configclass
 class CommandsCfg(BaseCommandsCfg):
     def __post_init__(self):
         self.motion.use_fixed_take_target = True
+        self.motion.enable_adaptive_motion_sampling = True
+        self.motion.pool_warmup_steps = 400 * 24
+        self.motion.pool_minref_steps = 1600 * 24
 
 
 @configclass
@@ -218,3 +220,39 @@ class RobotRolloutPlayEnvCfg(RobotEnvCfg):
         )
         self.events.push_robot = None
         self.events.push_object = None
+
+
+@configclass
+class RobotPerturbedRolloutPlayEnvCfg(RobotRolloutPlayEnvCfg):
+    """Optional contact-only held-box micro-perturbation rollout config for Stage 3 Generator.
+
+    Removes ``push_robot`` and ``t=0`` ``pose_range`` / ``joint_position_range`` overrides
+    (inherited as ``None`` / zero from ``RobotRolloutPlayEnvCfg``) because pushing the robot
+    off-path during approach introduces open-loop ``c_t`` label mismatch against static
+    reference commands. Retains only gentle mid-carry ``push_object`` impulses gated on
+    ``contact_label == True``, paired with tightened survival termination thresholds so
+    drifted windows are filtered out rather than polluting ``il_dataset``.
+    """
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.terminations.obj_pos.params["threshold"] = 0.15
+        self.terminations.obj_ori.params["threshold"] = 0.45
+        self.terminations.anchor_pos.params["threshold"] = 0.20
+        self.events.push_object = EventTerm(
+            func=mdp.push_by_setting_velocity_on_contact,
+            mode="interval",
+            interval_range_s=(2.0, 3.5),
+            params={
+                "asset_cfg": SceneEntityCfg("obj"),
+                "command_name": "motion",
+                "velocity_range": {
+                    "x": (-0.12, 0.12),
+                    "y": (-0.12, 0.12),
+                    "z": (-0.10, 0.10),
+                    "roll": (-0.25, 0.25),
+                    "pitch": (-0.25, 0.25),
+                    "yaw": (-0.25, 0.25),
+                },
+            },
+        )

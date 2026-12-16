@@ -114,13 +114,21 @@ def _load_first_reference_clip(ref_dir: Path, clip_name: str | None = None) -> d
     clip_dir = ref_dir if (ref_dir / "robot_50hz.npz").is_file() else None
     if clip_dir is None:
         if clip_name:
-            cand = ref_dir / clip_name
-            if (cand / "robot_50hz.npz").is_file():
-                clip_dir = cand
-            else:
+            for base_d in (ref_dir, ref_dir / "train", ref_dir / "val", ref_dir / "test"):
+                cand = base_d / clip_name
+                if (cand / "robot_50hz.npz").is_file():
+                    clip_dir = cand
+                    break
+            if clip_dir is None:
                 raise FileNotFoundError(f"Requested clip '{clip_name}' not found under {ref_dir}")
         else:
             cands = sorted(p for p in ref_dir.glob("data_*") if (p / "robot_50hz.npz").is_file())
+            if not cands:
+                for sub_d in (ref_dir / "train", ref_dir / "val", ref_dir / "test"):
+                    if sub_d.is_dir():
+                        cands = sorted(p for p in sub_d.glob("data_*") if (p / "robot_50hz.npz").is_file())
+                        if cands:
+                            break
             if not cands:
                 raise FileNotFoundError(f"No robot_50hz.npz found in {ref_dir}")
             clip_dir = cands[0]
@@ -189,6 +197,23 @@ def _load_rsl_rl_policy(ckpt_path: Path, expected_obs_dim: int):
     from sugar_rl.dynamimic.training import DynaMimicActorCritic
 
     ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+    if isinstance(ckpt, dict) and "policy_state_dict" in ckpt:
+        from sugar_rl.supermimic.trainer import load_supermimic_policy_from_payload
+
+        pol = load_supermimic_policy_from_payload(ckpt, device="cpu", source_label=str(ckpt_path))
+        in_dim = int(pol.obs_dim)
+        if in_dim != expected_obs_dim:
+            raise ValueError(f"Checkpoint {ckpt_path} SuperMimic obs_dim={in_dim} != expected {expected_obs_dim}")
+
+        class _SuperMimicMuJoCoAdapter:
+            def __init__(self, mod):
+                self.mod = mod
+
+            def act_mean(self, obs_t):
+                return self.mod.act_inference(obs_t)
+
+        return _SuperMimicMuJoCoAdapter(pol)
+
     sd = ckpt["model_state_dict"]
     actor_keys = sorted([k for k in sd if k.startswith("actor.") and k.endswith(".weight")], key=lambda x: int(x.split(".")[1]))
     in_dim = int(sd[actor_keys[0]].shape[1])
