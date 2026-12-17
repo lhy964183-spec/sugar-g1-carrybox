@@ -75,6 +75,49 @@ def find_official_g1_mjcf(urdf_or_xml_hint: str | Path | None = None) -> Path | 
     return None
 
 
+def _hand_inertial_attrs(sign: float) -> dict[str, str]:
+    """URDF-aligned rubber_hand inertial properties (`sign`: +1 left, -1 right)."""
+    return {
+        "pos": f"0.053613 {-0.002959 * sign:.6f} 0.002154",
+        "mass": "0.170",
+        "fullinertia": f"0.000101 0.000281 0.000219 {0.000036 * sign:.6f} -0.000001 {0.000003 * sign:.6f}",
+    }
+
+
+def _hand_collider_specs(side: str, sign: float, rgba: str = "0.18 0.72 0.95 0.45") -> list[dict[str, str]]:
+    """Return 3 STL-fitted hand collision geoms (palm + fingers + thumb) preserving the y=±0.038 inner contact plane."""
+    common = {
+        "condim": "4",
+        "friction": "0.95 0.020 0.0010",
+        "solref": "0.010 1.0",
+        "rgba": rgba,
+        "group": "3",
+    }
+    return [
+        {
+            "name": f"{side}_palm_geom",
+            "type": "box",
+            "pos": f"0.049 {-0.0105 * sign:.4f} 0.001",
+            "size": "0.043 0.0275 0.039",
+            **common,
+        },
+        {
+            "name": f"{side}_fingers_geom",
+            "type": "box",
+            "pos": f"0.111 {-0.0185 * sign:.4f} -0.002",
+            "size": "0.021 0.0195 0.039",
+            **common,
+        },
+        {
+            "name": f"{side}_thumb_geom",
+            "type": "capsule",
+            "fromto": f"0.046 {-0.0030 * sign:.4f} 0.0380 0.0820 {-0.0170 * sign:.4f} 0.0520",
+            "size": "0.0115",
+            **common,
+        },
+    ]
+
+
 def _compose_official_g1_scene_xml(
     g1_xml_path: Path,
     box_spec: BoxSpec,
@@ -284,11 +327,7 @@ def _compose_official_g1_scene_xml(
                     "body",
                     {"name": f"{side}_rubber_hand", "pos": f"0.0415 {0.003 * sign:.4f} 0"},
                 )
-                ET.SubElement(
-                    hand_body,
-                    "inertial",
-                    {"pos": "0.02 0 0", "mass": "0.12", "diaginertia": "0.00015 0.00015 0.00015"},
-                )
+                ET.SubElement(hand_body, "inertial", _hand_inertial_attrs(sign))
                 ET.SubElement(
                     hand_body,
                     "geom",
@@ -302,20 +341,8 @@ def _compose_official_g1_scene_xml(
                         "rgba": hand_rgba,
                     },
                 )
-                ET.SubElement(
-                    hand_body,
-                    "geom",
-                    {
-                        "name": f"{side}_palm_geom",
-                        "type": "box",
-                        "pos": f"0.062 {-0.020 * sign:.4f} 0.004",
-                        "size": "0.052 0.018 0.042",
-                        "friction": "0.95 0.020 0.0010",
-                        "solref": "0.010 1.0",
-                        "rgba": "0.16 0.16 0.18 0.0",
-                        "group": "3",
-                    },
-                )
+                for geom_attrs in _hand_collider_specs(side, sign):
+                    ET.SubElement(hand_body, "geom", geom_attrs)
 
     # Add studio overhead key light (steep angle avoids grazing shadow-acne on box sides) + soft fill
     ET.SubElement(
@@ -389,7 +416,12 @@ def _compose_official_g1_scene_xml(
     ring_body = ET.SubElement(
         main_wb,
         "body",
-        {"name": "target_ring_body", "pos": f"{target_pos[0]:.6f} {target_pos[1]:.6f} 0.000000"},
+        {
+            "name": "target_ring_body",
+            "mocap": "true",
+            "pos": f"{target_pos[0]:.6f} {target_pos[1]:.6f} 0.000000",
+            "quat": _fmt4(target_quat),
+        },
     )
     n_seg = 20
     for s_i in range(n_seg):
@@ -458,6 +490,32 @@ def _compose_official_g1_scene_xml(
             "type": "sphere",
             "pos": f"0.00000 0.00000 {ring_z + 0.006:.5f}",
             "size": "0.025",
+            "material": "target_ring_mat",
+            "contype": "0",
+            "conaffinity": "0",
+        },
+    )
+    ET.SubElement(
+        ring_body,
+        "geom",
+        {
+            "name": "target_ring_heading_stem",
+            "type": "capsule",
+            "fromto": f"0.16000 0.00000 {ring_z:.5f} {ring_r + 0.14:.5f} 0.00000 {ring_z:.5f}",
+            "size": "0.0070",
+            "material": "target_ring_mat",
+            "contype": "0",
+            "conaffinity": "0",
+        },
+    )
+    ET.SubElement(
+        ring_body,
+        "geom",
+        {
+            "name": "target_ring_heading_tip",
+            "type": "sphere",
+            "pos": f"{ring_r + 0.14:.5f} 0.00000 {ring_z:.5f}",
+            "size": "0.014",
             "material": "target_ring_mat",
             "contype": "0",
             "conaffinity": "0",
@@ -552,6 +610,23 @@ def build_carrybox_mjcf_xml(
     motors_xml = "\n".join(motor_lines)
     arm = DEFAULT_ARMATURE_LIST
 
+    def _fallback_hand_body_xml(side: str, sign: float) -> str:
+        in_a = _hand_inertial_attrs(sign)
+        geoms_xml = "".join(
+            "<geom "
+            + " ".join(f'{k}="{escape(v)}"' for k, v in g.items() if k not in ("rgba", "group"))
+            + ' material="robot_dark_mat"/>'
+            for g in _hand_collider_specs(side, sign)
+        )
+        return (
+            f'<body name="{side}_rubber_hand" pos="0.0415 {0.003 * sign:.4f} 0.0">'
+            f'<inertial pos="{in_a["pos"]}" mass="{in_a["mass"]}" fullinertia="{in_a["fullinertia"]}"/>'
+            f"{geoms_xml}</body>"
+        )
+
+    left_hand_xml = _fallback_hand_body_xml("left", 1.0)
+    right_hand_xml = _fallback_hand_body_xml("right", -1.0)
+
     return f"""<mujoco model="sugar_g1_carrybox_unified_fallback">
   <compiler angle="radian" autolimits="true"/>
   <option timestep="{SIM_DT:.6f}" gravity="0 0 -9.81" integrator="implicitfast" iterations="50" ls_iterations="10"/>
@@ -617,7 +692,7 @@ def build_carrybox_mjcf_xml(
                     <body name="left_wrist_roll_link" pos="0.100 0.00188791 -0.010"><joint name="left_wrist_roll_joint" axis="1 0 0" range="-1.97222 1.97222" armature="{arm[19]:.5f}"/><inertial pos="0.02 0 0" mass="0.085" diaginertia="0.0001 0.0001 0.0001"/>
                       <body name="left_wrist_pitch_link" pos="0.038 0.0 0.0"><joint name="left_wrist_pitch_joint" axis="0 1 0" range="-1.61443 1.61443" armature="{arm[20]:.5f}"/><inertial pos="0.02 0 0" mass="0.484" diaginertia="0.0004 0.0004 0.0002"/>
                         <body name="left_wrist_yaw_link" pos="0.046 0.0 0.0"><joint name="left_wrist_yaw_joint" axis="0 0 1" range="-1.61443 1.61443" armature="{arm[21]:.5f}"/><inertial pos="0.05 0 0" mass="0.25" diaginertia="0.0006 0.0005 0.0002"/>
-                          <body name="left_rubber_hand" pos="0.0415 0.003 0.0"><inertial pos="0.0536 -0.003 0.002" mass="0.17" diaginertia="0.00015 0.00028 0.00022"/><geom name="left_palm_geom" type="box" pos="0.062 -0.020 0.004" size="0.052 0.018 0.042" material="robot_dark_mat" friction="0.95 0.020 0.0010" solref="0.010 1.0"/></body>
+                          {left_hand_xml}
                         </body>
                       </body>
                     </body>
@@ -632,7 +707,7 @@ def build_carrybox_mjcf_xml(
                     <body name="right_wrist_roll_link" pos="0.100 -0.00188791 -0.010"><joint name="right_wrist_roll_joint" axis="1 0 0" range="-1.97222 1.97222" armature="{arm[26]:.5f}"/><inertial pos="0.02 0 0" mass="0.085" diaginertia="0.0001 0.0001 0.0001"/>
                       <body name="right_wrist_pitch_link" pos="0.038 0.0 0.0"><joint name="right_wrist_pitch_joint" axis="0 1 0" range="-1.61443 1.61443" armature="{arm[27]:.5f}"/><inertial pos="0.02 0 0" mass="0.484" diaginertia="0.0004 0.0004 0.0002"/>
                         <body name="right_wrist_yaw_link" pos="0.046 0.0 0.0"><joint name="right_wrist_yaw_joint" axis="0 0 1" range="-1.61443 1.61443" armature="{arm[28]:.5f}"/><inertial pos="0.05 0 0" mass="0.25" diaginertia="0.0006 0.0005 0.0002"/>
-                          <body name="right_rubber_hand" pos="0.0415 -0.003 0.0"><inertial pos="0.0536 0.003 0.002" mass="0.17" diaginertia="0.00015 0.00028 0.00022"/><geom name="right_palm_geom" type="box" pos="0.062 0.020 0.004" size="0.052 0.018 0.042" material="robot_dark_mat" friction="0.95 0.020 0.0010" solref="0.010 1.0"/></body>
+                          {right_hand_xml}
                         </body>
                       </body>
                     </body>

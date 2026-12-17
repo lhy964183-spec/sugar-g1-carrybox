@@ -55,7 +55,39 @@ args_cli = parser.parse_args()
 if args_cli.video:
     args_cli.enable_cameras = True
 
-app_launcher = AppLauncher(args_cli)
+os.environ.setdefault("OMNI_KIT_ACCEPT_EULA", "YES")
+os.environ.setdefault("ACCEPT_EULA", "Y")
+os.environ.setdefault("PRIVACY_CONSENT", "Y")
+if not os.environ.get("VK_DRIVER_FILES") or not os.environ.get("VK_ICD_FILENAMES"):
+    for _icd in ("/etc/vulkan/icd.d/nvidia_icd.json", "/usr/share/vulkan/icd.d/nvidia_icd.json"):
+        if os.path.isfile(_icd):
+            os.environ.setdefault("VK_DRIVER_FILES", _icd)
+            os.environ.setdefault("VK_ICD_FILENAMES", _icd)
+            break
+if getattr(args_cli, "headless", False):
+    _existing_kit_args = (getattr(args_cli, "kit_args", "") or "").strip()
+    if "verifyDriverVersion" not in _existing_kit_args:
+        args_cli.kit_args = f"{_existing_kit_args} --/rtx/verifyDriverVersion/enabled=false".strip()
+
+_phys_vulkan_gpu: int | None = None
+_cuda_vis = [tok.strip() for tok in os.environ.get("CUDA_VISIBLE_DEVICES", "").split(",") if tok.strip()]
+if _cuda_vis and _cuda_vis[0].isdigit() and int(_cuda_vis[0]) != 0:
+    _phys_vulkan_gpu = int(_cuda_vis[0])
+
+if _phys_vulkan_gpu is not None:
+    _orig_resolve_device = AppLauncher._resolve_device_settings
+
+    def _patched_resolve_device(self, launcher_args: dict):
+        _orig_resolve_device(self, launcher_args)
+        launcher_args["active_gpu"] = _phys_vulkan_gpu
+
+    AppLauncher._resolve_device_settings = _patched_resolve_device
+    try:
+        app_launcher = AppLauncher(args_cli)
+    finally:
+        AppLauncher._resolve_device_settings = _orig_resolve_device
+else:
+    app_launcher = AppLauncher(args_cli)
 simulation_app = app_launcher.app
 
 # Post-Omniverse imports
