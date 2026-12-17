@@ -262,7 +262,7 @@ def main() -> None:
     parser.add_argument("--dataset-dir", type=str, default=_default_dataset_dir(repo_root))
     parser.add_argument("--work-dir", type=str, required=True)
     parser.add_argument("--num_envs", "--num-envs", dest="num_envs", type=int, default=4096)
-    parser.add_argument("--rollout-envs", type=int, default=2048, help="Parallel envs for Refiner/Tracker rollout play.")
+    parser.add_argument("--rollout-envs", type=int, default=1000, help="Parallel envs for Refiner/Tracker rollout play (default 1000).")
     parser.add_argument("--max-iterations", type=int, default=1000)
     parser.add_argument(
         "--refiner-max-iterations",

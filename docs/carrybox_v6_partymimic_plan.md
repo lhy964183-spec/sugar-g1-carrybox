@@ -155,7 +155,7 @@ python scripts/sugar_rl/run_sugar_baseline_pipeline.py \
   --dataset-dir data/CarryBoxUnified_v6 \
   --work-dir outputs/carrybox_v6_partymimic_2gpu \
   --num-envs 4096 \
-  --rollout-envs 2048 \
+  --rollout-envs 1000 \
   --refiner-max-iterations 1000 \
   --tracker-max-iterations 2000 \
   --bc-warmup-iters 400 \
@@ -176,13 +176,14 @@ python scripts/sugar_rl/run_sugar_baseline_pipeline.py \
   --dataset-dir data/CarryBoxUnified_v6 \
   --work-dir outputs/carrybox_v6_partymimic_1gpu \
   --num-envs 2048 \
-  --rollout-envs 1024 \
+  --rollout-envs 1000 \
   --refiner-max-iterations 1000 \
   --tracker-max-iterations 2000 \
   --bc-warmup-iters 400 \
   --bc-anneal-iters 1100 \
   --save-interval 200 \
   --num-gpus 1 \
+  --epochs 1000 \
   --resume
 ```
 

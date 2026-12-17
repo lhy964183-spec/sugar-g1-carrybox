@@ -530,7 +530,10 @@ def test_4_pipeline_dry_run(tmp_dir: pathlib.Path) -> None:
         and "--pipeline" in trk_cmd_str
     )
     assert "scripts/supermimic/play.py" in _cmd_str(m_pm_default["stages"]["refiner_rollout"]["commands"][0])
+    assert "--num_envs 1000" in _cmd_str(m_pm_default["stages"]["refiner_rollout"]["commands"][0])
     assert "scripts/supermimic/play.py" in _cmd_str(m_pm_default["stages"]["tracker_rollout"]["commands"][0])
+    assert "--num_envs 1000" in _cmd_str(m_pm_default["stages"]["tracker_rollout"]["commands"][0])
+    assert "num_epochs=1000" in _cmd_str(m_pm_default["stages"]["generator"]["command"])
 
     # 2. Explicit PPO fallback
     m_ppo = _run_dry("ppo_explicit", ["--rl-algo", "ppo"])
