@@ -153,9 +153,16 @@ def _has_il_dataset(il_dataset_dir: Path) -> bool:
     )
 
 
+def _default_dataset_dir(repo_root: Path) -> str:
+    if (repo_root / "data" / "CarryBoxUnified_v6").is_dir():
+        return "data/CarryBoxUnified_v6"
+    return "data/CarryBoxUnified"
+
+
 def main() -> None:
+    repo_root = Path(__file__).resolve().parents[2]
     parser = argparse.ArgumentParser(description="Run full 5-step SUGAR baseline pipeline on CarryBoxUnified.")
-    parser.add_argument("--dataset-dir", type=str, default="data/CarryBoxUnified")
+    parser.add_argument("--dataset-dir", type=str, default=_default_dataset_dir(repo_root))
     parser.add_argument("--work-dir", type=str, required=True)
     parser.add_argument("--num_envs", "--num-envs", dest="num_envs", type=int, default=4096)
     parser.add_argument("--rollout-envs", type=int, default=1000, help="Parallel envs for Refiner/Tracker rollout play.")
@@ -170,11 +177,15 @@ def main() -> None:
         action="store_true",
         help="Ablation: skip Refiner Rollout and feed raw dataset directly to Tracker.",
     )
+    parser.add_argument(
+        "--generator-ema",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Enable EMA weights for Stage 3 Generator training (default: True).",
+    )
     parser.add_argument("--compare-with", type=str, default=None, help="Optional DynaMimic pipeline_metrics.json path.")
     parser.add_argument("--dry-run", action="store_true", help="Write command plan without launching IsaacLab.")
     args = parser.parse_args()
-
-    repo_root = Path(__file__).resolve().parents[2]
     work_dir = Path(args.work_dir).resolve()
     work_dir.mkdir(parents=True, exist_ok=True)
     dataset_dir = Path(args.dataset_dir).resolve()
@@ -560,11 +571,13 @@ def main() -> None:
                 "train_generator_workspace.yaml",
                 "task=CarryBoxUnified",
                 "use_target=True",
+                f"training.use_ema={'True' if args.generator_ema else 'False'}",
                 f"dataset_path={il_dataset_dir}",
                 f"num_epochs={args.epochs}",
                 f"log_path={generator_log_dir}",
                 "checkpoint.save_last_ckpt=True",
                 "training.checkpoint_every=50",
+                "training.gen_attn_map=False",
             ]
             if args.resume:
                 cmd.append("training.resume=True")

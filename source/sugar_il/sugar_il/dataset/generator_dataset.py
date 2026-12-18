@@ -90,6 +90,9 @@ class GeneratorDataset(BaseLowdimDataset):
             use_last_action=None,
             use_target=None,
             val_zarr_paths=None,
+            obs_pos_jitter_m=0.0,
+            obs_ori_jitter_deg=0.0,
+            target_pos_jitter_m=0.0,
             ):
         
         super().__init__()
@@ -156,9 +159,15 @@ class GeneratorDataset(BaseLowdimDataset):
         self.n_obs_steps = n_obs_steps
         self.use_last_action = use_last_action
         self.use_target = use_target
+        self.obs_pos_jitter_m = float(obs_pos_jitter_m)
+        self.obs_ori_jitter_deg = float(obs_ori_jitter_deg)
+        self.target_pos_jitter_m = float(target_pos_jitter_m)
 
     def get_validation_dataset(self):
         val_set = copy.copy(self)
+        val_set.obs_pos_jitter_m = 0.0
+        val_set.obs_ori_jitter_deg = 0.0
+        val_set.target_pos_jitter_m = 0.0
         val_set.samplers = []
         val_set.train_masks = []
         val_set.val_masks = []
@@ -233,11 +242,25 @@ class GeneratorDataset(BaseLowdimDataset):
 
         data = {
             'obs': {
-                'obj_pos_b': obj_pos_b[T_slice],
-                'obj_ori_b': obj_ori_b[T_slice],
+                'obj_pos_b': obj_pos_b[T_slice].copy(),
+                'obj_ori_b': obj_ori_b[T_slice].copy(),
             },
             'action': action
         }
+        if self.obs_pos_jitter_m > 0.0:
+            data['obs']['obj_pos_b'] += np.random.uniform(
+                -self.obs_pos_jitter_m, self.obs_pos_jitter_m, size=data['obs']['obj_pos_b'].shape
+            ).astype(np.float32)
+        if self.obs_ori_jitter_deg > 0.0:
+            dyaw = np.deg2rad(np.random.uniform(-self.obs_ori_jitter_deg, self.obs_ori_jitter_deg))
+            c, s = np.float32(np.cos(dyaw)), np.float32(np.sin(dyaw))
+            ori = data['obs']['obj_ori_b']
+            rx0, rx1 = ori[:, 0].copy(), ori[:, 1].copy()
+            ry0, ry1 = ori[:, 2].copy(), ori[:, 3].copy()
+            ori[:, 0] = c * rx0 - s * ry0
+            ori[:, 1] = c * rx1 - s * ry1
+            ori[:, 2] = s * rx0 + c * ry0
+            ori[:, 3] = s * rx1 + c * ry1
         if self.use_last_action:
             data['obs']['last_action'] = last_action[T_slice]
         else:
@@ -245,7 +268,12 @@ class GeneratorDataset(BaseLowdimDataset):
             data['obs']['project_gravity'] = project_gravity[T_slice]
 
         if self.use_target:
-            data['obs']['target_obj_pos_b'] = target_obj_pos_b[T_slice]
+            t_pos = target_obj_pos_b[T_slice].copy()
+            if self.target_pos_jitter_m > 0.0:
+                t_pos += np.random.uniform(
+                    -self.target_pos_jitter_m, self.target_pos_jitter_m, size=t_pos.shape
+                ).astype(np.float32)
+            data['obs']['target_obj_pos_b'] = t_pos
             data['obs']['target_obj_ori_b'] = target_obj_ori_b[T_slice]
 
 

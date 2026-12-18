@@ -3,14 +3,17 @@ from __future__ import annotations
 from isaaclab.assets.rigid_object.rigid_object_cfg import RigidObjectCfg
 from isaaclab.envs import ManagerBasedRLEnvCfg
 from isaaclab.managers import EventTermCfg as EventTerm
+from isaaclab.managers import ObservationTermCfg as ObsTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.managers import TerminationTermCfg as DoneTerm
 from isaaclab.sensors import ContactSensorCfg
 from isaaclab.utils import configclass
+from isaaclab.utils.noise import AdditiveUniformNoiseCfg as Unoise
 
 import sugar_rl.tasks.locomanip.mdp as mdp
 from sugar_rl.assets.objects.objects import UNIFIED_CARRYBOX_CFG
+from sugar_rl.assets.robots.unitree import UNITREE_G1_29DOF_MIMIC_ACTION_SCALE
 
 from .base_tracker_env_cfg import (
     BaseActionsCfg,
@@ -39,16 +42,49 @@ class RobotSceneCfg(BaseRobotSceneCfg):
 class CommandsCfg(BaseCommandsCfg):
     def __post_init__(self):
         self.motion.use_fixed_take_target = True
+        self.motion.sim2real_obs_corruption = True
 
 
 @configclass
 class ActionsCfg(BaseActionsCfg):
-    pass
+    JointPositionAction = mdp.DelayedJointPositionActionCfg(
+        asset_name="robot",
+        joint_names=[
+            ".*_hip_.*",
+            ".*_knee_.*",
+            ".*_ankle_.*",
+            "waist_.*",
+            ".*_shoulder_.*",
+            ".*_elbow_.*",
+            ".*_wrist_.*",
+        ],
+        scale=UNITREE_G1_29DOF_MIMIC_ACTION_SCALE,
+        delay_prob=0.35,
+    )
 
 
 @configclass
 class ObservationsCfg(BaseObservationsCfg):
-    pass
+    @configclass
+    class TrackerCfg(BaseObservationsCfg.TrackerCfg):
+        project_gravity = ObsTerm(
+            func=mdp.project_gravity_actor,
+            params={"command_name": "motion"},
+            history_length=5,
+            noise=Unoise(n_min=-0.2, n_max=0.2),
+        )
+        obj_pos_b = ObsTerm(
+            func=mdp.obj_pos_b_actor,
+            params={"command_name": "motion"},
+            noise=Unoise(n_min=-0.05, n_max=0.05),
+        )
+        obj_ori_b = ObsTerm(
+            func=mdp.obj_ori_b_actor,
+            params={"command_name": "motion"},
+            noise=Unoise(n_min=-0.1, n_max=0.1),
+        )
+
+    policy: TrackerCfg = TrackerCfg()
 
 
 @configclass
@@ -86,6 +122,28 @@ class EventCfg(BaseEventCfg):
             "operation": "scale",
             "mass_distribution_params": (0.7, 1.3),
             "distribution": "log_uniform",
+            "recompute_inertia": True,
+        },
+    )
+    actuator_gains = EventTerm(
+        func=mdp.randomize_actuator_gains,
+        mode="startup",
+        params={
+            "asset_cfg": SceneEntityCfg("robot", joint_names=[".*"]),
+            "stiffness_distribution_params": (0.85, 1.15),
+            "damping_distribution_params": (0.85, 1.15),
+            "operation": "scale",
+            "distribution": "uniform",
+        },
+    )
+    robot_mass = EventTerm(
+        func=mdp.randomize_rigid_body_mass,
+        mode="startup",
+        params={
+            "asset_cfg": SceneEntityCfg("robot", body_names=".*"),
+            "operation": "scale",
+            "mass_distribution_params": (0.90, 1.10),
+            "distribution": "uniform",
             "recompute_inertia": True,
         },
     )
@@ -210,6 +268,8 @@ class RobotRolloutPlayEnvCfg(RobotEnvCfg):
         self.scene.num_envs = 1000
         self.episode_length_s = 1e9
         self.commands.motion.rollout_traj = True
+        self.commands.motion.sim2real_obs_corruption = False
+        self.actions.JointPositionAction.delay_prob = 0.0
         self.terminations.trajectory_complete = None
         self.terminations.rollout_window_timeout = DoneTerm(
             func=mdp.rollout_window_timeout,

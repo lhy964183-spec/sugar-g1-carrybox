@@ -723,3 +723,21 @@ def joint_pos(env: ManagerBasedEnv, command_name: str) -> torch.Tensor:
     command: MotionCommand = env.command_manager.get_term(command_name)
     return command.joint_pos.reshape(env.num_envs, -1)
 
+
+def obj_pos_b_actor(env: ManagerBasedEnv, command_name: str) -> torch.Tensor:
+    """Actor-only box position in ``torso_link`` (applies D435i ZOH/lag/bias & palm-FK blindspot when enabled)."""
+    command: MotionCommand = env.command_manager.get_term(command_name)
+    return command.get_actor_obj_rel_obs()[0]
+
+
+def obj_ori_b_actor(env: ManagerBasedEnv, command_name: str) -> torch.Tensor:
+    """Actor-only box 6D orientation in ``torso_link`` (applies D435i ZOH/lag/bias & palm-FK blindspot when enabled)."""
+    command: MotionCommand = env.command_manager.get_term(command_name)
+    return command.get_actor_obj_rel_obs()[1]
+
+
+def project_gravity_actor(env: ManagerBasedEnv, command_name: str) -> torch.Tensor:
+    """Actor-only pelvis gravity projection (applies episodic IMU tilt bias when enabled)."""
+    command: MotionCommand = env.command_manager.get_term(command_name)
+    return command.get_actor_project_gravity(project_gravity(env, command_name))
+

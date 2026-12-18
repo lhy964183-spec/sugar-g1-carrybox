@@ -5,8 +5,10 @@ from typing import TYPE_CHECKING, Literal
 
 import isaaclab.utils.math as math_utils
 from isaaclab.assets import Articulation
+from isaaclab.envs.mdp.actions import JointPositionAction, JointPositionActionCfg
 from isaaclab.envs.mdp.events import _randomize_prop_by_op
 from isaaclab.managers import SceneEntityCfg
+from isaaclab.utils import configclass
 
 if TYPE_CHECKING:
     from isaaclab.assets import RigidObject
@@ -171,3 +173,54 @@ def randomize_rigid_body_material_uniform(
             materials[env_ids_cpu, :, :] = samples
 
     asset.root_physx_view.set_material_properties(materials, env_ids_cpu)
+
+
+class DelayedJointPositionAction(JointPositionAction):
+    """JointPositionAction with per-episode 1-control-step (20 ms) causal actuation delay.
+
+    ``self._raw_actions`` (and thus ``env.action_manager.action`` / ``last_action`` obs)
+    remains un-delayed, matching onboard ``PolicyRuntime`` where the policy sees the
+    command it emitted on the previous tick while low-level motor actuators lag by ~1 tick.
+    """
+
+    cfg: "DelayedJointPositionActionCfg"
+
+    def __init__(self, cfg: "DelayedJointPositionActionCfg", env: ManagerBasedEnv):
+        super().__init__(cfg, env)
+        self._use_delay = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+        self._needs_delay_init = torch.ones(self.num_envs, dtype=torch.bool, device=self.device)
+        self._prev_processed_actions = torch.zeros_like(self._processed_actions)
+
+    def reset(self, env_ids: torch.Tensor | None = None) -> None:
+        super().reset(env_ids)
+        if env_ids is None:
+            ids = torch.arange(self.num_envs, dtype=torch.long, device=self.device)
+        else:
+            ids = torch.as_tensor(env_ids, dtype=torch.long, device=self.device)
+        if ids.numel() == 0:
+            return
+        delay_prob = max(0.0, min(1.0, float(self.cfg.delay_prob)))
+        self._use_delay[ids] = torch.rand(ids.numel(), device=self.device) < delay_prob
+        self._needs_delay_init[ids] = True
+        self._prev_processed_actions[ids] = 0.0
+
+    def process_actions(self, actions: torch.Tensor) -> None:
+        super().process_actions(actions)
+        if float(self.cfg.delay_prob) <= 0.0:
+            return
+        cur = self._processed_actions.clone()
+        if self._needs_delay_init.any():
+            init_ids = self._needs_delay_init.nonzero(as_tuple=False).squeeze(-1)
+            self._prev_processed_actions[init_ids] = cur[init_ids]
+            self._needs_delay_init[init_ids] = False
+        delayed = torch.where(self._use_delay.unsqueeze(-1), self._prev_processed_actions, cur)
+        self._prev_processed_actions[:] = cur
+        self._processed_actions[:] = delayed
+
+
+@configclass
+class DelayedJointPositionActionCfg(JointPositionActionCfg):
+    """Configuration for ``DelayedJointPositionAction``."""
+
+    class_type: type = DelayedJointPositionAction
+    delay_prob: float = 0.0

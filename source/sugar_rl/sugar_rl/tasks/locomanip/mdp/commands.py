@@ -34,6 +34,12 @@ from isaaclab.utils.math import (
     matrix_from_quat
 )
 
+from sugar_rl.dynamimic.sim2real_obs import (
+    DEFAULT_BOX_CENTER_FROM_PALM_MID,
+    Sim2RealActorObsBuffer,
+    estimate_box_pose_b_from_rubber_palms_torch,
+)
+
 if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedRLEnv
 
@@ -276,6 +282,21 @@ class MotionCommand(CommandTerm):
         self.body_indexes = torch.tensor(
             self.robot.find_bodies(self.cfg.body_names, preserve_order=True)[0], dtype=torch.long, device=self.device
         )
+        self._lw_body_idx = self.robot.body_names.index("left_wrist_yaw_link")
+        self._rw_body_idx = self.robot.body_names.index("right_wrist_yaw_link")
+        self._sim2real_obs_buf: Sim2RealActorObsBuffer | None = None
+        if getattr(self.cfg, "sim2real_obs_corruption", False):
+            self._sim2real_obs_buf = Sim2RealActorObsBuffer(
+                num_envs=self.num_envs,
+                device=self.device,
+                cam_zoh_period=int(self.cfg.cam_zoh_period),
+                cam_delay_probs=tuple(self.cfg.cam_delay_probs),
+                cam_pos_bias_lim_m=float(self.cfg.cam_pos_bias_lim_m),
+                cam_ori_bias_lim_rad=float(self.cfg.cam_ori_bias_lim_rad),
+                fk_blindspot_dist_m=float(self.cfg.fk_blindspot_dist_m),
+                fk_occlusion_prob=float(self.cfg.fk_occlusion_prob),
+                imu_grav_bias_lim=float(self.cfg.imu_grav_bias_lim),
+            )
         
         def parse_motion_id(folder_name: str) -> int:
             """Extracts motion_id from the filename. Supports two formats:
@@ -1479,6 +1500,8 @@ class MotionCommand(CommandTerm):
 
         # Restore last_action
         self._env.action_manager.action[env_ids] = last_action[env_ids]
+        if self._sim2real_obs_buf is not None:
+            self._sim2real_obs_buf.reset(env_ids_tensor)
 
         # Initialize body_pos_relative_w and body_quat_relative_w for reset envs so step-1
         # terminations (ee_body_pos) and rewards have valid aligned targets before the first
@@ -1986,9 +2009,46 @@ class MotionCommand(CommandTerm):
     def obj_pos_w(self) -> torch.Tensor:
         return self.obj.data.root_pos_w
     
-    @property    
+    @property
     def obj_quat_w(self) -> torch.Tensor:
         return self.obj.data.root_quat_w
+
+    def get_actor_obj_rel_obs(self) -> tuple[torch.Tensor, torch.Tensor]:
+        """Return actor object `(pos_b, ori_6d)` with optional D435i ZOH/lag/bias & rubber-palm FK blindspot."""
+        true_pos_b, true_ori_b = subtract_frame_transforms(
+            self.robot_anchor_pos_w,
+            self.robot_anchor_quat_w,
+            self.obj_pos_w,
+            self.obj_quat_w,
+        )
+        true_rotmat_b = matrix_from_quat(true_ori_b)
+        if self._sim2real_obs_buf is None:
+            return true_pos_b.view(self.num_envs, -1), true_rotmat_b[..., :2].reshape(self.num_envs, -1)
+
+        palm_pos_b, palm_ori_6d = estimate_box_pose_b_from_rubber_palms_torch(
+            self.robot_anchor_pos_w,
+            self.robot_anchor_quat_w,
+            self.robot.data.body_pos_w[:, self._lw_body_idx],
+            self.robot.data.body_quat_w[:, self._lw_body_idx],
+            self.robot.data.body_pos_w[:, self._rw_body_idx],
+            self.robot.data.body_quat_w[:, self._rw_body_idx],
+            box_center_from_palm_mid=self.cfg.box_center_from_palm_mid,
+            ref_rotmat_b=true_rotmat_b,
+        )
+        return self._sim2real_obs_buf.step_and_get(
+            self.count,
+            true_pos_b,
+            true_rotmat_b,
+            palm_pos_b,
+            palm_ori_6d,
+            self.contact_label,
+        )
+
+    def get_actor_project_gravity(self, raw_project_gravity: torch.Tensor) -> torch.Tensor:
+        """Apply episodic pelvis-IMU gravity tilt bias when `sim2real_obs_corruption` is enabled."""
+        if self._sim2real_obs_buf is None:
+            return raw_project_gravity
+        return self._sim2real_obs_buf.corrupt_project_gravity(raw_project_gravity)
 
     @property
     def obj_lin_vel_w(self) -> torch.Tensor:
@@ -2085,5 +2145,16 @@ class MotionCommandCfg(CommandTermCfg):
 
     # Unified CarryBox: preserve complete-take fixed destination target across cropped windows
     use_fixed_take_target: bool = False
+
+    # Sim2Real observation distortion (D435i 25Hz ZOH + lag + extrinsic bias + rubber-palm FK blindspot)
+    sim2real_obs_corruption: bool = False
+    cam_zoh_period: int = 2
+    cam_delay_probs: tuple[float, float, float] = (0.15, 0.50, 0.35)
+    cam_pos_bias_lim_m: float = 0.025
+    cam_ori_bias_lim_rad: float = 0.052
+    fk_blindspot_dist_m: float = 0.36
+    fk_occlusion_prob: float = 0.25
+    imu_grav_bias_lim: float = 0.03
+    box_center_from_palm_mid: tuple[float, float, float] = DEFAULT_BOX_CENTER_FROM_PALM_MID
     
     

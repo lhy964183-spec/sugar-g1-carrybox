@@ -96,3 +96,16 @@ data/*
 
 outputs
 demo_ckpts
+
+# Sim2Real generated ONNX / TensorRT engines / binary depth samples / runner tarballs
+sim2real/exports/**/*.onnx
+sim2real/exports/*.onnx
+sim2real/exports/**/*.engine
+sim2real/exports/*.engine
+sim2real/exports/**/*.npz
+sim2real/exports/**/*.jit.pt
+sim2real/exports/**/tracker_meta.json
+sim2real/logs/
+*g1-runner.tar.gz*
+MJMODEL.TXT
+MUJOCO_LOG.TXT
