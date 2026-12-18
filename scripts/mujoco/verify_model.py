@@ -69,10 +69,12 @@ def main() -> None:
     parser.add_argument("--gen-async", action="store_true", help="Force background async Generator inference.")
     parser.add_argument("--no-gen-async", action="store_true", help="Force synchronous Generator inference (auto: async in realtime viewer, sync in headless).")
     parser.add_argument("--gen-device", choices=["auto", "cpu", "cuda"], default="auto", help="Device for Generator inference (default: auto).")
+    parser.add_argument("--no-gen-multi-goal-assist", action="store_true", help="Disable multi-goal wake-up, pre-grasp alignment, and sub-goal clamping for Generator.")
     parser.add_argument("--box-push-step", type=str, default=None, help="50 Hz control step(s) to push the box (comma-separated, e.g. 120 or 120,550).")
     parser.add_argument("--box-push-force", type=str, default="0,10,0", help="World-frame box force Fx,Fy,Fz in N (semicolon-separated for multiple steps, e.g. '0,10,0;-8,0,0').")
     parser.add_argument("--box-push-duration", type=float, default=0.25, help="Scheduled push duration in seconds (default: 0.25s).")
-    parser.add_argument("--box-push-key-force", type=float, default=10.0, help="Interactive arrow-key box push force in N (default: 10.0N).")
+    parser.add_argument("--box-push-key-force", type=float, default=14.0, help="Interactive arrow-key box push force in N (default: 14.0N).")
+    parser.add_argument("--box-push-mode", choices=["slide", "raw"], default="slide", help="Box push physics mode: 'slide' applies anti-tip planar ground sliding (default), 'raw' applies unconstrained COM force.")
     parser.add_argument("--target-pos", type=str, default=None, help="Override initial target world pos 'x,y' or 'x,y,z' in meters.")
     parser.add_argument("--target-offset", type=str, default=None, help="Offset added to initial target pos 'dx,dy' or 'dx,dy,dz' in meters.")
     parser.add_argument("--target-yaw-deg", type=float, default=None, help="Override initial target yaw angle in degrees.")
@@ -82,6 +84,7 @@ def main() -> None:
     parser.add_argument("--target-change-offset", type=str, default=None, help="Relative shift 'dx,dy' or 'dx,dy,dz' at --target-change-step (semicolon-separated for multiple).")
     parser.add_argument("--target-change-yaw-deg", type=str, default=None, help="Relative target yaw offset in degrees at --target-change-step (comma-separated for multiple).")
     parser.add_argument("--target-key-step", type=float, default=0.20, help="Interactive I/K/J/L target step size in meters (default: 0.20m).")
+    parser.add_argument("--export-rollout-dir", type=str, default=None, help="Export 50 Hz rollout trajectory as a data_* clip folder (for feeding Refiner rollout c_t into Tracker --ref-dir).")
     parser.add_argument("--inspect-only", action="store_true", help="Only resolve & validate MODEL_PATH manifest.")
     # Allow negative numeric/vector strings (e.g. `-8,-8,0` or `-30`) without argparse treating them as flags.
     _neg_value_flags = {
@@ -256,6 +259,7 @@ def main() -> None:
             gen_device=args.gen_device,
             box_push_events=box_push_events,
             box_push_key_force=args.box_push_key_force,
+            box_push_mode=args.box_push_mode,
             target_pos=target_pos_arg,
             target_offset=target_offset_arg,
             target_yaw_deg=args.target_yaw_deg,
@@ -263,6 +267,8 @@ def main() -> None:
             target_change_events=target_change_events,
             target_key_step_m=args.target_key_step,
             start_paused=args.start_paused,
+            gen_multi_goal_assist=not args.no_gen_multi_goal_assist,
+            export_rollout_dir=args.export_rollout_dir,
         )
         rep = run_mujoco_verification(resolved, cfg)
         reports[st] = rep
@@ -293,9 +299,10 @@ def main() -> None:
         if rep.get("box_push_stats"):
             ps = rep["box_push_stats"]
             print(
-                f"[MuJoCoVerify:{st}:box_push] num_pushes={ps['num_pushes']} | "
+                f"[MuJoCoVerify:{st}:box_push] mode={ps.get('mode')} | num_pushes={ps['num_pushes']} | "
                 f"before={ps['box_pos_before_first_push']} -> settle={ps['box_pos_after_settle']} | "
-                f"push_xy_shift={ps['push_xy_shift_m']}m | final_box_to_target={ps['final_box_to_target_xy_m']}m"
+                f"push_xy_shift={ps['push_xy_shift_m']}m | max_tilt={ps.get('max_tilt_deg_during_push')}deg | "
+                f"settle_tilt={ps.get('tilt_deg_after_settle')}deg | final_box_to_target={ps['final_box_to_target_xy_m']}m"
             )
         if rep.get("target_stats"):
             ts = rep["target_stats"]
@@ -304,6 +311,8 @@ def main() -> None:
                 f"final={ts['final_target_pos']}({ts['final_target_yaw_deg']}deg) | "
                 f"changes={ts['num_mid_episode_changes']} | final_box_to_target={ts['final_box_to_target_xy_m']}m"
             )
+        if rep.get("exported_rollout_dir"):
+            print(f"[MuJoCoVerify:{st}] Exported rollout -> {rep['exported_rollout_dir']}")
         if not (q_ok and p_ok):
             all_passed = False
 

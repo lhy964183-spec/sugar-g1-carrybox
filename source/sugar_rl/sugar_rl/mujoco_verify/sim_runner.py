@@ -22,6 +22,7 @@ import contextlib
 import json
 import math
 import pickle
+import shutil
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -86,8 +87,9 @@ class MuJoCoVerifyConfig:
     gen_async: bool | None = None       # None = auto-enable only in realtime interactive viewer
     gen_device: str = "auto"            # auto | cpu | cuda
     box_push_events: list[tuple[int, int, tuple[float, float, float]]] | None = None
-    box_push_key_force: float = 10.0    # Interactive arrow-key pulse force (N)
+    box_push_key_force: float = 14.0    # Interactive arrow-key pulse force (N)
     box_push_key_duration: float = 0.25 # Interactive arrow-key pulse duration (s)
+    box_push_mode: str = "slide"        # "slide" (anti-tip planar ground push) | "raw" (unconstrained COM force)
     target_pos: tuple[float, float, float] | None = None
     target_offset: tuple[float, float, float] | None = None
     target_yaw_deg: float | None = None
@@ -96,6 +98,8 @@ class MuJoCoVerifyConfig:
     target_key_step_m: float = 0.20
     target_key_yaw_deg: float = 15.0
     start_paused: bool = False
+    gen_multi_goal_assist: bool = True  # Dead-zone wake-up, pre-grasp target alignment & sub-goal clamping for multi-goal Generator eval
+    export_rollout_dir: str | None = None  # Export 50 Hz rollout trajectory as a data_* clip for Tracker --ref-dir
 
 
 def compare_cross_engine_parity(
@@ -322,6 +326,112 @@ def _extract_substep_contacts(model: Any, data: Any, body_ids: dict[str, int]) -
                 forbidden_gnd = max(forbidden_gnd, float(np.linalg.norm(f_world)))
 
     return [[float(v[0]), float(v[1]), float(v[2])] for v in sums], float(forbidden_box), float(forbidden_gnd)
+
+
+def _condition_generator_obs(obs_dict_cpu: dict[str, Any]) -> dict[str, Any]:
+    """Condition Generator observations at test time for multi-goal / post-placement re-carry.
+
+    Without modifying model weights, handles three OOD / absorbing-state failure modes:
+    1. Off-axis / distant pre-grasp target -> temporary aligned virtual target beyond box;
+    2. Post-placement idle dead-zone (0.46~0.85m, v≈0, ct=0) -> gentle approach nudge;
+    3. Distant target (>1.85m carrying, >2.65m ground) -> in-distribution sub-goal clamping.
+    """
+    import torch
+
+    ob = obs_dict_cpu["obj_pos_b"].clone()
+    oq = obs_dict_cpu["obj_ori_b"].clone()
+    tp = obs_dict_cpu["target_obj_pos_b"].clone()
+    tq = obs_dict_cpu["target_obj_ori_b"].clone()
+    lc_last = obs_dict_cpu["last_command"][0, -1]
+
+    op = ob[0, -1]
+    t0 = tp[0, -1]
+    box_to_tgt_xy = float(torch.linalg.norm(t0[:2] - op[:2]).item())
+    rob_to_box_xy = float(torch.linalg.norm(op[:2]).item())
+    box_on_ground = float(op[2].item()) < -0.32
+    torso_upright = float(op[2].item()) < -0.48
+    last_v_xy = float(torch.linalg.norm(lc_last[29:31]).item())
+    last_wz = abs(float(lc_last[34].item()))
+    last_ct = float(lc_last[35].item())
+    eff_rob_to_box_xy = rob_to_box_xy
+
+    if box_on_ground and box_to_tgt_xy > 0.35 and last_ct < 0.5 and rob_to_box_xy <= 1.05:
+        tgt_ang = abs(math.atan2(float(t0[1].item()), float(t0[0].item())))
+        tgt_dist = float(torch.linalg.norm(t0[:2]).item())
+        if tgt_ang > math.radians(25.0) or tgt_dist > 1.60:
+            dir_xy = op[:2] / max(rob_to_box_xy, 1e-4)
+            virt_xy = op[:2] + 1.00 * dir_xy
+            tp[:, :, 0] = virt_xy[0]
+            tp[:, :, 1] = virt_xy[1]
+            tp[:, :, 2] = op[2]
+            tq[:] = oq
+
+    if (
+        box_on_ground
+        and box_to_tgt_xy > 0.35
+        and last_ct < 0.5
+        and torso_upright
+        and last_v_xy < 0.06
+        and last_wz < 0.08
+        and 0.46 <= rob_to_box_xy <= 0.85
+    ):
+        dir_xy = op[:2] / max(rob_to_box_xy, 1e-4)
+        ob[:, :, 0] = 1.10 * dir_xy[0]
+        ob[:, :, 1] = 1.10 * dir_xy[1]
+        tp[:, :, 0] = 2.10 * dir_xy[0]
+        tp[:, :, 1] = 2.10 * dir_xy[1]
+        tp[:, :, 2] = op[2]
+        tq[:] = oq
+        eff_rob_to_box_xy = 1.10
+
+    t_xy = tp[:, :, :2]
+    t_norm = torch.linalg.norm(t_xy, dim=-1, keepdim=True)
+    if not box_on_ground:
+        max_r = 1.85
+        if float(t_norm[0, -1].item()) > max_r:
+            tp[:, :, :2] = t_xy * (max_r / torch.clamp(t_norm, min=1e-6))
+            tq[:] = torch.tensor([1.0, 0.0, 0.0, 0.0], dtype=tq.dtype, device=tq.device).view(1, 1, 4).expand_as(tq)
+    else:
+        max_r = min(2.65, max(1.85, eff_rob_to_box_xy + 0.70))
+        if float(t_norm[0, -1].item()) > max_r:
+            tp[:, :, :2] = t_xy * (max_r / torch.clamp(t_norm, min=1e-6))
+
+    return {
+        "obj_pos_b": ob,
+        "obj_ori_b": oq,
+        "joint_pos": obs_dict_cpu["joint_pos"],
+        "project_gravity": obs_dict_cpu["project_gravity"],
+        "target_obj_pos_b": tp,
+        "target_obj_ori_b": tq,
+        "last_command": obs_dict_cpu["last_command"],
+    }
+
+
+def _box_contact_summary(model: Any, data: Any, box_bid: int) -> tuple[Any, bool]:
+    """Return ``(ground_force_on_box_w, robot_touching)`` for anti-tip ground-slide guard."""
+    import mujoco
+    import numpy as np
+
+    f_gnd = np.zeros(3, dtype=np.float64)
+    robot_touching = False
+    if box_bid < 0:
+        return f_gnd, robot_touching
+    c_force = np.zeros(6, dtype=np.float64)
+    for i in range(int(data.ncon)):
+        con = data.contact[i]
+        b1 = int(model.geom_bodyid[int(con.geom1)])
+        b2 = int(model.geom_bodyid[int(con.geom2)])
+        if b1 != box_bid and b2 != box_bid:
+            continue
+        other = b2 if b1 == box_bid else b1
+        if other == 0:
+            mujoco.mj_contactForce(model, data, i, c_force)
+            frame = np.asarray(con.frame, dtype=np.float64).reshape(3, 3)
+            f_world = frame.T @ c_force[:3]
+            f_gnd += f_world if b2 == box_bid else -f_world
+        else:
+            robot_touching = True
+    return f_gnd, robot_touching
 
 
 def run_mujoco_verification(
@@ -552,6 +662,14 @@ def run_mujoco_verification(
         n_steps = max(1, cfg.max_steps)
 
     box_bid = contact_body_ids.get("carry_box", -1)
+    box_hz = float(box_spec.half_extents[2])
+    box_i_xy = max(1e-4, 0.5 * (float(box_spec.inertia_diag[0]) + float(box_spec.inertia_diag[1])))
+    slide_kp_tilt = 1000.0 * box_i_xy
+    slide_kd_tilt = 40.0 * box_i_xy
+    box_push_mode_state = {"mode": "raw" if str(cfg.box_push_mode).lower() == "raw" else "slide"}
+    slide_guard_steps = 0
+    max_box_tilt_during_push_deg = 0.0
+    box_tilt_after_last_push_deg: float | None = None
     scheduled_pushes: list[tuple[int, int, tuple[float, float, float]]] = (
         list(cfg.box_push_events) if cfg.box_push_events else []
     )
@@ -672,6 +790,10 @@ def run_mujoco_verification(
                     active_key_push["key_force_n"] = max(2.0, f_mag - 2.0)
                     print(f"[BoxPush] Key push force -> {active_key_push['key_force_n']:.1f} N")
                     return
+                elif keycode == 66:  # 'B' -> toggle slide vs raw push mode
+                    box_push_mode_state["mode"] = "raw" if box_push_mode_state["mode"] == "slide" else "slide"
+                    print(f"[BoxPush] Mode switched -> {box_push_mode_state['mode']}")
+                    return
                 elif keycode in (73, 328):  # 'I' or Numpad 8 -> target +X
                     pending_key_target_deltas.append((float(cfg.target_key_step_m), 0.0, 0.0, 0.0))
                     playback_ctrl["paused"] = True
@@ -720,11 +842,14 @@ def run_mujoco_verification(
                     )
 
             viewer_ctx = mujoco.viewer.launch_passive(model, data, key_callback=_on_key)
-            print("[Playback] Controls: Space = pause/resume | Enter = confirm target & resume | '.' = step 1 frame | R / Backspace = restart")
+            if cfg.stage == "generator" and not cfg.record_mp4 and cfg.max_steps <= 0:
+                n_steps = 10**9
+            cont_tag = " | Continuous multi-goal playback (no step limit)" if n_steps >= 10**9 else ""
+            print(f"[Playback] Controls: Space = pause/resume | Enter = confirm target & resume | '.' = step 1 frame | R / Backspace = restart{cont_tag}")
             print(
                 f"[BoxPush] Interactive controls: Arrow keys push box (+X/-X/+Y/-Y, "
-                f"{active_key_push['key_force_n']:.1f}N x {key_dur_steps * CTRL_DT:.2f}s) | "
-                f"'=' / '-' adjust +/-2N | Ctrl+RightDrag on box for free mouse force"
+                f"{active_key_push['key_force_n']:.1f}N x {key_dur_steps * CTRL_DT:.2f}s, mode={box_push_mode_state['mode']}) | "
+                f"'=' / '-' adjust +/-2N | 'B' toggle slide/raw | Ctrl+RightDrag on box for free mouse force"
             )
             print(
                 f"[TargetCtrl] Interactive target: I/K/J/L (8/2/4/6) move +/-{cfg.target_key_step_m:.2f}m | "
@@ -747,7 +872,8 @@ def run_mujoco_verification(
 
     def _predict_gen_chunk(obs_dict_cpu: dict[str, Any]) -> tuple[Any, float]:
         t0 = time.perf_counter()
-        obs_dev = {k: v.to(gen_dev) for k, v in obs_dict_cpu.items()}
+        obs_in = _condition_generator_obs(obs_dict_cpu) if cfg.gen_multi_goal_assist else obs_dict_cpu
+        obs_dev = {k: v.to(gen_dev) for k, v in obs_in.items()}
         chunk = generator_wrapper.predict(GeneratorObs(**obs_dev))
         if gen_dev != "cpu" and str(gen_dev).startswith("cuda"):
             torch.cuda.synchronize()
@@ -776,6 +902,8 @@ def run_mujoco_verification(
     trace_valid: list[list[bool]] = []
     logged_obs = []
     logged_acts = []
+    rollout_export_rows: list[dict[str, Any]] = []
+    _vel6_buf = np.zeros(6, dtype=np.float64)
     last_action = np.zeros(NUM_JOINTS, dtype=np.float32)
 
     lfoot_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "left_ankle_roll_link")
@@ -958,6 +1086,7 @@ def run_mujoco_verification(
                     trace_valid,
                     logged_obs,
                     logged_acts,
+                    rollout_export_rows,
                     push_log,
                     target_change_log,
                     gen_infer_times_ms,
@@ -966,6 +1095,9 @@ def run_mujoco_verification(
                 ):
                     lst.clear()
                 push_end_step_max = -1
+                slide_guard_steps = 0
+                max_box_tilt_during_push_deg = 0.0
+                box_tilt_after_last_push_deg = None
                 box_pos_before_first_push = None
                 box_pos_after_last_push = None
                 next_tick = time.perf_counter()
@@ -976,19 +1108,25 @@ def run_mujoco_verification(
 
             if step_idx >= n_steps:
                 if viewer_ctx is not None and not cfg.record_mp4:
-                    playback_ctrl["paused"] = True
-                    if not ended_notified:
-                        print(
-                            f"[Playback] Episode finished ({n_steps} steps). "
-                            "Press R/Backspace to restart, or close window to exit."
-                        )
-                        ended_notified = True
                     _apply_target_changes(step_idx, allow_scheduled=False)
-                    viewer_ctx.sync()
-                    time.sleep(0.02)
-                    next_tick = time.perf_counter()
-                    continue
-                break
+                    if playback_ctrl["commit_target_replan"]:
+                        n_steps = max(n_steps, step_idx + 1500)
+                        ended_notified = False
+                        playback_ctrl["paused"] = False
+                    else:
+                        playback_ctrl["paused"] = True
+                        if not ended_notified:
+                            print(
+                                f"[Playback] Episode finished ({n_steps} steps). "
+                                "Adjust target or press R/Backspace to restart, or close window to exit."
+                            )
+                            ended_notified = True
+                        viewer_ctx.sync()
+                        time.sleep(0.02)
+                        next_tick = time.perf_counter()
+                        continue
+                else:
+                    break
 
             if viewer_ctx is not None and playback_ctrl["paused"] and not playback_ctrl["single_step"]:
                 _apply_target_changes(step_idx, allow_scheduled=False)
@@ -1005,6 +1143,9 @@ def run_mujoco_verification(
             if playback_ctrl["commit_target_replan"]:
                 playback_ctrl["commit_target_replan"] = False
                 force_sync_replan = True
+                if not cfg.record_mp4:
+                    n_steps = max(n_steps, step_idx + 1500)
+                    ended_notified = False
                 target_change_log.append({
                     "step": int(step_idx),
                     "source": "keyboard",
@@ -1021,6 +1162,33 @@ def run_mujoco_verification(
             step_t0 = time.perf_counter()
             _apply_target_changes(step_idx, allow_scheduled=True)
             s84 = _pack_state_84()
+            if cfg.export_rollout_dir:
+                mujoco.mj_kinematics(model, data)
+                mujoco.mj_comPos(model, data)
+                mujoco.mj_comVel(model, data)
+                b_lin = np.zeros((len(tracked_body_ids), 3), dtype=np.float32)
+                b_ang = np.zeros((len(tracked_body_ids), 3), dtype=np.float32)
+                for _bi, _bid in enumerate(tracked_body_ids):
+                    mujoco.mj_objectVelocity(model, data, mujoco.mjtObj.mjOBJ_XBODY, _bid, _vel6_buf, 0)
+                    b_ang[_bi] = _vel6_buf[:3]
+                    b_lin[_bi] = _vel6_buf[3:6]
+                rollout_export_rows.append({
+                    "joint_pos": s84[7:36].copy(),
+                    "joint_vel": s84[42:71].copy(),
+                    "body_pos_w": np.asarray(data.xpos[tracked_body_ids], dtype=np.float32).copy(),
+                    "body_quat_w": np.asarray(data.xquat[tracked_body_ids], dtype=np.float32).copy(),
+                    "body_lin_vel_w": b_lin,
+                    "body_ang_vel_w": b_ang,
+                    "obj_pos": s84[71:74].copy(),
+                    "obj_rot": (
+                        np.asarray(data.xmat[box_bid], dtype=np.float32).reshape(3, 3).copy()
+                        if box_bid >= 0
+                        else np.eye(3, dtype=np.float32)
+                    ),
+                    "obj_lin_vel": s84[78:81].copy(),
+                    "obj_ang_vel": s84[81:84].copy(),
+                    "contact": False,
+                })
             body_pos_w = torch.as_tensor(np.asarray(data.xpos[tracked_body_ids], dtype=np.float32)).unsqueeze(0) if torch is not None else None
             body_quat_w = torch.as_tensor(np.asarray(data.xquat[tracked_body_ids], dtype=np.float32)).unsqueeze(0) if torch is not None else None
 
@@ -1223,6 +1391,8 @@ def run_mujoco_verification(
             has_box_push = box_bid >= 0 and float(np.linalg.norm(active_box_force)) > 0.0
             if box_pos_before_first_push is None and has_box_push:
                 box_pos_before_first_push = data.qpos[box_qpos_adr : box_qpos_adr + 3].copy()
+            if has_box_push and abs(float(active_box_force[2])) <= 0.1:
+                slide_guard_steps = 75
 
             # Step physics (kinematic playback vs 4 x 5 ms calibrated PD actuation)
             if cfg.stage == "reference" and cfg.ref_mode == "kinematic" and ref_clip is not None:
@@ -1245,16 +1415,91 @@ def run_mujoco_verification(
                         qd_cur = np.array([data.qvel[a] for a in joint_qvel_adrs], dtype=np.float64)
                         tau = np.clip(kp * (q_target - q_cur) - kd * qd_cur, -eff_lim, eff_lim)
                         data.ctrl[:NUM_JOINTS] = tau
+
+                        mouse_xy = (
+                            box_bid >= 0
+                            and float(np.hypot(data.xfrc_applied[box_bid, 0], data.xfrc_applied[box_bid, 1])) > 0.1
+                            and abs(float(data.xfrc_applied[box_bid, 2])) <= 0.5
+                        )
+                        want_slide_guard = (
+                            box_bid >= 0
+                            and box_push_mode_state["mode"] == "slide"
+                            and (has_box_push or slide_guard_steps > 0 or mouse_xy)
+                        )
+                        apply_anti_tip = False
+                        tau_anti_tip = None
+                        if want_slide_guard:
+                            f_gnd, robot_touching = _box_contact_summary(model, data, box_bid)
+                            on_ground = float(data.qpos[box_qpos_adr + 2]) <= box_hz + 0.035
+                            horiz_push = (
+                                abs(float(active_box_force[2])) <= 0.1
+                                and abs(float(data.xfrc_applied[box_bid, 2])) <= 0.5
+                            )
+                            if on_ground and (not robot_touching) and horiz_push:
+                                apply_anti_tip = True
+                                tau_ff = np.array([-box_hz * f_gnd[1], box_hz * f_gnd[0], 0.0], dtype=np.float64)
+                                R_box = data.xmat[box_bid].reshape(3, 3)
+                                e_tilt = np.cross(R_box[:, 2], np.array([0.0, 0.0, 1.0], dtype=np.float64))
+                                w_world = R_box @ data.qvel[box_qvel_adr + 3 : box_qvel_adr + 6]
+                                tau_pd = np.array(
+                                    [
+                                        slide_kp_tilt * e_tilt[0] - slide_kd_tilt * w_world[0],
+                                        slide_kp_tilt * e_tilt[1] - slide_kd_tilt * w_world[1],
+                                        0.0,
+                                    ],
+                                    dtype=np.float64,
+                                )
+                                tau_anti_tip = tau_ff + tau_pd
+
                         if has_box_push:
                             data.xfrc_applied[box_bid, :3] += active_box_force
-                            mujoco.mj_step(model, data)
+                        if apply_anti_tip and tau_anti_tip is not None:
+                            data.xfrc_applied[box_bid, 3:6] += tau_anti_tip
+                        mujoco.mj_step(model, data)
+                        if apply_anti_tip and tau_anti_tip is not None:
+                            data.xfrc_applied[box_bid, 3:6] -= tau_anti_tip
+                        if has_box_push:
                             data.xfrc_applied[box_bid, :3] -= active_box_force
-                        else:
-                            mujoco.mj_step(model, data)
+
+                        if apply_anti_tip and float(data.qpos[box_qpos_adr + 2]) <= box_hz + 0.035:
+                            R_post = data.xmat[box_bid].reshape(3, 3)
+                            w_post = R_post @ data.qvel[box_qvel_adr + 3 : box_qvel_adr + 6]
+                            w_post[0] = 0.0
+                            w_post[1] = 0.0
+                            data.qvel[box_qvel_adr + 3 : box_qvel_adr + 6] = R_post.T @ w_post
+                            if float(data.qvel[box_qvel_adr + 2]) > 0.0:
+                                data.qvel[box_qvel_adr + 2] = 0.0
+
+                        if box_bid >= 0 and (has_box_push or slide_guard_steps > 0):
+                            tilt_now = math.degrees(
+                                math.acos(max(-1.0, min(1.0, float(data.xmat[box_bid].reshape(3, 3)[2, 2]))))
+                            )
+                            max_box_tilt_during_push_deg = max(max_box_tilt_during_push_deg, tilt_now)
+
                         _record_substep()
+
+            if cfg.export_rollout_dir and rollout_export_rows and len(trace_pairs) >= SUBSTEPS_PER_CTRL:
+                rollout_export_rows[-1]["contact"] = any(
+                    float(np.linalg.norm(p[2])) > 0.1 and float(np.linalg.norm(p[3])) > 0.1
+                    for p in trace_pairs[-SUBSTEPS_PER_CTRL:]
+                )
+
+            if slide_guard_steps > 0 and not has_box_push:
+                slide_guard_steps -= 1
+                if box_bid >= 0:
+                    v_xy = math.hypot(float(data.qvel[box_qvel_adr]), float(data.qvel[box_qvel_adr + 1]))
+                    tilt_deg = math.degrees(
+                        math.acos(max(-1.0, min(1.0, float(data.xmat[box_bid].reshape(3, 3)[2, 2]))))
+                    )
+                    if v_xy < 0.02 and tilt_deg < 0.5:
+                        slide_guard_steps = 0
 
             if push_end_step_max >= 0 and step_idx == min(n_steps - 1, push_end_step_max + 25):
                 box_pos_after_last_push = data.qpos[box_qpos_adr : box_qpos_adr + 3].copy()
+                if box_bid >= 0:
+                    box_tilt_after_last_push_deg = math.degrees(
+                        math.acos(max(-1.0, min(1.0, float(data.xmat[box_bid].reshape(3, 3)[2, 2]))))
+                    )
 
             # Update live visual trail buffers & draw video-matched 3D colored trajectory ribbons
             if renderer is not None or viewer_ctx is not None:
@@ -1487,12 +1732,24 @@ def run_mujoco_verification(
             if box_pos_before_first_push is not None
             else np.asarray(b_start, dtype=np.float64)
         )
+        final_box_tilt_deg = (
+            math.degrees(math.acos(max(-1.0, min(1.0, float(data.xmat[box_bid].reshape(3, 3)[2, 2])))))
+            if box_bid >= 0
+            else 0.0
+        )
         box_push_stats = {
+            "mode": box_push_mode_state["mode"],
             "num_pushes": len(push_log),
             "events": push_log,
             "box_pos_before_first_push": [round(float(v), 4) for v in before_pos],
             "box_pos_after_settle": [round(float(v), 4) for v in settle_pos],
             "push_xy_shift_m": round(float(np.linalg.norm(np.asarray(settle_pos[:2]) - np.asarray(before_pos[:2]))), 4),
+            "max_tilt_deg_during_push": round(float(max_box_tilt_during_push_deg), 2),
+            "tilt_deg_after_settle": (
+                round(float(box_tilt_after_last_push_deg), 2)
+                if box_tilt_after_last_push_deg is not None
+                else round(float(final_box_tilt_deg), 2)
+            ),
             "final_box_to_target_xy_m": tracking_summary["final_box_to_target_xy_m"],
         }
 
@@ -1508,6 +1765,50 @@ def run_mujoco_verification(
             "final_box_to_target_xy_m": tracking_summary["final_box_to_target_xy_m"],
         }
 
+    exported_rollout_dir: str | None = None
+    if cfg.export_rollout_dir and rollout_export_rows:
+        clip_out_name = ref_clip["clip_dir"].name if ref_clip is not None else (cfg.clip_name or "data_000")
+        export_root = Path(cfg.export_rollout_dir).expanduser().resolve()
+        out_clip_dir = export_root / clip_out_name
+        out_clip_dir.mkdir(parents=True, exist_ok=True)
+        np.savez(
+            out_clip_dir / "robot_50hz.npz",
+            joint_pos=np.stack([r["joint_pos"] for r in rollout_export_rows], axis=0),
+            joint_vel=np.stack([r["joint_vel"] for r in rollout_export_rows], axis=0),
+            body_pos_w=np.stack([r["body_pos_w"] for r in rollout_export_rows], axis=0),
+            body_quat_w=np.stack([r["body_quat_w"] for r in rollout_export_rows], axis=0),
+            body_lin_vel_w=np.stack([r["body_lin_vel_w"] for r in rollout_export_rows], axis=0),
+            body_ang_vel_w=np.stack([r["body_ang_vel_w"] for r in rollout_export_rows], axis=0),
+        )
+        with (out_clip_dir / "obj_motion_global_50hz.pkl").open("wb") as f_obj:
+            pickle.dump(
+                {
+                    "obj_trans": np.stack([r["obj_pos"] for r in rollout_export_rows], axis=0),
+                    "obj_rot": np.stack([r["obj_rot"] for r in rollout_export_rows], axis=0),
+                    "obj_lin_vel": np.stack([r["obj_lin_vel"] for r in rollout_export_rows], axis=0),
+                    "obj_ang_vel": np.stack([r["obj_ang_vel"] for r in rollout_export_rows], axis=0),
+                },
+                f_obj,
+            )
+        np.save(
+            out_clip_dir / "contact_labels_50hz.npy",
+            np.asarray([r["contact"] for r in rollout_export_rows], dtype=bool),
+        )
+        src_pm = (ref_clip["clip_dir"] / "phase_meta_50hz.npz") if ref_clip is not None else None
+        if src_pm is not None and src_pm.is_file():
+            shutil.copy2(src_pm, out_clip_dir / "phase_meta_50hz.npz")
+        else:
+            np.savez(
+                out_clip_dir / "phase_meta_50hz.npz",
+                fixed_target_pos=cur_target_pos.astype(np.float32),
+                fixed_target_quat=cur_target_quat.astype(np.float32),
+            )
+        if resolved.box_spec_path is not None and resolved.box_spec_path.is_file():
+            shutil.copy2(resolved.box_spec_path, export_root / "box_spec.json")
+        elif hasattr(box_spec, "to_dict"):
+            (export_root / "box_spec.json").write_text(json.dumps(box_spec.to_dict(), indent=2), encoding="utf-8")
+        exported_rollout_dir = str(out_clip_dir)
+
     report = {
         "schema_version": "mujoco_verify_report_v1",
         "stage": cfg.stage,
@@ -1517,6 +1818,7 @@ def run_mujoco_verification(
         "control_steps": len(logged_acts),
         "substeps_200hz": len(trace_states),
         "recorded_mp4": cfg.record_mp4 if frames else None,
+        "exported_rollout_dir": exported_rollout_dir,
         "tracking": tracking_summary,
         "generator_stats": generator_stats,
         "box_push_stats": box_push_stats,
