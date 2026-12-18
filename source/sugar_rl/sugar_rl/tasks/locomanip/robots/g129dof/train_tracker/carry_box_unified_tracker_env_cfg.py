@@ -207,7 +207,7 @@ class RobotPlayEnvCfg(RobotEnvCfg):
 class RobotRolloutPlayEnvCfg(RobotEnvCfg):
     def __post_init__(self):
         super().__post_init__()
-        self.scene.num_envs = 1
+        self.scene.num_envs = 1000
         self.episode_length_s = 1e9
         self.commands.motion.rollout_traj = True
         self.terminations.trajectory_complete = None
