@@ -65,8 +65,8 @@ class EventCfg(BaseEventCfg):
         mode="startup",
         params={
             "asset_cfg": SceneEntityCfg("robot", body_names=".*"),
-            "static_friction_range": (0.7, 1.3),
-            "dynamic_friction_range": (0.6, 1.1),
+            "static_friction_range": (0.55, 1.30),
+            "dynamic_friction_range": (0.50, 1.10),
             "restitution_range": (0.0, 0.15),
             "num_buckets": 64,
             "make_consistent": True,
@@ -77,8 +77,8 @@ class EventCfg(BaseEventCfg):
         mode="startup",
         params={
             "asset_cfg": SceneEntityCfg("obj", body_names=".*"),
-            "static_friction_range": (0.7, 1.2),
-            "dynamic_friction_range": (0.6, 1.1),
+            "static_friction_range": (0.45, 1.20),
+            "dynamic_friction_range": (0.40, 1.10),
             "restitution_range": (0.0, 0.2),
             "num_buckets": 64,
             "make_consistent": True,
@@ -90,7 +90,7 @@ class EventCfg(BaseEventCfg):
         params={
             "asset_cfg": SceneEntityCfg("obj"),
             "operation": "scale",
-            "mass_distribution_params": (0.7, 1.3),
+            "mass_distribution_params": (0.50, 1.35),
             "distribution": "log_uniform",
             "recompute_inertia": True,
         },
@@ -152,6 +152,16 @@ class RewardsCfg(BaseRewardsCfg):
             "right_hand_sensor_cfg": SceneEntityCfg("right_hand_forces"),
             "command_name": "motion",
             "threshold": 0.1,
+        },
+    )
+    bilateral_grip_force = RewTerm(
+        func=mdp.bilateral_grip_force_reward,
+        weight=0.35,
+        params={
+            "left_hand_sensor_cfg": SceneEntityCfg("left_hand_forces"),
+            "right_hand_sensor_cfg": SceneEntityCfg("right_hand_forces"),
+            "command_name": "motion",
+            "min_force_target_n": 15.0,
         },
     )
     box_level_ori = RewTerm(

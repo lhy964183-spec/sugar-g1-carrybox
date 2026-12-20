@@ -1,34 +1,34 @@
 # Fusion G1 搬箱分级测试手册
 
-适用 `feat/g1-depth-latency` · G1 EDU U2 · 29 关节、橡胶手、Orin NX、D435i、倒装 Mid-360
+适用 `carrybox-v6`（数据集 `CarryBoxUnified_v7`）· G1 EDU U8 · 29 关节、橡胶手、Orin NX（`~/fusion-venv`，Python 3.8.10，TensorRT 8.5.2）、Orbbec Gemini 335（`640×480` D2C，`--camera gemini335`；兼容 D435i）、倒装 Mid-360
 
 **首次到场建议先做到第 6 步。** 前六步不发送关节指令。第 7 至 10 步会接管实机，每次只运行一级。请逐段执行，核对结果再继续。
 
 | 步骤 | PC2 命令 | 观察重点 |
 |---|---|---|
 | 1 | 两端核对文件 | 本版代码、模型和配置 |
-| 2 | `bash run_real.sh check` | 板端离线检查 |
-| 3 | `bash run_real.sh ground` | 空地标定检查 |
+| 2 | `bash run_real.sh check` | 板端离线检查（含 Gemini 335 深度精度与耗时） |
+| 3 | `bash run_real.sh ground` | 空地标定与遮挡诊断检查 |
 | 4 | `bash run_real.sh vision` | 实测箱心和朝向 |
 | 5 | `bash run_real.sh localization` | B 终端保持定位运行 |
 | 6 | `bash run_real.sh udp` | A 终端验收 100 包 |
 | 7 | `bash run_real.sh hanging` | **实机** 悬空低增益保持 |
 | 8 | `bash run_real.sh stand` | **实机** 落地静站 |
 | 9 | `bash run_real.sh stand-vision` | **实机** 静站加视觉 |
-| 10 | `bash run_real.sh carry 1.25 0 0.14` | **实机** 单次搬箱 |
+| 10 | `bash run_real.sh carry 1.55 0 0.14 --pickup_xy 0.85 0` | **实机** 单次搬箱 |
 
-> **现场保护**　核对本机固件、手型、运动服务、原厂操作规程和独立停机方法。受训监护人负责急停与防坠，检查吊具、承载、跌落区、摆动净空和退出支撑。人员撤出运动及夹持范围。异常时立即按现场已演练的独立停机流程处理，不能依靠 SSH 或 Ctrl+C 急停。退出时程序尝试约 0.5 秒阻尼，机器人可能失去支撑，程序不会自动恢复原厂控制。不得徒手接机器人或箱子。
+> **现场保护**　核对本机固件、手型（须先拆下灵巧手换装官方 170 g 橡胶手）、运动服务（G1 `ai` 模式使用 `userctrl_7110`，空闲模式可用 `classic_rt_lowcmd`）、原厂操作规程和独立停机方法。受训监护人负责急停与防坠，检查吊具、承载、跌落区、摆动净空和退出支撑。人员撤出运动及夹持范围。异常时立即按现场已演练的独立停机流程处理，不能依靠 SSH 或 Ctrl+C 急停。退出时程序尝试约 0.5 秒阻尼，机器人可能失去支撑，程序不会自动恢复原厂控制。不得徒手接机器人或箱子。
 >
 > 参考[宇树部署说明](https://github.com/unitreerobotics/unitree_rl_gym/blob/main/deploy/deploy_real/README.md)和[官方 SDK](https://github.com/unitreerobotics/unitree_sdk2_python)。Fusion 未实现原厂示例的同款遥控器启停流程。
 
 ## 1　Windows 发包，Orin 校验
 
-使用随附的 `fusion-g1-runner.tar.gz` 和同名 `.sha256` 文件。单独拉 Git 分支不包含模型和深度样本。使用新目录，避免覆盖旧部署。首次连接核验 SSH 主机指纹。
+使用随附的 `sugar-g1-runner.tar.gz` 和同名 `.sha256` 文件。单独拉 Git 分支不包含模型和深度样本。使用新目录，避免覆盖旧部署。首次连接核验 SSH 主机指纹。
 
 **Windows PowerShell**　在两个文件所在目录运行，输入核实过的 PC2 用户名和主机地址。
 
 ```powershell
-$pkg = 'fusion-g1-runner.tar.gz'
+$pkg = 'sugar-g1-runner.tar.gz'
 $want = ((Get-Content -LiteralPath "$pkg.sha256" -Raw) -split '\s+')[0]
 if ((Get-FileHash -LiteralPath $pkg -Algorithm SHA256).Hash -ne $want) {
     throw 'SHA256 mismatch'
@@ -42,12 +42,12 @@ Write-Output "cd '$remote'"
 ssh $pc2
 ```
 
-**PC2 终端 A，Linux Bash**　先粘贴上一段输出的 `cd` 命令。A 使用已有的 JetPack 控制环境，不加载 ROS 工作空间。
+**PC2 终端 A，Linux Bash**　先粘贴上一段输出的 `cd` 命令。A 自动优先使用 `~/fusion-venv/bin/python`，不加载 ROS 工作空间且会自动 `unset CYCLONEDDS_URI` 以隔离 Unitree DDS 域 0。
 
 ```bash
-sha256sum -c fusion-g1-runner.tar.gz.sha256 &&
-  tar -xzf fusion-g1-runner.tar.gz &&
-  cd fusion-g1-runner &&
+sha256sum -c sugar-g1-runner.tar.gz.sha256 &&
+  tar -xzf sugar-g1-runner.tar.gz &&
+  cd sugar-g1-runner &&
   sha256sum -c SHA256SUMS && cat REVISION.txt && pwd
 ```
 
@@ -55,23 +55,30 @@ sha256sum -c fusion-g1-runner.tar.gz.sha256 &&
 
 ## 2　A 终端做板端预检
 
+实机运行前先锁定性能模式并增大 UDP 接收缓冲（ISS-06 / ISS-11）：
+
+```bash
+sudo jetson_clocks
+sudo sysctl -w net.core.rmem_max=26214400
+```
+
 ```bash
 bash run_real.sh
 uname -m
-python3 -V
+~/fusion-venv/bin/python -V
 ip -br addr
 read -r -p 'Verified G1 network interface: ' G1_IFACE
 export G1_IFACE
 ip link show dev "$G1_IFACE"
 ```
 
-只输入真实机器人状态网卡名。控制侧使用 DDS 域 0。确认 Linux aarch64、Python 3.8+、TensorRT 8.5.x，以及 NumPy、SciPy、PyYAML、OpenCV、ONNX Runtime、PyCUDA、pyrealsense2 和 unitree_sdk2py 均在控制环境可用。
+只输入真实机器人状态网卡名。控制侧使用 DDS 域 0。确认 Linux aarch64、Python 3.8+、TensorRT 8.5.x，以及 NumPy、SciPy、PyYAML、OpenCV、ONNX Runtime、PyCUDA、`pyorbbecsdk`（Gemini 335，或 `pyrealsense2`）和 unitree_sdk2py 均在 `~/fusion-venv` 可用。
 
 ```bash
 bash run_real.sh check
 ```
 
-首次在本机用 trtexec 构建两份 Generator 引擎。脚本检查文件、依赖、YOLOE 模型、离线测试、模拟深度、200 步模拟自主控制和 200 步悬空指令。若 trtexec 不在默认位置，在当前终端将 `TRTEXEC` 设为其绝对路径。
+首次在本机用 trtexec 构建两份 Generator 引擎。脚本检查文件、依赖、YOLOE 模型、离线测试、模拟深度（D435i 40 帧与 Gemini 335 10 帧）、200 步模拟自主控制和 200 步悬空指令。若 trtexec 不在默认位置，在当前终端将 `TRTEXEC` 设为其绝对路径。
 
 **继续条件**　退出码为 0 且最后出现 `OFFLINE CHECK PASSED`。在 `Logs` 输出的目录查看 `orin_summary.json` 与 `summary.json`。设备、模型、配置或控制代码变更后重新检查，不能复制其他板的通过记录。
 
@@ -79,27 +86,28 @@ bash run_real.sh check
 |---|---|
 | 推理 | Tracker P99 < 3.5 ms，Generator 工作线程最大值 < 80 ms |
 | 一致性 | 三组同噪声输出最大绝对差 < 0.005 |
-| 深度、主循环 | 40 帧深度全部有效，最大值 < 12 ms，控制计算 P99 < 5 ms |
+| D435i 深度、主循环 | 40 帧深度全部有效，最大值 < 12 ms，控制计算 P99 < 5 ms |
+| Gemini 335 深度 | 10 帧（含近距下沿裁切与未裁切姿态）全部有效，误差 < 3 cm，最大值 < 12 ms |
 | 自主模拟 | 200 步，至少两次规划交付，进入视觉跟踪且无故障 |
 | 悬空模拟 | 进入 `HANGING_HOLD`，默认目标保持稳定，核对 `handoff_max_deg` |
 
-查看 `orin_summary.json`。确认 `synthetic_depth_invalid_indices` 为空数组，`synthetic_depth_frames` 为 40，`synthetic_depth_max_ms` 小于 12。这项计时覆盖模拟深度帧的几何处理。现场图像传输、YOLOE 首次选箱和控制器读到结果前的等待还需单独验证。更新本版后重新运行预检。
+查看 `orin_summary.json`。确认 `synthetic_depth_invalid_indices` 与 `gemini335_depth_invalid_indices` 均为空数组、`gemini335_depth_max_pos_err_m < 0.03`、`gemini335_depth_max_ms < 12`。这项计时覆盖模拟深度帧的几何处理。现场图像传输、YOLOE 首次选箱和控制器读到结果前的等待还需单独验证。更新本版后重新运行预检。
 
 可单独用 `bash run_real.sh dry-hanging` 复查悬空指令。旧版在悬空软启动结束后启用落地 Tracker，离线发现左髋目标跳变 16.59°。本版悬空保持默认姿态，原条件复测为 0°，实际响应仍待测。Windows CPU 功能测试不能替代板端计时。未通过时暂停实机动作，保留日志，仍可独立做只读排查。
 
 ## 3　A 终端检查地面
 
-原厂控制下稳定站立，脚底接触地面。前方保持空地，关闭占用 D435i 的程序。悬吊时不做此检查。
+原厂控制下稳定站立，脚底接触地面。前方保持空地，确认 Gemini 335 镜头前无保护膜/线缆/手部遮挡（直连模式需先关闭占用相机的程序；`service` 模式会复用 `g1_onboard_server.py`）。悬吊时不做此检查。
 
 ```bash
 bash run_real.sh ground
 ```
 
-核对 `valid=true`、`tilt_error_deg < 1.0`、高度差绝对值 `< 0.015 m`。失败先查相机外参、安装、空地和平衡状态。建议修正值为弧度，不能直接写入角度配置。脚本不会自动修改标定。
+核对 `valid=true`、`near_occlusion_detected=false`、`tilt_error_deg < 1.0`、高度差绝对值 `< 0.015 m`。失败时报错会包含遮挡统计或建议修正值（`suggested_calib_delta_rpy_deg` 为角度值）。脚本不会自动修改标定。
 
 ## 4　A 终端只读识别箱子
 
-初试用 34 × 30 × 28 cm、0.40 kg 的轻箱，平放，长边朝前。以初始躯干垂直投影为原点，X 向前、Y 向左。在 `(0.55, 0) m` 摆一只箱子，人员撤离后执行。
+初试用 34 × 30 × 28 cm、0.40 kg 的轻箱，平放，长边朝前。以初始躯干垂直投影为原点，X 向前、Y 向左。Gemini 335 俯仰 35° 在站立初始 `x < 0.72 m` 时会裁切箱体近边，因此启动取箱建议摆在 **`(0.85, 0) m`**（跟踪阶段已支持边界补偿覆盖 `0.50–1.45 m`），人员撤离后执行。
 
 ```bash
 bash run_real.sh vision
@@ -110,7 +118,7 @@ bash run_real.sh vision
 3. 双箱先限于只读测试。两只合格箱子都被识别且未指定取箱区域时应拒绝。确认指定箱子时用下面的命令。
 
 ```bash
-bash run_real.sh vision --pickup_xy 0.55 0
+bash run_real.sh vision --pickup_xy 0.85 0
 ```
 
 取箱区域半径 0.10 m。YOLOE 按 `shipping box` 提取轮廓，通过几何检查并确认三帧后切回深度跟踪。紧贴双箱可能合并，纯色方块可能漏检。错误接受、明显抖动或 90° 跳变时停止升级。识别功能不提供路径避障。
@@ -189,7 +197,7 @@ bash run_real.sh stand
 重新按第 4 步单箱布置并复测 `vision`。核对箱心、朝向和取箱区域后再继续。
 
 ```bash
-bash run_real.sh stand-vision --pickup_xy 0.55 0
+bash run_real.sh stand-vision --pickup_xy 0.85 0
 ```
 
 现场确认词为 `START stand-vision`。启动前必须确认到指定区域的纸箱。共 500 个周期，不启动搬箱规划。观察机器人有没有因打开相机而失稳。核对 `vision_timeout`、`camera_timeout` 和控制周期，箱子在视野内时持续丢失不可放行。如已调整箱位，`vision`、`stand-vision`、`carry` 三次均使用同一组实测取箱坐标。
@@ -200,12 +208,12 @@ bash run_real.sh stand-vision --pickup_xy 0.55 0
 
 | 参数 | 本例含义 |
 |---|---|
-| `--pickup_xy 0.55 0` | 启动时躯干前方 0.55 m，正中取箱 |
-| `carry 1.25 0 0.14` | 最终箱心在起始坐标系前方 1.25 m、横向 0 m、离地 0.14 m |
-| 预计箱心位移 | 1.25 − 0.55 = 0.70 m。每次重新启动都重建原点 |
+| `--pickup_xy 0.85 0` | 启动时躯干前方 0.85 m，正中取箱（位于 Gemini 335 未裁切视野内） |
+| `carry 1.55 0 0.14` | 最终箱心在起始坐标系前方 1.55 m、横向 0 m、离地 0.14 m |
+| 预计箱心位移 | 1.55 − 0.85 = 0.70 m。每次重新启动都重建原点 |
 
 ```bash
-bash run_real.sh carry 1.25 0 0.14 --pickup_xy 0.55 0
+bash run_real.sh carry 1.55 0 0.14 --pickup_xy 0.85 0
 ```
 
 1. 程序先收 100 个定位包。核对目标坐标、网卡、UDP 结果、现场状态后，手输 `START carry`。控制器还会在交接前检查箱子、定位和机器人状态。

@@ -42,6 +42,30 @@ def check_udp():
     return report
 
 
+def diagnose_mid360_udp_dest(
+    host_ip: str = "192.168.123.164",
+    port: int = 56301,
+    timeout_sec: float = 0.8,
+) -> str:
+    """Passively check whether Mid-360 UDP packets arrive on PC2 (`host_ip:port`)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            if hasattr(socket, "SO_REUSEPORT"):
+                try:
+                    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+                except OSError:
+                    pass
+            sock.bind((host_ip, int(port)))
+            sock.settimeout(float(timeout_sec))
+            sock.recvfrom(2048)
+            return "packets_received_on_pc2"
+    except socket.timeout:
+        return "no_udp_packets_on_pc2"
+    except OSError as exc:
+        return f"port_busy_or_ip_unavailable({exc.strerror or type(exc).__name__})"
+
+
 def check_sensors(node, directory):
     import rclpy
     from rclpy.qos import qos_profile_sensor_data
@@ -57,9 +81,11 @@ def check_sensors(node, directory):
         while len(samples) < 2 and time.monotonic() < end:
             rclpy.spin_once(node, timeout_sec=.2)
         if len(samples) < 2:
+            udp_diag = diagnose_mid360_udp_dest()
             raise RuntimeError(
                 "Missing Livox CustomMsg or IMU — check Mid-360 (192.168.123.120) destination IP "
-                "points to PC2 (192.168.123.164) rather than PC1 (192.168.123.161) [ISS-12]."
+                "points to PC2 (192.168.123.164) rather than PC1 (192.168.123.161) [ISS-12] "
+                f"(udp_diag={udp_diag})."
             )
         points = np.array([(p.x, p.y, p.z) for p in samples["/livox/lidar"].points])
         if len(points) < 30:

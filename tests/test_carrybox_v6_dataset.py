@@ -208,5 +208,11 @@ def test_palm_geometry_alignment_across_urdf_fk_and_mujoco() -> None:
     sig = inspect.signature(g1_forward_kinematics)
     assert abs(float(sig.parameters["palm_offset_y"].default) - urdf_inner_y) < 1e-9
 
-    sb_text = (_SUGAR_RL_SRC / "sugar_rl" / "mujoco_verify" / "scene_builder.py").read_text(encoding="utf-8")
-    assert re.search(r'"size":\s*"0\.052 0\.018 0\.042"', sb_text) is not None
+    from sugar_rl.mujoco_verify.scene_builder import _hand_collider_specs
+
+    mj_specs = {g["name"]: g for g in _hand_collider_specs("left", 1.0)}
+    for geom_name in ("left_palm_geom", "left_fingers_geom"):
+        mj_pos_y = float(mj_specs[geom_name]["pos"].split()[1])
+        mj_size_y = float(mj_specs[geom_name]["size"].split()[1])
+        mj_inner_y = j_xyz[1] + (mj_pos_y - mj_size_y)
+        assert abs(mj_inner_y - urdf_inner_y) < 1e-6

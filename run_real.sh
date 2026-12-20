@@ -25,6 +25,14 @@ if [[ "${1:-}" == localization ]]; then
     fi
   done
   set -u
+  if [[ -n "${CYCLONEDDS_URI:-}" ]]; then
+    dds_xml="${CYCLONEDDS_URI#file://}"
+    if [[ -f "${dds_xml}" ]] && grep -Eq 'Id=["'\'']any["'\'']' "${dds_xml}"; then
+      echo "[WARN] CYCLONEDDS_URI (${dds_xml}) contains Domain Id='any' (ISS-04); isolate ROS2 domain 42 from Unitree DDS Domain 0." >&2
+    fi
+  fi
+else
+  unset CYCLONEDDS_URI
 fi
 
 exec "${PYTHON}" -u -m scripts.sim2real.real_test "$@"

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import math
 import sys
+import time
 import unittest
 import tempfile
 from concurrent.futures import Future
@@ -443,6 +445,81 @@ class SensorFaults(unittest.TestCase):
             self.assertNotIn(b"\r", sha_bytes)
             self.assertTrue(sha_bytes.endswith(b"  test_bundle.tar.gz\n"))
             self.assertGreater(math.isfinite(out_tar.stat().st_size), 0)
+
+    def test_gemini335_frustum_clip_and_diagnostics(self):
+        import base64
+        import cv2
+        from scripts.sim2real import depth_box_perception as dbp
+        from scripts.sim2real import kinematics_np as knp
+        from scripts.sim2real import orin_check
+
+        intr = dbp.DepthIntrinsics.for_gemini335(640, 480, aligned_to_color=True)
+        T_t_c = knp.build_camera_optical_to_torso("gemini335")
+        kin = knp.G1NumpyKinematics().compute_state(Q)
+        est = dbp.DepthBoxEstimator(box_dims_xyz=(0.34, 0.30, 0.28), T_torso_from_opt=T_t_c, stride=3)
+
+        # (a) Bottom-frustum-clipped boxes (x < 0.72 m) must keep XY error < 2.5 cm when tracking
+        for bx, by, yaw_deg in ((0.55, 0.0, 0.0), (0.62, 0.0, 0.0), (0.62, 0.05, 20.0)):
+            dep = orin_check._ray_trace_gemini335_box_depth(intr, kin, T_t_c, (bx, by), math.radians(yaw_deg))
+            gt_gt = np.array([bx, by, kin.z_floor_in_g_torso + 0.14], dtype=np.float64)
+            gt_b = kin.R_g_torso.T @ gt_gt
+            det = est.detect(dep, intr, kin, prev_obj_pos_b=gt_b)
+            self.assertTrue(det.valid)
+            det_gt = kin.R_g_torso @ det.obj_pos_b
+            self.assertLess(float(np.linalg.norm(det_gt[:2] - gt_gt[:2])), 0.025)
+
+        # (b) Near-field lens obstruction is diagnosed even on early return
+        occ_dep = np.full((480, 640), 0.18, dtype=np.float32)
+        rep = dbp.calibrate_d435_from_ground_plane(occ_dep, intr, kin, T_t_c)
+        self.assertFalse(rep.valid)
+        self.assertTrue(rep.near_occlusion_detected)
+        self.assertLess(rep.depth_p05_m, 0.35)
+
+        # (c) Service snapshot resolution auto-adaptation (640x480 -> 848x480) + undistortion
+        dep_848 = np.full((480, 848), 750, dtype=np.uint16)
+        rgb_848 = np.full((480, 848, 3), 128, dtype=np.uint8)
+        ok_p, enc_p = cv2.imencode(".png", dep_848)
+        ok_j, enc_j = cv2.imencode(".jpg", rgb_848)
+        self.assertTrue(ok_p and ok_j)
+        payload = {
+            "head_depth_png": base64.b64encode(enc_p.tobytes()).decode("ascii"),
+            "head_color_jpg": base64.b64encode(enc_j.tobytes()).decode("ascii"),
+            "head_stamp_sec": 456.78,
+            "rgb_undistorted": False,
+        }
+        cam = app.RealSenseDepthThread(
+            width=640,
+            height=480,
+            camera_type="gemini335",
+            camera_source="service",
+            snapshot_fetcher=lambda _t: payload,
+        )
+        cam.start()
+        try:
+            self.assertTrue(cam._frame_ready.wait(timeout=2.0))
+            self.assertEqual(cam.active_backend, "gemini335_service")
+            self.assertEqual(cam.intr.width, 848)
+            self.assertAlmostEqual(cam.intr.cx, 425.798218, places=3)
+        finally:
+            cam.stop()
+
+        # (d) userctrl_7110 zero-gap standby damping handoff into send_command()
+        bridge = app.UnitreeG1LowLevelBridge("lo", dry_run=True)
+        bridge._standby_damping = True
+        bridge._cmd_armed = True
+        bridge._last_cmd_refresh_sec = time.monotonic() - 0.2
+        bridge.send_command(np.zeros(29), np.full(29, 20.0), np.full(29, 1.0))
+        self.assertFalse(bridge._standby_damping)
+        self.assertFalse(bridge._damping_latched)
+        self.assertEqual(bridge.fault_reason, "")
+        self.assertGreater(bridge.tx_packet_count, 0)
+
+        # (e) orin_check Gemini 335 10-frame depth screen
+        res = orin_check.benchmark_gemini335_depth()
+        self.assertEqual(res["frames"], 10)
+        self.assertEqual(res["invalid_indices"], [])
+        self.assertLess(res["max_pos_err_m"], 0.03)
+        self.assertTrue(res["passed"])
 
 
 class PlannerTests(unittest.TestCase):

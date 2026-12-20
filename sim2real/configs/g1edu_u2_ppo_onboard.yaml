@@ -3,6 +3,7 @@
 
 release_baseline:
   tag: "carrybox-v6-ppo-sim2real"
+  dataset: "data/CarryBoxUnified_v7"
   tracker_ckpt: "logs/ppo/23e0fc1/stage2_tracker/model_9999.pt"
   generator_ckpt: "logs/ppo/23e0fc1/stage3_generator/epoch_checkpoints/epoch=500.ckpt"
   export_dir: "sim2real/exports/v6.0_onboard"
@@ -22,9 +23,9 @@ box_spec:
   first_test_mass_range_kg: [0.40, 0.75]
   rest_center_z_m: 0.14
   box_center_from_palm_mid_m: [0.1054, 0.0, 0.0962]    # Calibrated 0.34x0.30x0.28m rubber-palm V-cradle offset
-  recommended_pickup_xy_m: [0.62, 0.0]                 # Keeps carton front edge safely inside head camera RGB FOV
+  recommended_pickup_xy_m: [0.85, 0.0]                 # Cleanly unclipped inside Gemini 335 35-deg tilt FOV for startup acquisition (x >= 0.72 m)
   safe_initial_workspace:
-    x_range_m: [0.50, 1.20]
+    x_range_m: [0.50, 1.45]
     y_range_m: [-0.35, 0.35]
     initial_yaw_deg: 0.0
 
@@ -32,6 +33,7 @@ sensors:
   active_camera: "gemini335"                           # "gemini335" (G1 EDU U8 head camera) | "d435i" (legacy/MuJoCo sim camera)
   gemini335:
     mode: "d2c_aligned_color_grid"                     # AlignFilter(COLOR_STREAM) -> pinhole color intrinsics, D=0
+    min_unclipped_pickup_x_m: 0.72
     source: "auto"                                     # "auto" (service if alive else direct V4L2) | "service" | "direct"
     service_url: "http://127.0.0.1:8765/cameras/snapshot"
     usb_vid_pid: "2bc5:0800"                           # Select by serial_number when multiple Orbbec devices exist

@@ -52,7 +52,7 @@ class CartonMasks:
                 or not isinstance(shape[-1], int) or shape[-1] <= 0):
             raise ValueError("Expected static square YOLOE input [1, 3, S, S]")
         self.size = shape[-1]
-        self(np.zeros((240, 424, 3), dtype=np.uint8))  # Validate and warm up before takeover.
+        self(np.zeros((480, 640, 3), dtype=np.uint8))  # Validate and warm up before takeover.
 
     def __call__(self, rgb: np.ndarray) -> list[np.ndarray]:
         h, w = rgb.shape[:2]

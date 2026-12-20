@@ -27,6 +27,6 @@ dataset:
   val_ratio: 0.05
   use_last_action: ${use_last_action}
   use_target: True
-  obs_pos_jitter_m: 0.015
-  obs_ori_jitter_deg: 2.0
-  target_pos_jitter_m: 0.015
+  obs_pos_jitter_m: 0.020
+  obs_ori_jitter_deg: 3.0
+  target_pos_jitter_m: 0.025

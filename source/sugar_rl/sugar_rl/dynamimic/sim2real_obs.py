@@ -125,6 +125,8 @@ class Sim2RealActorObsBuffer:
         fk_blindspot_dist_m: float = 0.36,
         fk_occlusion_prob: float = 0.25,
         imu_grav_bias_lim: float = 0.03,
+        cam_dropout_prob: float = 0.0,
+        cam_dropout_hold_max: int = 8,
         dtype: torch.dtype = torch.float32,
     ) -> None:
         self.num_envs = int(num_envs)
@@ -143,6 +145,8 @@ class Sim2RealActorObsBuffer:
         self.fk_blindspot_dist_m = float(fk_blindspot_dist_m)
         self.fk_occlusion_prob = float(fk_occlusion_prob)
         self.imu_grav_bias_lim = float(imu_grav_bias_lim)
+        self.cam_dropout_prob = float(cam_dropout_prob)
+        self.cam_dropout_hold_max = max(1, int(cam_dropout_hold_max))
 
         # Ring buffer holds slots [0..3] where slot 0 is newest and slot 3 is 3 steps old
         self._hist_pos = torch.zeros(self.num_envs, 4, 3, dtype=self.dtype, device=self.device)
@@ -156,6 +160,7 @@ class Sim2RealActorObsBuffer:
         self._zoh_phase = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
         self._force_fk_on_contact = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
         self._grav_bias = torch.zeros(self.num_envs, 3, dtype=self.dtype, device=self.device)
+        self._dropout_remaining = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
         self._needs_init = torch.ones(self.num_envs, dtype=torch.bool, device=self.device)
 
         self._step_counter = -1
@@ -201,6 +206,7 @@ class Sim2RealActorObsBuffer:
             self._grav_bias[ids] = 0.0
 
         self._needs_init[ids] = True
+        self._dropout_remaining[ids] = 0
         self._step_counter = -1
 
     def step_and_get(
@@ -230,6 +236,17 @@ class Sim2RealActorObsBuffer:
             non_init = ~init_mask
             if non_init.any():
                 refresh = non_init & (((int(step_counter) + self._zoh_phase) % self.cam_zoh_period) == 0)
+                if self.cam_dropout_prob > 0.0:
+                    self._dropout_remaining[non_init] = (self._dropout_remaining[non_init] - 1).clamp(min=0)
+                    can_drop = non_init & (self._dropout_remaining == 0) & (~contact_label.bool())
+                    if can_drop.any():
+                        start_drop = can_drop & (torch.rand(self.num_envs, device=self.device) < self.cam_dropout_prob)
+                        if start_drop.any():
+                            n_drop = int(start_drop.sum().item())
+                            self._dropout_remaining[start_drop] = torch.randint(
+                                1, self.cam_dropout_hold_max + 1, (n_drop,), dtype=torch.long, device=self.device
+                            )
+                    refresh = refresh & (self._dropout_remaining == 0)
                 if refresh.any():
                     self._zoh_pos[refresh] = cam_pos[refresh]
                     self._zoh_ori[refresh] = cam_ori[refresh]

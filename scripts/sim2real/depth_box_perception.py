@@ -166,6 +166,10 @@ class GroundCalibrationReport:
     suggested_delta_roll_rad: float
     suggested_delta_pitch_rad: float
     suggested_calib_delta_rpy_deg: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    depth_valid_ratio: float = 0.0
+    depth_median_m: float = 0.0
+    depth_p05_m: float = 0.0
+    near_occlusion_detected: bool = False
 
 
 def calibrate_d435_from_ground_plane(
@@ -179,11 +183,21 @@ def calibrate_d435_from_ground_plane(
     seed: int = 42,
 ) -> GroundCalibrationReport:
     """Compare RANSAC ground plane from raw depth against 500Hz `pelvis IMU + leg/waist FK` floor prediction."""
+    raw = np.asarray(depth_m, dtype=np.float64)
+    pos = raw[np.isfinite(raw) & (raw > 0.01) & (raw < 10.0)]
+    valid_ratio = float(pos.size) / float(max(1, raw.size))
+    med_m = float(np.median(pos)) if pos.size else 0.0
+    p05_m = float(np.percentile(pos, 5.0)) if pos.size else 0.0
+    near_occ = bool((valid_ratio < 0.15) or (pos.size > 0 and p05_m < 0.35 and med_m < 0.50))
+
     T_t_opt = build_d435_optical_to_torso() if T_torso_from_opt is None else T_torso_from_opt
     stride_g = 3 if depth_m.shape[1] <= 480 else max(3, int(round(depth_m.shape[1] / 140.0)))
     pts_opt = deproject_depth_to_optical_points(depth_m, intr, stride=stride_g, min_depth_m=0.35, max_depth_m=2.20)
     if pts_opt.shape[0] < 100:
-        return GroundCalibrationReport(False, 0, 0.0, kin.z_floor_in_g_torso, 0.0, 999.0, 0.0, 0.0)
+        return GroundCalibrationReport(
+            False, 0, 0.0, kin.z_floor_in_g_torso, 0.0, 999.0, 0.0, 0.0,
+            depth_valid_ratio=valid_ratio, depth_median_m=med_m, depth_p05_m=p05_m, near_occlusion_detected=near_occ,
+        )
 
     pts_torso = (pts_opt @ T_t_opt[:3, :3].T) + T_t_opt[:3, 3]
     pts_gt = pts_torso @ kin.R_g_torso.T
@@ -192,7 +206,10 @@ def calibrate_d435_from_ground_plane(
     cand_mask = np.abs(pts_gt[:, 2] - kin.z_floor_in_g_torso) < 0.12
     cand = pts_gt[cand_mask]
     if cand.shape[0] < 80:
-        return GroundCalibrationReport(False, int(cand.shape[0]), 0.0, kin.z_floor_in_g_torso, 0.0, 999.0, 0.0, 0.0)
+        return GroundCalibrationReport(
+            False, int(cand.shape[0]), 0.0, kin.z_floor_in_g_torso, 0.0, 999.0, 0.0, 0.0,
+            depth_valid_ratio=valid_ratio, depth_median_m=med_m, depth_p05_m=p05_m, near_occlusion_detected=near_occ,
+        )
 
     rng = np.random.default_rng(seed)
     best_inliers = np.zeros(0, dtype=np.int64)
@@ -216,7 +233,10 @@ def calibrate_d435_from_ground_plane(
             best_inliers = inl
 
     if best_inliers.size < 60:
-        return GroundCalibrationReport(False, int(best_inliers.size), 0.0, kin.z_floor_in_g_torso, 0.0, 999.0, 0.0, 0.0)
+        return GroundCalibrationReport(
+            False, int(best_inliers.size), 0.0, kin.z_floor_in_g_torso, 0.0, 999.0, 0.0, 0.0,
+            depth_valid_ratio=valid_ratio, depth_median_m=med_m, depth_p05_m=p05_m, near_occlusion_detected=near_occ,
+        )
 
     inl_pts = cand[best_inliers]
     centroid = np.mean(inl_pts, axis=0)
@@ -246,6 +266,10 @@ def calibrate_d435_from_ground_plane(
         suggested_delta_roll_rad=d_roll,
         suggested_delta_pitch_rad=d_pitch,
         suggested_calib_delta_rpy_deg=(round(math.degrees(d_roll), 3), round(math.degrees(d_pitch), 3), 0.0),
+        depth_valid_ratio=valid_ratio,
+        depth_median_m=med_m,
+        depth_p05_m=p05_m,
+        near_occlusion_detected=near_occ,
     )
 
 
@@ -433,12 +457,37 @@ class DepthBoxEstimator:
             keep[near] = dist_sq.min(axis=0) > self.arm_filter_radius_sq
         return pts_torso[keep]
 
+    def _compute_border_mask(
+        self,
+        pts_gt: np.ndarray,
+        intr: DepthIntrinsics,
+        kin: OnboardKinematicsState,
+    ) -> np.ndarray:
+        """Return boolean mask of `pts_gt` points projecting onto the image border frustum margin."""
+        if pts_gt.shape[0] == 0:
+            return np.zeros((0,), dtype=bool)
+        pts_torso = pts_gt @ kin.R_g_torso
+        pts_opt = (pts_torso - self.T_torso_opt[:3, 3]) @ self.T_torso_opt[:3, :3]
+        z = pts_opt[:, 2]
+        valid_z = z > 1e-4
+        z_safe = np.where(valid_z, z, 1.0)
+        u_px = pts_opt[:, 0] * (intr.fx / z_safe) + intr.cx
+        v_px = pts_opt[:, 1] * (intr.fy / z_safe) + intr.cy
+        margin = 3.0 + 1.5 * float(self.stride)
+        return valid_z & (
+            (u_px <= margin)
+            | (u_px >= (float(intr.width) - 1.0 - margin))
+            | (v_px <= margin)
+            | (v_px >= (float(intr.height) - 1.0 - margin))
+        )
+
     def _fit_known_box_xy(
         self,
         xy: np.ndarray,
         cam_xy_gt: np.ndarray,
         *,
         is_top_face: bool,
+        border_mask: np.ndarray | None = None,
     ) -> tuple[np.ndarray, float, float]:
         """Fit known `(lx, ly)` rectangle in gravity-aligned XY plane, compensating partial/frustum occlusion.
 
@@ -449,8 +498,16 @@ class DepthBoxEstimator:
         w_max = max(float(w_r), float(h_r))
         w_min = min(float(w_r), float(h_r))
 
-        # Fast path: complete top rectangle cleanly visible!
-        if is_top_face and (0.27 <= w_max <= 0.40) and (0.23 <= w_min <= 0.36):
+        has_clip = (
+            border_mask is not None
+            and border_mask.shape == (xy.shape[0],)
+            and bool(np.any(border_mask))
+        )
+        full_top = is_top_face and (0.27 <= w_max <= 0.40) and (0.23 <= w_min <= 0.36)
+        nearly_complete = is_top_face and (0.31 <= w_max <= 0.38) and (0.27 <= w_min <= 0.34)
+
+        # Fast path: complete top rectangle cleanly visible (or nearly complete despite border touch).
+        if (full_top and not has_clip) or nearly_complete:
             th_base = math.radians(float(angle_deg))
             # OpenCV `minAreaRect`: `w_r` corresponds to axis `[cos(th), sin(th)]`, `h_r` to `[-sin(th), cos(th)]`
             yaw = th_base if w_r >= h_r else (th_base + 0.5 * math.pi)
@@ -475,8 +532,9 @@ class DepthBoxEstimator:
         U = np.outer(cos_t, xy[:, 0]) + np.outer(sin_t, xy[:, 1])   # (K, N)
         V = np.outer(-sin_t, xy[:, 0]) + np.outer(cos_t, xy[:, 1])  # (K, N)
 
-        u_lo, u_hi = np.percentile(U, [3., 97.], axis=1)
-        v_lo, v_hi = np.percentile(V, [3., 97.], axis=1)
+        q_lo, q_hi = (1.5, 98.5) if has_clip else (3.0, 97.0)
+        u_lo, u_hi = np.percentile(U, [q_lo, q_hi], axis=1)
+        v_lo, v_hi = np.percentile(V, [q_lo, q_hi], axis=1)
         span_u = u_hi - u_lo
         span_v = v_hi - v_lo
 
@@ -485,6 +543,30 @@ class DepthBoxEstimator:
         u_mid = 0.5 * (u_lo + u_hi)
         v_mid = 0.5 * (v_lo + v_hi)
 
+        if has_clip:
+            u_clip_lo = np.percentile(U[:, border_mask], 15.0, axis=1)
+            u_clip_hi = np.percentile(U[:, border_mask], 85.0, axis=1)
+            u_clip_med = np.median(U[:, border_mask], axis=1)
+            v_clip_lo = np.percentile(V[:, border_mask], 15.0, axis=1)
+            v_clip_hi = np.percentile(V[:, border_mask], 85.0, axis=1)
+            v_clip_med = np.median(V[:, border_mask], axis=1)
+            tol_u = np.minimum(0.025, 0.35 * np.maximum(span_u, 0.004))
+            tol_v = np.minimum(0.025, 0.35 * np.maximum(span_v, 0.004))
+            u_lo_touch = u_clip_lo <= (u_lo + tol_u)
+            u_hi_touch = u_clip_hi >= (u_hi - tol_u)
+            v_lo_touch = v_clip_lo <= (v_lo + tol_v)
+            v_hi_touch = v_clip_hi >= (v_hi - tol_v)
+            u_lo_clip = u_lo_touch & ((~u_hi_touch) | (u_clip_med < u_mid))
+            u_hi_clip = u_hi_touch & ((~u_lo_touch) | (u_clip_med >= u_mid))
+            v_lo_clip = v_lo_touch & ((~v_hi_touch) | (v_clip_med < v_mid))
+            v_hi_clip = v_hi_touch & ((~v_lo_touch) | (v_clip_med >= v_mid))
+        else:
+            z_clip = np.zeros(thetas.shape[0], dtype=bool)
+            u_lo_clip = z_clip
+            u_hi_clip = z_clip
+            v_lo_clip = z_clip
+            v_hi_clip = z_clip
+
         best_loss = 1e9
         best_center = np.array([cx_r, cy_r], dtype=np.float64)
         best_yaw = 0.0
@@ -492,25 +574,43 @@ class DepthBoxEstimator:
         for assign_idx, (Lu, Lv, yaw_offset) in enumerate(
             ((self.lx, self.ly, 0.0), (self.ly, self.lx, 0.5 * math.pi))
         ):
-            # Penalize spans exceeding physical box dimensions + 5cm margin
+            # Penalize spans exceeding physical box dimensions + 4.5cm margin
             over_pen = np.maximum(0.0, span_u - (Lu + 0.045)) + np.maximum(0.0, span_v - (Lv + 0.045))
 
-            # Anchor each axis either by midpoint (if full span >= 85% visible) or from camera-facing edge inward
+            # Anchor each axis by midpoint if full span visible, else inward from unclipped opposite edge
+            # when frustum-clipped (e.g., Gemini 335 35-deg tilt clipping box near edge at x < 0.75 m).
             full_u = span_u >= 0.86 * Lu
             uc_from_near = np.where(u_cam <= u_mid, u_lo + 0.5 * Lu, u_hi - 0.5 * Lu)
-            uc = np.where(full_u, u_mid, uc_from_near)
+            uc_clip_fix = np.where(
+                u_lo_clip & (~u_hi_clip), u_hi - 0.5 * Lu,
+                np.where(u_hi_clip & (~u_lo_clip), u_lo + 0.5 * Lu, uc_from_near),
+            )
+            uc = np.where(full_u, u_mid, uc_clip_fix)
 
             full_v = span_v >= 0.86 * Lv
             vc_from_near = np.where(v_cam <= v_mid, v_lo + 0.5 * Lv, v_hi - 0.5 * Lv)
-            vc = np.where(full_v, v_mid, vc_from_near)
+            vc_clip_fix = np.where(
+                v_lo_clip & (~v_hi_clip), v_hi - 0.5 * Lv,
+                np.where(v_hi_clip & (~v_lo_clip), v_lo + 0.5 * Lv, vc_from_near),
+            )
+            vc = np.where(full_v, v_mid, vc_clip_fix)
 
             if is_top_face:
                 # Top-face points lie INSIDE rectangle `|U - uc| <= Lu/2, |V - vc| <= Lv/2` with sharp boundary fit
                 out_u = np.maximum(0.0, np.abs(U - uc[:, None]) - 0.5 * Lu)
                 out_v = np.maximum(0.0, np.abs(V - vc[:, None]) - 0.5 * Lv)
                 loss = np.mean(out_u + out_v, axis=1) + 0.20 * (span_u + span_v) * 0.0 + 2.0 * over_pen
-                # Prefer tight bounding area among valid orientations
-                loss = loss + 0.15 * (np.maximum(span_u, Lu) * np.maximum(span_v, Lv))
+                if has_clip:
+                    # Use true tight bounding area so oblique angles cannot cheat by double-clipping both axes,
+                    # and deadband quantile shrinkage (~9 mm at p1.5/p98.5) on unclipped-axis span matching.
+                    span_pen = (
+                        np.where(~(u_lo_clip | u_hi_clip), np.maximum(0.0, np.abs(span_u - Lu) - 0.015), 0.0)
+                        + np.where(~(v_lo_clip | v_hi_clip), np.maximum(0.0, np.abs(span_v - Lv) - 0.015), 0.0)
+                    )
+                    loss = loss + 0.15 * (span_u * span_v) + 0.35 * span_pen
+                else:
+                    # Prefer tight bounding area among valid orientations
+                    loss = loss + 0.15 * (np.maximum(span_u, Lu) * np.maximum(span_v, Lv))
             else:
                 # Side-face points lie ON the perimeter `max(|U-uc|-Lu/2, |V-vc|-Lv/2) == 0`
                 du = np.abs(np.abs(U - uc[:, None]) - 0.5 * Lu)
@@ -650,14 +750,19 @@ class DepthBoxEstimator:
         top_slice = box_3d[box_3d[:, 2] >= (z_top_95 - 0.045)]
         if top_slice.shape[0] >= 28:
             is_top = True
+            fit_pts_3d = top_slice
             fit_xy = top_slice[:, :2]
             z_center_gt = float(np.median(top_slice[:, 2])) - 0.5 * self.lz
         else:
             is_top = False
+            fit_pts_3d = box_3d
             fit_xy = box_3d[:, :2]
             z_center_gt = max(kin.z_floor_in_g_torso + 0.5 * self.lz, z_top_95 - 0.5 * self.lz)
 
-        center_xy_gt, yaw_gt, conf = self._fit_known_box_xy(fit_xy, ref_origin_xy, is_top_face=is_top)
+        border_mask = self._compute_border_mask(fit_pts_3d, intr, kin)
+        center_xy_gt, yaw_gt, conf = self._fit_known_box_xy(
+            fit_xy, ref_origin_xy, is_top_face=is_top, border_mask=border_mask
+        )
         if prev_gt is None:
             # Startup requires positive evidence for a full grounded box.
             spans = sorted(cv2.minAreaRect(fit_xy.astype(np.float32))[1])

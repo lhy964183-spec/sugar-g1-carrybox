@@ -20,24 +20,24 @@ m.export(format="onnx", imgsz=416, batch=1, dynamic=False, nms=False,
 '@ | & $py -
 ```
 
-将 `yoloe-11s-seg.onnx` 放在 Orin 工程的 `sim2real/exports/`。ONNX 路径使用 ONNX Runtime CPU。若用已有的 TensorRT 8.5 运行环境，可在目标板上从同一 ONNX 构建原生静态引擎，换用其 `.engine` 路径并重新验证。输入为正方形 RGB，输出为 `[1,37,N]` 和 `[1,32,H,W]`。不要用其他类别模型、内置 NMS 或带 Ultralytics 元数据头的引擎直接替换。
+将 `yoloe-11s-seg.onnx` 放在 Orin 工程的 `sim2real/exports/`。ONNX 路径使用 ONNX Runtime CPU。若在同一目录放入同名 TensorRT 8.5 静态 FP16 引擎（`<stem>_fp16.engine`，例如 `yoloe-11s-seg_fp16.engine`），程序会自动优先加载；也可直接传入 `.engine` 路径。输入为正方形 RGB，输出为 `[1,37,N]` 和 `[1,32,H,W]`。不要用其他类别模型、内置 NMS 或带 Ultralytics 元数据头的引擎直接替换。
 
 ## 先在 Orin 只读验收
 
-Linux 板端 Bash，在 Fusion 根目录执行。需要 D435i、正常的 LowState 和已校准的相机外参。沿用现场的网卡和标定参数。下面的检查读取传感器，不接管运动控制，也不发送 LowCmd。
+Linux 板端 Bash，在 Fusion 根目录执行（优先使用 `~/fusion-venv/bin/python`）。默认使用 G1 EDU U8 头部的 Orbbec Gemini 335（`640×480` D2C，可用 `--camera d435i` 切换），需要正常的 LowState 和已校准的相机外参。沿用现场的网卡和标定参数。下面的检查读取传感器，不接管运动控制，也不发送 LowCmd。
 
 ```bash
-python3 scripts/sim2real/deploy_g1_onboard.py --check_box \
-  --yoloe sim2real/exports/yoloe-11s-seg.onnx
+~/fusion-venv/bin/python scripts/sim2real/deploy_g1_onboard.py --check_box \
+  --camera gemini335 --yoloe sim2real/exports/yoloe-11s-seg.onnx
 ```
 
 核对输出的前向、左向、离地高度（米）与实测箱心。分别做单箱、无箱、摆入干扰物和双箱测试。无箱或目标不唯一时应拒绝启动。若出现选错、频繁跳动或定位误差超出项目要求，保持只读检查。
 
-多箱时可以在检查与正式命令中同时加 `--pickup_xy 0.55 0.00`。示例表示启动时重力对齐躯干坐标系的前方 0.55 m、左方 0 m，匹配半径 0.10 m。按实际摆位修改。该参数不改变放箱坐标。
+多箱时可以在检查与正式命令中同时加 `--pickup_xy 0.85 0.00`（Gemini 335 俯仰 35° 在站立初始 `x < 0.72 m` 时会裁切箱体近边，建议初始取箱摆在 `x >= 0.72 m`；跟踪阶段已启用边界补偿）。示例表示启动时重力对齐躯干坐标系的前方 0.85 m、左方 0 m，匹配半径 0.10 m。按实际摆位修改。该参数不改变放箱坐标。
 
 ## 接入原有搬运命令
 
-原上机规程和分级验收通过后，在已有 `--level 4_autonomous` 命令中增加 `--yoloe sim2real/exports/yoloe-11s-seg.onnx`，按需添加取箱区域。原来的 `--target_pos_w 1.25 0 0.14` 指定世界系放箱中心，单位为米。保留原有启动、交接和安全保护设置。`--dry_run` 没有真实 RGB-D，不能用于验证此选箱流程。
+原上机规程和分级验收通过后，在已有 `--level 4_autonomous` 命令中增加 `--yoloe sim2real/exports/yoloe-11s-seg.onnx`，按需添加取箱区域。原来的 `--target_pos_w 1.55 0 0.14` 指定世界系放箱中心，单位为米。保留原有启动、交接和安全保护设置。`--dry_run` 没有真实 RGB-D，不能用于验证此选箱流程。
 
 启动前将彩色帧配准到原生深度网格，逐个掩码做几何校验。连续三个独立帧对只出现一个合格目标且相对首次箱心偏差不超过 3 cm，才锁定目标。10 秒内无法确认则退出。锁定后停止 YOLOE 推理，用原深度定位跟踪。定位失败或偏离预测中心超过 12 cm 时，在上一箱体朝向附近重新拟合，仍不一致则拒绝该帧。模型失败不会自动切回无约束的纯深度选箱。
 

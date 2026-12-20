@@ -431,6 +431,47 @@ class TestSim2RealPPOExportAndObs(unittest.TestCase):
         finally:
             win.close()
 
+    def test_sim2real_obs_cam_dropout_hold(self):
+        import torch
+        from sugar_rl.dynamimic.sim2real_obs import Sim2RealActorObsBuffer
+
+        eye = torch.eye(3).unsqueeze(0)
+        zeros = torch.zeros(1, 3)
+        ori6 = torch.tensor([[1.0, 0.0, 0.0, 1.0, 0.0, 0.0]])
+        no_contact = torch.tensor([False])
+
+        buf_drop = Sim2RealActorObsBuffer(
+            1,
+            "cpu",
+            cam_zoh_period=1,
+            cam_delay_probs=(1.0, 0.0, 0.0),
+            cam_pos_bias_lim_m=0.0,
+            cam_ori_bias_lim_rad=0.0,
+            cam_dropout_prob=1.0,
+            cam_dropout_hold_max=4,
+        )
+        buf_clean = Sim2RealActorObsBuffer(
+            1,
+            "cpu",
+            cam_zoh_period=1,
+            cam_delay_probs=(1.0, 0.0, 0.0),
+            cam_pos_bias_lim_m=0.0,
+            cam_ori_bias_lim_rad=0.0,
+            cam_dropout_prob=0.0,
+        )
+
+        p0 = torch.tensor([[0.80, 0.0, -0.60]])
+        p1 = torch.tensor([[0.95, 0.10, -0.60]])
+        d0, _ = buf_drop.step_and_get(0, p0, eye, zeros, ori6, no_contact)
+        d1, _ = buf_drop.step_and_get(1, p1, eye, zeros, ori6, no_contact)
+        c0, _ = buf_clean.step_and_get(0, p0, eye, zeros, ori6, no_contact)
+        c1, _ = buf_clean.step_and_get(1, p1, eye, zeros, ori6, no_contact)
+
+        self.assertTrue(torch.allclose(d0, p0))
+        self.assertTrue(torch.allclose(d1, p0))
+        self.assertTrue(torch.allclose(c0, p0))
+        self.assertTrue(torch.allclose(c1, p1))
+
 
 if __name__ == "__main__":
     unittest.main()

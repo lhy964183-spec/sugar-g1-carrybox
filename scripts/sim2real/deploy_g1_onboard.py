@@ -48,6 +48,7 @@ from scripts.sim2real.generator_numpy_runtime import (  # noqa: E402
 from scripts.sim2real.kinematics_np import (  # noqa: E402
     G1_29DOF_SDK_JOINT_NAMES,
     GEMINI335_COLOR_DIST_COEFFS,
+    GEMINI335_COLOR_INTRINSICS,
     GEMINI335_DEPTH_SCALE_M,
     GEMINI335_USB_VID_PID,
     G1NumpyKinematics,
@@ -421,12 +422,18 @@ class RealSenseDepthThread:
 
         def _loop() -> None:
             last_stamp = None
+            dist_maps = None
+            dist_shape = None
             try:
                 while not self._stop_evt.is_set():
                     t0 = time.monotonic()
                     payload = self._fetch_service_snapshot(timeout_sec=1.5 if not self._frame_ready.is_set() else 0.5)
                     received = time.monotonic()
                     dep_m, rgb, stamp = decode_service_snapshot(payload, depth_scale_m=self.depth_scale_m)
+                    h_dep, w_dep = dep_m.shape[:2]
+                    if (w_dep, h_dep) != (self.intr.width, self.intr.height) and (w_dep, h_dep) in GEMINI335_COLOR_INTRINSICS:
+                        self.intr = DepthIntrinsics.for_gemini335(w_dep, h_dep, aligned_to_color=True)
+                        self.width, self.height = w_dep, h_dep
                     if stamp is not None and last_stamp is not None and stamp <= last_stamp:
                         rem = period_s - (time.monotonic() - t0)
                         if rem > 0.0:
@@ -434,6 +441,12 @@ class RealSenseDepthThread:
                         continue
                     if stamp is not None:
                         last_stamp = stamp
+                    if rgb is not None and payload.get("rgb_undistorted") is False and self.color_dist_coeffs is not None:
+                        cur_shape = (self.intr.width, self.intr.height)
+                        if dist_shape != cur_shape or dist_maps is None:
+                            dist_maps = build_undistort_maps(self.intr, self.color_dist_coeffs)
+                            dist_shape = cur_shape
+                        rgb = undistort_rgb(rgb, dist_maps[0], dist_maps[1])
                     if self.carton_masks is not None and not self._acquired.is_set():
                         self.process_frame_once(dep_m, rgb, received)
                     else:
@@ -1100,8 +1113,8 @@ class UnitreeG1LowLevelBridge:
                     )
                 with self._lock:
                     self._last_fsm_id = 1000
-                    self._standby_damping = False
-                    self._cmd_armed = False
+                    self._standby_damping = True
+                    self._cmd_armed = True
                     self._last_cmd_refresh_sec = time.monotonic()
                 self._start_fsm_monitor()
                 return
@@ -1209,7 +1222,8 @@ class UnitreeG1LowLevelBridge:
             if not all(np.isfinite(x).all() for x in (q_sdk, kp_sdk, kd_sdk)):
                 self._damping_latched = True
                 self.fault_reason = self.fault_reason or "invalid_command"
-            if (self._cmd_armed and not self._damping_latched and
+            was_standby = self._standby_damping
+            if (self._cmd_armed and not was_standby and not self._damping_latched and
                     time.monotonic() - self._last_cmd_refresh_sec > self.cmd_watchdog_timeout_sec):
                 self._watchdog_tripped = self._damping_latched = True
                 self.fault_reason = self.fault_reason or "command_watchdog"
@@ -1217,8 +1231,9 @@ class UnitreeG1LowLevelBridge:
             self._cmd_kp = np.asarray(kp_sdk, dtype=np.float64).reshape(29).copy()
             self._cmd_kd = np.asarray(kd_sdk, dtype=np.float64).reshape(29).copy()
             self._last_cmd_refresh_sec = time.monotonic()
-            if not self._cmd_armed:
+            if not self._cmd_armed or was_standby:
                 self._first_command_sec = self._last_cmd_refresh_sec
+            self._standby_damping = False
             self._cmd_armed = True
         # Hardware writes have a single owner. Do not block the control loop on DDS.
         if self.dry_run or self._tx_thread is None:
@@ -1502,7 +1517,7 @@ def build_inference_backends(
 
 def _parse_args(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Unitree G1_edu_u2 ROS-Free 50Hz Onboard Controller (v6.0).")
-    p.add_argument("--config", type=str, default=str(DEFAULT_CONFIG_YAML), help="Path to `g1edu_u2_v6_onboard.yaml`.")
+    p.add_argument("--config", type=str, default=str(DEFAULT_CONFIG_YAML), help="Path to `g1edu_u2_ppo_onboard.yaml`.")
     p.add_argument("--level", choices=["1_hanging", "2_stand", "3_stand_vision", "4_autonomous"], default="2_stand")
     p.add_argument("--export_dir", type=str, default=None, help="Override `release_baseline.export_dir` from YAML.")
     p.add_argument("--tracker_ckpt", type=str, default=None, help="Optional fallback `.pt` when running dry-run without ONNX.")
@@ -1682,7 +1697,17 @@ def main(argv=None) -> dict | None:
             if argv is None:
                 print(json.dumps(rep.__dict__, indent=2))
             if not (rep.valid and rep.tilt_error_deg < 1.0 and abs(rep.height_error_m) < 0.015):
-                raise RuntimeError("Ground calibration outside project limits")
+                if rep.near_occlusion_detected:
+                    raise RuntimeError(
+                        "Ground calibration outside project limits: near-field lens obstruction detected "
+                        f"(valid_ratio={rep.depth_valid_ratio:.3f}, p05={rep.depth_p05_m:.3f}m, "
+                        f"median={rep.depth_median_m:.3f}m) — check protective cap / cable / hand in front of camera [ISS-13]"
+                    )
+                raise RuntimeError(
+                    "Ground calibration outside project limits "
+                    f"(valid={rep.valid}, inliers={rep.num_inliers}, tilt_error_deg={rep.tilt_error_deg:.3f}, "
+                    f"height_error_m={rep.height_error_m:.4f}, suggested_calib_delta_rpy_deg={rep.suggested_calib_delta_rpy_deg})"
+                )
             return rep.__dict__
         finally:
             cam_ro.stop()

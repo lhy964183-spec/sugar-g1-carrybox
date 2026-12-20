@@ -171,6 +171,24 @@ def hands_contact(
     
     return is_consistent
 
+
+def bilateral_grip_force_reward(
+    env: ManagerBasedRLEnv,
+    left_hand_sensor_cfg: SceneEntityCfg,
+    right_hand_sensor_cfg: SceneEntityCfg,
+    command_name: str,
+    min_force_target_n: float = 15.0,
+) -> torch.Tensor:
+    """Reward firm bilateral palm clamping (>= min_force_target_n) during contact phases."""
+    command: MotionCommand = env.command_manager.get_term(command_name)
+    left_sensor: ContactSensor = env.scene.sensors[left_hand_sensor_cfg.name]
+    right_sensor: ContactSensor = env.scene.sensors[right_hand_sensor_cfg.name]
+    left_f = torch.max(torch.norm(left_sensor.data.force_matrix_w_history[:, :, 0, 0, :], dim=-1), dim=1)[0]
+    right_f = torch.max(torch.norm(right_sensor.data.force_matrix_w_history[:, :, 0, 0, :], dim=-1), dim=1)[0]
+    min_f = torch.minimum(left_f, right_f)
+    in_contact = command.contact_label.float()
+    return in_contact * torch.clamp(min_f / max(1e-3, float(min_force_target_n)), 0.0, 1.0)
+
 def foot_contact(
     env: ManagerBasedRLEnv, 
     threshold: float, 

@@ -296,6 +296,8 @@ class MotionCommand(CommandTerm):
                 fk_blindspot_dist_m=float(self.cfg.fk_blindspot_dist_m),
                 fk_occlusion_prob=float(self.cfg.fk_occlusion_prob),
                 imu_grav_bias_lim=float(self.cfg.imu_grav_bias_lim),
+                cam_dropout_prob=float(self.cfg.cam_dropout_prob),
+                cam_dropout_hold_max=int(self.cfg.cam_dropout_hold_max),
             )
         
         def parse_motion_id(folder_name: str) -> int:
@@ -2155,6 +2157,8 @@ class MotionCommandCfg(CommandTermCfg):
     fk_blindspot_dist_m: float = 0.36
     fk_occlusion_prob: float = 0.25
     imu_grav_bias_lim: float = 0.03
+    cam_dropout_prob: float = 0.0
+    cam_dropout_hold_max: int = 8
     box_center_from_palm_mid: tuple[float, float, float] = DEFAULT_BOX_CENTER_FROM_PALM_MID
     
     
