@@ -96,6 +96,16 @@ def main() -> None:
         default="sim2real/exports/v6.0_onboard",
         help="Directory containing exported tracker_510d.onnx, tracker_meta.json, generator_*.onnx, generator_norm_cfg.npz.",
     )
+    parser.add_argument(
+        "--sensor-view",
+        action="store_true",
+        help="Show live D435i sensor HUD window in interactive mode and PiP overlay in recorded MP4 (auto-enabled for --sim2real-onboard).",
+    )
+    parser.add_argument(
+        "--no-sensor-view",
+        action="store_true",
+        help="Disable D435i sensor HUD window and MP4 PiP overlay.",
+    )
     parser.add_argument("--inspect-only", action="store_true", help="Only resolve & validate MODEL_PATH manifest.")
     # Allow negative numeric/vector strings (e.g. `-8,-8,0` or `-30`) without argparse treating them as flags.
     _neg_value_flags = {
@@ -301,6 +311,7 @@ def main() -> None:
             export_rollout_dir=args.export_rollout_dir,
             sim2real_onboard=args.sim2real_onboard,
             onboard_export_dir=args.onboard_export_dir,
+            sensor_view=(True if args.sensor_view else (False if args.no_sensor_view else None)),
         )
         rep = run_mujoco_verification(resolved, cfg)
         reports[st] = rep
@@ -320,7 +331,10 @@ def main() -> None:
                 f"[MuJoCoVerify:{st}:sim2real_onboard] export={s2r['export_dir']} | "
                 f"init_vision={s2r['init_vision_valid']} | depth_valid={s2r['depth_valid_detections']}/{s2r['depth_render_frames']} | "
                 f"fsm={s2r['fsm_state_counts']} | safety={s2r['safety_mode_counts']} (fault={s2r['safety_fault_latched']}:{s2r['safety_fault_reason']}) | "
-                f"lifted={s2r['has_lifted_box']} latched={s2r['task_latched']} end_tgt={s2r['final_box_to_target_xy_m']}m"
+                f"async={s2r.get('async_planner')} gen_ms={s2r.get('mean_gen_infer_ms')} "
+                f"p95_step_ms={s2r.get('p95_step_wall_ms')} max_step_ms={s2r.get('max_step_wall_ms')} | "
+                f"lifted={s2r['has_lifted_box']} latched={s2r['task_latched']} "
+                f"recarry_wakeups={s2r.get('recarry_wakeups', 0)} end_tgt={s2r['final_box_to_target_xy_m']}m"
             )
         print(
             f"[MuJoCoVerify:{st}] 5-stage_passed={q_ok} valid={rep['qualification']['measurement_valid']} "

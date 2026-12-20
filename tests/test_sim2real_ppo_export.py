@@ -221,6 +221,91 @@ class TestSim2RealPPOExportAndObs(unittest.TestCase):
                 m = onnx.load(str(out_dir / fn))
                 self.assertEqual({n.op_type for n in m.graph.node}.intersection({"LayerNormalization"}), set())
 
+    def test_sensor_hud_and_pip_overlay(self) -> None:
+        from types import SimpleNamespace
+        from scripts.sim2real.depth_box_perception import DepthIntrinsics
+        from scripts.sim2real.kinematics_np import build_d435_optical_to_torso
+        from sugar_rl.mujoco_verify.sensor_hud import overlay_sensor_pip_rgb, render_onboard_sensor_hud
+
+        intr = DepthIntrinsics.from_fovy(424, 240, 58.0)
+        depth_m = np.full((240, 424), 1.15, dtype=np.float64)
+        depth_m[80:160, 170:250] = 0.72
+        T_t_opt = build_d435_optical_to_torso()
+        kin = SimpleNamespace(palm_span_m=0.33, pelvis_height_above_floor_m=0.72)
+        vis_det = SimpleNamespace(valid=True, mode="top_rect", confidence=0.92, num_cluster_points=420)
+        T_W_torso = np.eye(4, dtype=np.float64)
+        T_W_torso[:3, 3] = [0.1, 0.2, 0.9]
+        rgb_frame = np.full((240, 424, 3), (45, 70, 95), dtype=np.uint8)
+        rgb_frame[80:160, 170:250] = (180, 130, 80)
+        lidar_pts_w = np.array(
+            [[0.9, 0.0, 0.14], [1.0, 0.1, 0.14], [0.5, -0.9, 0.0], [1.4, 0.8, 0.0]],
+            dtype=np.float64,
+        )
+        lidar_is_box = np.array([True, True, False, False], dtype=bool)
+        lio_trail_xy = np.array([[0.0, 0.0], [0.05, 0.1], [0.1, 0.2]], dtype=np.float64)
+        base_ang_vel = np.array([0.12, -0.25, 0.40], dtype=np.float64)
+        prev_hud = None
+        for state in ("VISION_TRACK", "BLIND_FK_LOCK", "RELEASE_HOLD"):
+            fused = SimpleNamespace(
+                state=state,
+                tracker_obj_pos_b=np.array([0.72 if state != "BLIND_FK_LOCK" else 0.31, 0.0, -0.58], dtype=np.float64),
+                tracker_obj_quat_b=np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float64),
+                gen_obj_pos_b=np.array([0.72, 0.0, -0.58], dtype=np.float64),
+            )
+            hud = render_onboard_sensor_hud(
+                depth_m=depth_m,
+                intr=intr,
+                T_torso_from_opt=T_t_opt,
+                box_dims_xyz=(0.34, 0.30, 0.28),
+                vis_det=vis_det,
+                fused=fused,
+                kin=kin,
+                proj_grav_pelvis=np.array([0.05, -0.03, -0.998], dtype=np.float64),
+                T_W_torso=T_W_torso,
+                target_pos_w=np.array([1.2, 0.0, 0.14], dtype=np.float64),
+                contact_intent=1.0 if state == "BLIND_FK_LOCK" else 0.0,
+                safety_mode="ACTIVE",
+                step_idx=42,
+                last_step_ms=11.4,
+                p95_step_ms=14.2,
+                gen_infer_ms=47.5,
+                async_planner=True,
+                has_lifted=(state == "BLIND_FK_LOCK"),
+                task_latched=False,
+                rgb_frame=rgb_frame,
+                lidar_pts_w=lidar_pts_w,
+                lidar_is_box=lidar_is_box,
+                lio_trail_xy=lio_trail_xy,
+                base_ang_vel=base_ang_vel,
+                recarry_wakeups=1,
+            )
+            self.assertEqual(hud.shape, (520, 848, 3))
+            self.assertEqual(hud.dtype, np.uint8)
+            self.assertGreater(float(hud.std()), 15.0)
+            if prev_hud is not None:
+                self.assertGreater(int(np.count_nonzero(hud != prev_hud)), 500)
+            prev_hud = hud
+
+        frame_rgb = np.zeros((720, 1280, 3), dtype=np.uint8)
+        out_rgb = overlay_sensor_pip_rgb(frame_rgb, prev_hud, margin=14)
+        self.assertIs(out_rgb, frame_rgb)
+        self.assertGreater(int(out_rgb[14:284, 1280 - 14 - 440 : 1280 - 14].sum()), 1000)
+
+        import time
+        from sugar_rl.mujoco_verify.sensor_hud import LiveSensorWindow
+
+        win = LiveSensorWindow(title="Test G1 Quad-Sensor HUD", refresh_ms=20)
+        try:
+            self.assertTrue(win.opened, f"LiveSensorWindow failed to open: {win.error}")
+            win.update(prev_hud)
+            time.sleep(0.08)
+            win.update(prev_hud)
+            time.sleep(0.12)
+            self.assertEqual(win.error, "")
+            self.assertGreaterEqual(win.frames_displayed, 1)
+        finally:
+            win.close()
+
 
 if __name__ == "__main__":
     unittest.main()

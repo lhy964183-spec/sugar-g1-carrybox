@@ -102,6 +102,7 @@ class MuJoCoVerifyConfig:
     export_rollout_dir: str | None = None  # Export 50 Hz rollout trajectory as a data_* clip for Tracker --ref-dir
     sim2real_onboard: bool = False         # Closed-loop onboard Sim2Real stack (25Hz depth + FSM + ONNXRuntime + PolicyRuntime + SafetyGuard)
     onboard_export_dir: str = "sim2real/exports/v6.0_onboard"
+    sensor_view: bool | None = None        # None = auto-enable live D435i sensor HUD window / MP4 PiP in --sim2real-onboard
 
 
 def compare_cross_engine_parity(
@@ -626,19 +627,26 @@ def run_mujoco_verification(
         if str(repo_root) not in sys.path:
             sys.path.insert(0, str(repo_root))
 
+        from collections import deque
         from scripts.sim2real.deploy_g1_onboard import build_inference_backends, synchronize_target_quat_c4
         from scripts.sim2real.depth_box_perception import DepthBoxEstimator, DepthIntrinsics
         from scripts.sim2real.kinematics_np import (
             G1_29DOF_SDK_JOINT_NAMES,
             G1NumpyKinematics,
+            URDF_MID360_POS_TORSO,
             build_joint_permutation,
             quat_to_rotmat_np,
             rotmat_to_quat_np,
             sugar_rot6d_from_quat_np,
         )
-        from scripts.sim2real.policy_runtime import PolicyRuntime, RuntimeConfig, RuntimeObservation
+        from scripts.sim2real.policy_runtime import AsyncPlanner, PolicyRuntime, RuntimeConfig, RuntimeObservation
         from scripts.sim2real.pose_fusion_fsm import BoxPoseFusionFSM
         from scripts.sim2real.safety_guard import SafetyConfig, SafetyGuard
+        from sugar_rl.mujoco_verify.sensor_hud import (
+            LiveSensorWindow,
+            overlay_sensor_pip_rgb,
+            render_onboard_sensor_hud,
+        )
 
         exp_dir = Path(cfg.onboard_export_dir)
         if not exp_dir.is_absolute():
@@ -697,9 +705,85 @@ def run_mujoco_verification(
         )
         depth_renderer = mujoco.Renderer(model, height=240, width=424)
         depth_renderer.enable_depth_rendering()
+        depth_renderer.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW] = 0
+        depth_renderer.scene.flags[mujoco.mjtRndFlag.mjRND_REFLECTION] = 0
+        depth_renderer.scene.flags[mujoco.mjtRndFlag.mjRND_SKYBOX] = 0
         depth_scene_opt = mujoco.MjvOption()
         depth_scene_opt.geomgroup[2] = 0
         depth_scene_opt.sitegroup[:] = 0
+
+        onboard_use_async = (
+            bool(cfg.gen_async)
+            if cfg.gen_async is not None
+            else bool(not cfg.headless and (not cfg.no_realtime if hasattr(cfg, "no_realtime") else cfg.realtime))
+        )
+        onboard_gen_pool: ThreadPoolExecutor | None = ThreadPoolExecutor(max_workers=1) if onboard_use_async else None
+        onboard_planner: Any = (
+            AsyncPlanner(onboard_gen_pool, gen_fn, max_delay_steps=20, dt=float(CTRL_DT))
+            if onboard_gen_pool is not None
+            else None
+        )
+        show_sensor_hud = bool(cfg.sensor_view) if cfg.sensor_view is not None else True
+        hud_window_name = "G1 Onboard Quad-Sensor View"
+
+        # Precompute Livox Mid-360 ray bundle in torso frame (72 azimuth x 4 downward rings = 288 rays)
+        _az_arr = np.linspace(0.0, 2.0 * math.pi, 72, endpoint=False, dtype=np.float64)
+        _el_arr = np.deg2rad(np.array([-7.0, -15.0, -24.0, -34.0], dtype=np.float64))
+        _lidar_dirs_list = []
+        for _el in _el_arr:
+            _ce, _se = math.cos(float(_el)), math.sin(float(_el))
+            for _az in _az_arr:
+                _lidar_dirs_list.append([_ce * math.cos(float(_az)), _ce * math.sin(float(_az)), _se])
+        _lidar_dirs_torso = np.asarray(_lidar_dirs_list, dtype=np.float64)
+        _lidar_nray = int(_lidar_dirs_torso.shape[0])
+        _lidar_geomgroup = np.array([1, 0, 0, 0, 0, 0], dtype=np.uint8)
+        _lidar_geomid_buf = np.full(_lidar_nray, -1, dtype=np.int32)
+        _lidar_dist_buf = np.full(_lidar_nray, -1.0, dtype=np.float64)
+
+        _lidar_box_bid = contact_body_ids.get("carry_box", -1)
+
+        def _scan_mid360_lidar(T_wt: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+            R_wt = T_wt[:3, :3]
+            p_wt = T_wt[:3, 3]
+            origin_w = np.ascontiguousarray(p_wt + R_wt @ URDF_MID360_POS_TORSO, dtype=np.float64)
+            dirs_w = np.ascontiguousarray(_lidar_dirs_torso @ R_wt.T, dtype=np.float64)
+            _lidar_geomid_buf.fill(-1)
+            _lidar_dist_buf.fill(-1.0)
+            mujoco.mj_multiRay(
+                model,
+                data,
+                origin_w,
+                dirs_w.reshape(-1),
+                _lidar_geomgroup,
+                1,
+                -1,
+                _lidar_geomid_buf,
+                _lidar_dist_buf,
+                _lidar_nray,
+                3.5,
+            )
+            valid = (_lidar_geomid_buf >= 0) & (_lidar_dist_buf >= 0.65) & (_lidar_dist_buf < 3.5)
+            if not np.any(valid):
+                return np.zeros((0, 3), dtype=np.float64), np.zeros((0,), dtype=bool)
+            pts_w = origin_w.reshape(1, 3) + dirs_w[valid] * _lidar_dist_buf[valid, None]
+            hit_gids = _lidar_geomid_buf[valid]
+            is_box = (
+                (model.geom_bodyid[hit_gids] == _lidar_box_bid)
+                if _lidar_box_bid >= 0
+                else np.zeros((pts_w.shape[0],), dtype=bool)
+            )
+            return pts_w, is_box
+
+        def _get_rgb_renderer() -> Any:
+            assert onboard_ctx is not None
+            r = onboard_ctx.get("rgb_renderer")
+            if r is None:
+                r = mujoco.Renderer(model, height=240, width=424)
+                r.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW] = 0
+                r.scene.flags[mujoco.mjtRndFlag.mjRND_REFLECTION] = 0
+                r.scene.flags[mujoco.mjtRndFlag.mjRND_SKYBOX] = 0
+                onboard_ctx["rgb_renderer"] = r
+            return r
 
         def _read_T_W_torso() -> np.ndarray:
             T = np.eye(4, dtype=np.float64)
@@ -760,7 +844,31 @@ def run_mujoco_verification(
             "policy_rt": policy_rt,
             "safety_guard": safety_guard,
             "depth_renderer": depth_renderer,
+            "rgb_renderer": None,
+            "get_rgb_renderer": _get_rgb_renderer,
+            "scan_mid360_lidar": _scan_mid360_lidar,
             "depth_scene_opt": depth_scene_opt,
+            "box_dims_xyz": box_dims_xyz,
+            "use_async": bool(onboard_use_async),
+            "gen_pool": onboard_gen_pool,
+            "planner": onboard_planner,
+            "gen_fn": gen_fn,
+            "show_sensor_hud": bool(show_sensor_hud),
+            "hud_window_name": hud_window_name,
+            "hud_window_open": False,
+            "render_hud_fn": render_onboard_sensor_hud,
+            "overlay_pip_fn": overlay_sensor_pip_rgb,
+            "live_sensor_win_cls": LiveSensorWindow,
+            "sensor_win": None,
+            "last_depth_m": None,
+            "last_rgb_frame": None,
+            "last_lidar_pts_w": None,
+            "last_lidar_is_box": None,
+            "lio_trail_xy": deque(maxlen=120),
+            "last_hud_bgr": None,
+            "last_safety_mode": "ACTIVE",
+            "last_safety_fault": "",
+            "last_contact_intent": 0.0,
             "sync_target_fn": synchronize_target_quat_c4,
             "quat_to_rotmat_np": quat_to_rotmat_np,
             "rotmat_to_quat_np": rotmat_to_quat_np,
@@ -773,10 +881,82 @@ def run_mujoco_verification(
             "depth_render_frames": 0,
             "depth_valid_detections": 0,
             "init_vision_valid": False,
+            "async_planner_cls": AsyncPlanner,
+            "recarry_wakeups": 0,
+            "latched_box_w": None,
+            "recarry_streak": 0,
         }
+
+        def _wake_onboard_recarry(
+            reason: str,
+            wake_pos_b: np.ndarray,
+            wake_quat_b: np.ndarray,
+            vis_det_opt: Any | None,
+            *,
+            s_cur: dict[str, np.ndarray],
+            kin_cur: Any,
+            T_wt_cur: np.ndarray,
+            step_now: int,
+        ) -> None:
+            assert onboard_ctx is not None
+            old_pl = onboard_ctx.get("planner")
+            if old_pl is not None and old_pl.pending is not None:
+                try:
+                    old_pl.pending[2].result(timeout=1.0)
+                except Exception:
+                    pass
+            if onboard_ctx.get("gen_pool") is not None:
+                onboard_ctx["planner"] = onboard_ctx["async_planner_cls"](
+                    onboard_ctx["gen_pool"],
+                    onboard_ctx["gen_fn"],
+                    max_delay_steps=20,
+                    dt=float(CTRL_DT),
+                )
+            onboard_ctx["fusion_fsm"].reset(
+                init_pos_b=np.asarray(wake_pos_b, dtype=np.float64),
+                init_quat_b=np.asarray(wake_quat_b, dtype=np.float64),
+                ref_forward_quat_b=onboard_ctx["rotmat_to_quat_np"](kin_cur.R_g_torso.T),
+            )
+            has_valid_det = (vis_det_opt is not None) and bool(vis_det_opt.valid)
+            fused_wake = onboard_ctx["fusion_fsm"].update(
+                vision_det=vis_det_opt if has_valid_det else None,
+                has_new_vision_frame=has_valid_det,
+                kin=kin_cur,
+                contact_intent=0.0,
+                T_W_torso=T_wt_cur,
+                settled=False,
+            )
+            canon_q_w = onboard_ctx["sync_target_fn"](cur_target_quat, T_wt_cur, fused_wake.tracker_obj_quat_b)
+            wake_obs = onboard_ctx["build_rt_obs"](s_cur, kin_cur, fused_wake, T_wt_cur, canon_q_w)
+            onboard_ctx["policy_rt"].activate_autonomous_from_stand(wake_obs)
+            onboard_ctx["canon_target_quat_w"] = canon_q_w
+            onboard_ctx["fused"] = fused_wake
+            onboard_ctx["obs"] = wake_obs
+            onboard_ctx["latched_box_w"] = None
+            onboard_ctx["recarry_streak"] = 0
+            onboard_ctx["recarry_wakeups"] += 1
+            print(
+                f"[OnboardReCarry] Step {step_now}: woke from latched stand ({reason}) -> "
+                f"resuming autonomous carry (wakeup #{onboard_ctx['recarry_wakeups']})."
+            )
+
+        onboard_ctx["wake_recarry"] = _wake_onboard_recarry
 
         def _init_onboard_episode() -> None:
             assert onboard_ctx is not None
+            old_pl = onboard_ctx.get("planner")
+            if old_pl is not None and old_pl.pending is not None:
+                try:
+                    old_pl.pending[2].result(timeout=1.0)
+                except Exception:
+                    pass
+            if onboard_ctx.get("gen_pool") is not None:
+                onboard_ctx["planner"] = onboard_ctx["async_planner_cls"](
+                    onboard_ctx["gen_pool"],
+                    onboard_ctx["gen_fn"],
+                    max_delay_steps=20,
+                    dt=float(CTRL_DT),
+                )
             s0 = onboard_ctx["sense_raw_state"]()
             kin0 = onboard_ctx["kin_np"].compute_state(
                 s0["q_sdk"],
@@ -788,6 +968,7 @@ def run_mujoco_verification(
                 data, camera="d435_depth", scene_option=onboard_ctx["depth_scene_opt"]
             )
             depth0 = onboard_ctx["depth_renderer"].render().astype(np.float64)
+            onboard_ctx["last_depth_m"] = depth0
             det0 = onboard_ctx["depth_est"].detect(depth0, onboard_ctx["intr"], kin0)
             onboard_ctx["depth_render_frames"] += 1
             if det0.valid:
@@ -827,6 +1008,19 @@ def run_mujoco_verification(
             onboard_ctx["fused"] = fused0
             onboard_ctx["canon_target_quat_w"] = canon_tgt_q_w
             onboard_ctx["obs"] = obs0
+            onboard_ctx["last_hud_bgr"] = None
+            onboard_ctx["last_rgb_frame"] = None
+            onboard_ctx["lio_trail_xy"].clear()
+            onboard_ctx["lio_trail_xy"].append((float(T_wt0[0, 3]), float(T_wt0[1, 3])))
+            _lpts0, _lbox0 = onboard_ctx["scan_mid360_lidar"](T_wt0)
+            onboard_ctx["last_lidar_pts_w"] = _lpts0
+            onboard_ctx["last_lidar_is_box"] = _lbox0
+            onboard_ctx["last_safety_mode"] = "ACTIVE"
+            onboard_ctx["last_safety_fault"] = ""
+            onboard_ctx["last_contact_intent"] = 0.0
+            onboard_ctx["latched_box_w"] = None
+            onboard_ctx["recarry_streak"] = 0
+            onboard_ctx["recarry_wakeups"] = 0
             onboard_ctx["fsm_state_counts"].clear()
             onboard_ctx["safety_mode_counts"].clear()
             onboard_ctx["fsm_state_counts"][fused0.state] = 1
@@ -1088,6 +1282,15 @@ def run_mujoco_verification(
             viewer_ctx.cam.distance = 2.75
             viewer_ctx.cam.azimuth = 128.0
             viewer_ctx.cam.elevation = -42.0
+            if onboard_ctx is not None and onboard_ctx["show_sensor_hud"]:
+                sw = onboard_ctx["live_sensor_win_cls"](title=onboard_ctx["hud_window_name"])
+                if sw.opened:
+                    onboard_ctx["sensor_win"] = sw
+                    onboard_ctx["hud_window_open"] = True
+                    print("[SensorHUD] Live sensor window opened (tkinter).")
+                else:
+                    print(f"[SensorHUD] Warning: could not open live sensor window ({sw.error}).")
+                    sw.close()
         except Exception:
             viewer_ctx = None
 
@@ -1435,6 +1638,28 @@ def run_mujoco_verification(
                         onboard_ctx["T_W_torso"],
                         onboard_ctx["canon_target_quat_w"],
                     )
+                    if (
+                        cfg.gen_multi_goal_assist
+                        and onboard_ctx["policy_rt"].is_latched
+                        and (not onboard_ctx["safety_guard"].fault_latched)
+                        and onboard_ctx["obs"].goal_dist_xy_m > 0.35
+                    ):
+                        _lv = onboard_ctx.get("last_vis_det")
+                        if _lv is not None and bool(_lv.valid):
+                            _wp, _wq = _lv.obj_pos_b, _lv.obj_quat_b
+                        else:
+                            _wp = onboard_ctx["fused"].tracker_obj_pos_b
+                            _wq = onboard_ctx["fused"].tracker_obj_quat_b
+                        onboard_ctx["wake_recarry"](
+                            f"target_changed goal_xy={onboard_ctx['obs'].goal_dist_xy_m:.2f}m",
+                            _wp,
+                            _wq,
+                            _lv,
+                            s_cur=onboard_ctx["s_raw"],
+                            kin_cur=onboard_ctx["kin"],
+                            T_wt_cur=onboard_ctx["T_W_torso"],
+                            step_now=step_idx,
+                        )
                 cur_obs = onboard_ctx["obs"]
                 _, q_tgt_sdk, raw_act_pol, _, _ = onboard_ctx["policy_rt"].step(cur_obs)
                 safe_cmd = onboard_ctx["safety_guard"].filter_command(
@@ -1450,6 +1675,9 @@ def run_mujoco_verification(
                 onboard_ctx["safety_mode_counts"][safe_cmd.mode] = (
                     onboard_ctx["safety_mode_counts"].get(safe_cmd.mode, 0) + 1
                 )
+                onboard_ctx["last_safety_mode"] = str(safe_cmd.mode)
+                onboard_ctx["last_safety_fault"] = str(safe_cmd.fault_reason)
+                onboard_ctx["last_contact_intent"] = float(onboard_ctx["policy_rt"].current_cmd_36_bfs[35])
                 onboard_safe_cmd = safe_cmd
                 onboard_raw_act_pol = raw_act_pol
                 action = np.asarray(raw_act_pol, dtype=np.float32)
@@ -1755,19 +1983,38 @@ def run_mujoco_verification(
                     project_gravity_pelvis=s_next["proj_grav"],
                 )
                 if (step_idx + 1) % 5 == 0:
-                    onboard_ctx["T_W_torso"] = onboard_ctx["read_T_W_torso"]()
+                    _T_wt_now = onboard_ctx["read_T_W_torso"]()
+                    onboard_ctx["T_W_torso"] = _T_wt_now
+                    onboard_ctx["lio_trail_xy"].append((float(_T_wt_now[0, 3]), float(_T_wt_now[1, 3])))
+                    if onboard_ctx["show_sensor_hud"] and (renderer is not None or viewer_ctx is not None):
+                        _lpts, _lbox = onboard_ctx["scan_mid360_lidar"](_T_wt_now)
+                        onboard_ctx["last_lidar_pts_w"] = _lpts
+                        onboard_ctx["last_lidar_is_box"] = _lbox
                 has_new_vis = False
                 if (step_idx + 1) % 2 == 0:
                     onboard_ctx["depth_renderer"].update_scene(
                         data, camera="d435_depth", scene_option=onboard_ctx["depth_scene_opt"]
                     )
                     depth_m = onboard_ctx["depth_renderer"].render().astype(np.float64)
+                    onboard_ctx["last_depth_m"] = depth_m
                     vis_det = onboard_ctx["depth_est"].detect(
                         depth_m,
                         onboard_ctx["intr"],
                         kin_next,
                         prev_obj_pos_b=onboard_ctx["fused"].tracker_obj_pos_b,
                     )
+                    if (
+                        (not vis_det.valid)
+                        and cfg.gen_multi_goal_assist
+                        and onboard_ctx["policy_rt"].is_latched
+                    ):
+                        # Re-acquire across the full D435i workspace if box moved >0.42m after latch
+                        vis_det = onboard_ctx["depth_est"].detect(
+                            depth_m,
+                            onboard_ctx["intr"],
+                            kin_next,
+                            prev_obj_pos_b=None,
+                        )
                     onboard_ctx["depth_render_frames"] += 1
                     if vis_det.valid:
                         onboard_ctx["depth_valid_detections"] += 1
@@ -1794,11 +2041,98 @@ def run_mujoco_verification(
                     onboard_ctx["T_W_torso"],
                     onboard_ctx["canon_target_quat_w"],
                 )
-                onboard_ctx["policy_rt"].advance_after_step(obs_next, onboard_raw_act_pol)
+                onboard_ctx["policy_rt"].advance_after_step(
+                    obs_next, onboard_raw_act_pol, planner=onboard_ctx["planner"]
+                )
                 onboard_ctx["s_raw"] = s_next
                 onboard_ctx["kin"] = kin_next
                 onboard_ctx["fused"] = fused_next
                 onboard_ctx["obs"] = obs_next
+
+                if onboard_ctx["policy_rt"].is_latched and onboard_ctx["latched_box_w"] is None:
+                    _T_lt = onboard_ctx["T_W_torso"]
+                    onboard_ctx["latched_box_w"] = (
+                        _T_lt[:3, :3] @ np.asarray(fused_next.gen_obj_pos_b, dtype=np.float64) + _T_lt[:3, 3]
+                    )
+                if (
+                    cfg.gen_multi_goal_assist
+                    and onboard_ctx["policy_rt"].is_latched
+                    and (not onboard_ctx["safety_guard"].fault_latched)
+                    and (not has_box_push)
+                    and onboard_ctx["latched_box_w"] is not None
+                    and has_new_vis
+                ):
+                    _lv = onboard_ctx["last_vis_det"]
+                    if _lv is not None and bool(_lv.valid) and float(_lv.confidence) >= 0.45:
+                        _T_wt = onboard_ctx["T_W_torso"]
+                        _live_w = _T_wt[:3, :3] @ np.asarray(_lv.obj_pos_b, dtype=np.float64) + _T_wt[:3, 3]
+                        _live_goal = float(np.linalg.norm(_live_w[:2] - np.asarray(cur_target_pos[:2], dtype=np.float64)))
+                        _moved = float(np.linalg.norm(_live_w[:2] - onboard_ctx["latched_box_w"][:2]))
+                        if _live_goal > 0.35 and _moved > 0.18:
+                            onboard_ctx["recarry_streak"] += 1
+                        else:
+                            onboard_ctx["recarry_streak"] = 0
+                        if onboard_ctx["recarry_streak"] >= 2:
+                            onboard_ctx["wake_recarry"](
+                                f"box_moved moved={_moved:.2f}m goal_xy={_live_goal:.2f}m",
+                                _lv.obj_pos_b,
+                                _lv.obj_quat_b,
+                                _lv,
+                                s_cur=s_next,
+                                kin_cur=kin_next,
+                                T_wt_cur=_T_wt,
+                                step_now=step_idx + 1,
+                            )
+                            fused_next = onboard_ctx["fused"]
+                    else:
+                        onboard_ctx["recarry_streak"] = 0
+
+                if onboard_ctx["show_sensor_hud"] and (renderer is not None or viewer_ctx is not None):
+                    # Stagger RGB render (12.5Hz on step % 4 == 0) from depth render (25Hz on odd steps)
+                    need_rgb = (step_idx == 0) or (step_idx % 4 == 0) or (onboard_ctx["last_rgb_frame"] is None)
+                    if need_rgb:
+                        _rgb_r = onboard_ctx["get_rgb_renderer"]()
+                        _rgb_r.update_scene(data, camera="d435_depth", scene_option=onboard_ctx["depth_scene_opt"])
+                        onboard_ctx["last_rgb_frame"] = _rgb_r.render().copy()
+                    # Stagger interactive HUD drawing on even steps (depth renders on odd steps)
+                    need_hud_live = viewer_ctx is not None and (step_idx == 0 or (step_idx % 2 == 0))
+                    need_hud_rec = renderer is not None and (has_new_vis or need_rgb or onboard_ctx["last_hud_bgr"] is None)
+                    if need_hud_live or need_hud_rec:
+                        _pl = onboard_ctx["planner"]
+                        _gen_ms = float(np.mean(_pl.worker_ms[-5:])) if (_pl is not None and _pl.worker_ms) else 0.0
+                        _last_ms = float(step_wall_times_ms[-1]) if step_wall_times_ms else 0.0
+                        _p95_ms = float(np.percentile(step_wall_times_ms[-100:], 95)) if step_wall_times_ms else 0.0
+                        _hud_bgr = onboard_ctx["render_hud_fn"](
+                            depth_m=onboard_ctx["last_depth_m"],
+                            intr=onboard_ctx["intr"],
+                            T_torso_from_opt=onboard_ctx["depth_est"].T_torso_opt,
+                            box_dims_xyz=onboard_ctx["box_dims_xyz"],
+                            vis_det=onboard_ctx["last_vis_det"],
+                            fused=fused_next,
+                            kin=kin_next,
+                            proj_grav_pelvis=s_next["proj_grav"],
+                            T_W_torso=onboard_ctx["T_W_torso"],
+                            target_pos_w=cur_target_pos,
+                            contact_intent=onboard_ctx["last_contact_intent"],
+                            safety_mode=onboard_ctx["last_safety_mode"],
+                            safety_fault_reason=onboard_ctx["last_safety_fault"],
+                            step_idx=step_idx + 1,
+                            last_step_ms=_last_ms,
+                            p95_step_ms=_p95_ms,
+                            gen_infer_ms=_gen_ms,
+                            async_planner=bool(onboard_ctx["use_async"]),
+                            has_lifted=bool(onboard_ctx["policy_rt"].has_lifted_box),
+                            task_latched=bool(onboard_ctx["policy_rt"].is_latched),
+                            rgb_frame=onboard_ctx["last_rgb_frame"],
+                            lidar_pts_w=onboard_ctx["last_lidar_pts_w"],
+                            lidar_is_box=onboard_ctx["last_lidar_is_box"],
+                            lio_trail_xy=list(onboard_ctx["lio_trail_xy"]),
+                            base_ang_vel=s_next["base_ang_vel"],
+                            recarry_wakeups=int(onboard_ctx["recarry_wakeups"]),
+                        )
+                        onboard_ctx["last_hud_bgr"] = _hud_bgr
+                        if need_hud_live and onboard_ctx.get("sensor_win") is not None:
+                            onboard_ctx["sensor_win"].update(_hud_bgr)
 
             if cfg.export_rollout_dir and rollout_export_rows and len(trace_pairs) >= SUBSTEPS_PER_CTRL:
                 rollout_export_rows[-1]["contact"] = any(
@@ -1878,7 +2212,10 @@ def run_mujoco_verification(
                         box_force_arrow=force_arrow_arg,
                         reset_scene=False,
                     )
-                    frames.append(renderer.render().copy())
+                    fr_out = renderer.render().copy()
+                    if onboard_ctx is not None and onboard_ctx["show_sensor_hud"] and onboard_ctx["last_hud_bgr"] is not None:
+                        onboard_ctx["overlay_pip_fn"](fr_out, onboard_ctx["last_hud_bgr"])
+                    frames.append(fr_out)
                 if viewer_ctx is not None:
                     with viewer_ctx.lock():
                         append_video_style_overlays(
@@ -1924,6 +2261,23 @@ def run_mujoco_verification(
             except Exception:
                 pass
         if onboard_ctx is not None:
+            if onboard_ctx.get("gen_pool") is not None:
+                try:
+                    onboard_ctx["gen_pool"].shutdown(wait=False, cancel_futures=True)
+                except Exception:
+                    pass
+            if onboard_ctx.get("sensor_win") is not None:
+                try:
+                    onboard_ctx["sensor_win"].close()
+                except Exception:
+                    pass
+                onboard_ctx["sensor_win"] = None
+            if onboard_ctx.get("rgb_renderer") is not None:
+                try:
+                    onboard_ctx["rgb_renderer"].close()
+                except Exception:
+                    pass
+                onboard_ctx["rgb_renderer"] = None
             onboard_ctx["depth_renderer"].close()
         if renderer is not None:
             renderer.close()
@@ -2137,6 +2491,7 @@ def run_mujoco_verification(
     if onboard_ctx is not None:
         sg = onboard_ctx["safety_guard"]
         prt = onboard_ctx["policy_rt"]
+        _pl_end = onboard_ctx.get("planner")
         sim2real_onboard_stats = {
             "export_dir": onboard_ctx["export_dir"],
             "init_vision_valid": bool(onboard_ctx["init_vision_valid"]),
@@ -2148,8 +2503,15 @@ def run_mujoco_verification(
             "safety_fault_reason": str(sg.fault_reason),
             "has_lifted_box": bool(prt.has_lifted_box),
             "task_latched": bool(prt.is_latched),
+            "recarry_wakeups": int(onboard_ctx["recarry_wakeups"]),
             "deadlock_escapes": int(prt.deadlock_escapes),
             "final_box_to_target_xy_m": tracking_summary["final_box_to_target_xy_m"],
+            "async_planner": bool(onboard_ctx["use_async"]),
+            "mean_gen_infer_ms": (
+                round(float(np.mean(_pl_end.worker_ms)), 2) if (_pl_end is not None and _pl_end.worker_ms) else 0.0
+            ),
+            "p95_step_wall_ms": round(float(np.percentile(steady_wall_ms, 95)), 2) if steady_wall_ms else 0.0,
+            "max_step_wall_ms": round(float(np.max(steady_wall_ms)), 2) if steady_wall_ms else 0.0,
         }
 
     report = {
