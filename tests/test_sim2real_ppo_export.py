@@ -134,6 +134,7 @@ class TestSim2RealPPOExportAndObs(unittest.TestCase):
             G1NumpyKinematics,
             build_d435_optical_to_torso,
             mujoco_d435_camera_pose_in_torso,
+            mujoco_gemini335_camera_pose_in_torso,
         )
 
         xml = build_carrybox_mjcf_xml(BoxSpec.default_carrybox())
@@ -142,8 +143,10 @@ class TestSim2RealPPOExportAndObs(unittest.TestCase):
         mujoco.mj_forward(model, data)
 
         cam_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_CAMERA, "d435_depth")
+        gem_cam_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_CAMERA, "gemini335_color")
         torso_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "torso_link")
         self.assertGreaterEqual(cam_id, 0)
+        self.assertGreaterEqual(gem_cam_id, 0)
         self.assertGreaterEqual(torso_bid, 0)
 
         R_w_torso = np.asarray(data.xmat[torso_bid], dtype=np.float64).reshape(3, 3)
@@ -158,6 +161,15 @@ class TestSim2RealPPOExportAndObs(unittest.TestCase):
         np.testing.assert_allclose(pos_rel, ref_pos, atol=1e-5)
         np.testing.assert_allclose(R_rel[:, 0], ref_x, atol=1e-5)
         np.testing.assert_allclose(R_rel[:, 1], ref_y, atol=1e-5)
+
+        R_w_gem = np.asarray(data.cam_xmat[gem_cam_id], dtype=np.float64).reshape(3, 3)
+        p_w_gem = np.asarray(data.cam_xpos[gem_cam_id], dtype=np.float64)
+        gem_pos_rel = R_w_torso.T @ (p_w_gem - p_w_torso)
+        gem_R_rel = R_w_torso.T @ R_w_gem
+        gem_ref_pos, gem_ref_x, gem_ref_y = mujoco_gemini335_camera_pose_in_torso()
+        np.testing.assert_allclose(gem_pos_rel, gem_ref_pos, atol=1e-5)
+        np.testing.assert_allclose(gem_R_rel[:, 0], gem_ref_x, atol=1e-5)
+        np.testing.assert_allclose(gem_R_rel[:, 1], gem_ref_y, atol=1e-5)
 
         # Synthetic ISS-05 floor plane calibration with non-zero waist pitch (12 deg)
         kin_np = G1NumpyKinematics()
@@ -290,6 +302,119 @@ class TestSim2RealPPOExportAndObs(unittest.TestCase):
         out_rgb = overlay_sensor_pip_rgb(frame_rgb, prev_hud, margin=14)
         self.assertIs(out_rgb, frame_rgb)
         self.assertGreater(int(out_rgb[14:284, 1280 - 14 - 440 : 1280 - 14].sum()), 1000)
+
+        from scripts.sim2real.kinematics_np import build_gemini335_color_to_torso
+
+        gem_intr = DepthIntrinsics.from_fovy(640, 480, 55.101427)
+        gem_depth = np.full((480, 640), 1.15, dtype=np.float64)
+        gem_depth[160:320, 240:400] = 0.72
+        gem_rgb = np.full((480, 640, 3), (45, 70, 95), dtype=np.uint8)
+        gem_rgb[160:320, 240:400] = (180, 130, 80)
+        gem_fused = SimpleNamespace(
+            state="VISION_TRACK",
+            tracker_obj_pos_b=np.array([0.72, 0.0, -0.58], dtype=np.float64),
+            tracker_obj_quat_b=np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float64),
+            gen_obj_pos_b=np.array([0.72, 0.0, -0.58], dtype=np.float64),
+        )
+        gem_hud = render_onboard_sensor_hud(
+            depth_m=gem_depth,
+            intr=gem_intr,
+            T_torso_from_opt=build_gemini335_color_to_torso(),
+            box_dims_xyz=(0.34, 0.30, 0.28),
+            vis_det=vis_det,
+            fused=gem_fused,
+            kin=kin,
+            proj_grav_pelvis=np.array([0.05, -0.03, -0.998], dtype=np.float64),
+            T_W_torso=T_W_torso,
+            target_pos_w=np.array([1.2, 0.0, 0.14], dtype=np.float64),
+            contact_intent=0.0,
+            safety_mode="ACTIVE",
+            step_idx=42,
+            rgb_frame=gem_rgb,
+            lidar_pts_w=lidar_pts_w,
+            lidar_is_box=lidar_is_box,
+            lio_trail_xy=lio_trail_xy,
+            base_ang_vel=base_ang_vel,
+            camera_label="Gemini 335",
+        )
+        self.assertEqual(gem_hud.shape, (520, 848, 3))
+        self.assertEqual(gem_hud.dtype, np.uint8)
+        self.assertGreater(float(gem_hud.std()), 15.0)
+
+        from sugar_rl.mujoco_verify.sensor_hud import prepare_viewer_overlay_rgb
+
+        ov_720 = prepare_viewer_overlay_rgb(prev_hud, 0, 0, 1280, 720)
+        self.assertIsNotNone(ov_720)
+        l7, b7, w7, h7, rgb7 = ov_720
+        self.assertEqual(rgb7.shape, (h7, w7, 3))
+        self.assertEqual(rgb7.dtype, np.uint8)
+        self.assertGreaterEqual(l7, 0)
+        self.assertGreaterEqual(b7, 0)
+        self.assertLessEqual(l7 + w7, 1280)
+        self.assertLessEqual(b7 + h7, 720)
+        self.assertEqual(l7 + w7, 1280 - 12)
+        self.assertEqual(b7 + h7, 720 - 12)
+        self.assertAlmostEqual(w7 / float(h7), 848.0 / 520.0, delta=0.02)
+
+        ov_1080 = prepare_viewer_overlay_rgb(prev_hud, 0, 0, 1920, 1080)
+        self.assertIsNotNone(ov_1080)
+        l10, b10, w10, h10, rgb10 = ov_1080
+        self.assertEqual(rgb10.shape, (h10, w10, 3))
+        self.assertLessEqual(w10, 848)
+        self.assertLessEqual(h10, 520)
+        self.assertGreaterEqual(w10, 800)
+        self.assertEqual(l10 + w10, 1920 - 12)
+        self.assertEqual(b10 + h10, 1080 - 12)
+
+        self.assertIsNone(prepare_viewer_overlay_rgb(prev_hud, 0, 0, 0, 0))
+
+        # Regression test: mjr_overlay must run before mjr_drawPixels so GL_DEPTH_TEST is disabled
+        # and the embedded HUD is not depth-culled by the 3D floor plane when side panels are hidden.
+        try:
+            import mujoco
+
+            ctx = mujoco.GLContext(1280, 720)
+        except Exception:
+            ctx = None
+        if ctx is not None:
+            try:
+                ctx.make_current()
+                xml = (
+                    '<mujoco><visual><global offwidth="1280" offheight="720"/></visual>'
+                    '<worldbody><geom type="plane" size="5 5 0.1" rgba="0.18 0.28 0.38 1"/></worldbody></mujoco>'
+                )
+                m_gl = mujoco.MjModel.from_xml_string(xml)
+                d_gl = mujoco.MjData(m_gl)
+                mujoco.mj_forward(m_gl, d_gl)
+                scn = mujoco.MjvScene(m_gl, maxgeom=32)
+                cam = mujoco.MjvCamera()
+                opt = mujoco.MjvOption()
+                con = mujoco.MjrContext(m_gl, mujoco.mjtFontScale.mjFONTSCALE_150)
+                mujoco.mjr_setBuffer(mujoco.mjtFramebuffer.mjFB_OFFSCREEN, con)
+                vp_gl = mujoco.MjrRect(0, 0, 1280, 720)
+                mujoco.mjv_updateScene(m_gl, d_gl, opt, None, cam, mujoco.mjtCatBit.mjCAT_ALL, scn)
+                mujoco.mjr_render(vp_gl, scn, con)
+                bg_buf = np.zeros((720, 1280, 3), dtype=np.uint8)
+                mujoco.mjr_readPixels(bg_buf, None, vp_gl, con)
+
+                mujoco.mjr_overlay(
+                    mujoco.mjtFontScale.mjFONTSCALE_100,
+                    mujoco.mjtGridPos.mjGRID_BOTTOMLEFT,
+                    vp_gl,
+                    "G1 Onboard Quad-Sensor | Tab / Shift+Tab: Side UI",
+                    "",
+                    con,
+                )
+                flipped_ov = np.ascontiguousarray(np.flip(rgb7, axis=0))
+                mujoco.mjr_drawPixels(flipped_ov.reshape(-1), None, mujoco.MjrRect(l7, b7, w7, h7), con)
+                fg_buf = np.zeros((720, 1280, 3), dtype=np.uint8)
+                mujoco.mjr_readPixels(fg_buf, None, vp_gl, con)
+
+                diff_patch = np.any(fg_buf[b7 : b7 + h7, l7 : l7 + w7] != bg_buf[b7 : b7 + h7, l7 : l7 + w7], axis=2)
+                vis_frac = float(np.mean(diff_patch))
+                self.assertGreater(vis_frac, 0.95, f"HUD occluded by GL_DEPTH_TEST (visible={vis_frac:.3f})")
+            finally:
+                ctx.free()
 
         import time
         from sugar_rl.mujoco_verify.sensor_hud import LiveSensorWindow

@@ -98,6 +98,8 @@ preprocess:
   lidar_type: 1                       # 1 for Livox CustomMsg
   scan_line: 4
   blind: {float(blind_radius_m):.2f}                         # Crop near-field head/shoulder/chest-held-box reflections (< 0.65m)
+  timestamp_unit: 3                   # 3=NS (matches G1 FAST_LIO preprocess.h; default US=2 breaks timing 1000x!)
+  scan_rate: 10
 
 mapping:
   acc_cov: 0.1
@@ -114,9 +116,15 @@ mapping:
 
 publish:
   path_en: false
+  effect_map_en: false
+  map_en: false
   scan_publish_en: false
   dense_publish_en: false
   scan_bodyframe_pub_en: false
+
+pcd_save:
+  pcd_save_en: false
+  interval: -1
 """
     if ros_version == "ros2":
         import textwrap
@@ -198,8 +206,8 @@ def _run_ros1_noetic_bridge(args: argparse.Namespace) -> None:
 def _parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Standalone FAST-LIO2 -> UDP bridge for Unitree G1_edu_u2.")
     p.add_argument("--ros_version", choices=["auto", "ros1", "ros2"], default="auto")
-    p.add_argument("--odom_frame", choices=["imu", "lidar"], default="lidar",
-                   help="Odometry origin. Use imu for upstream FAST-LIO body odometry.")
+    p.add_argument("--odom_frame", choices=["imu", "lidar"], default="imu",
+                   help="Odometry origin. Upstream FAST-LIO publishes IMU body odometry (state_point.pos).")
     p.add_argument("--odom_topic", type=str, default="/Odometry")
     p.add_argument("--udp_host", type=str, default="127.0.0.1")
     p.add_argument("--udp_port", type=int, default=28510)

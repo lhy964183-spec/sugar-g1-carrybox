@@ -97,6 +97,12 @@ def main() -> None:
         help="Directory containing exported tracker_510d.onnx, tracker_meta.json, generator_*.onnx, generator_norm_cfg.npz.",
     )
     parser.add_argument(
+        "--onboard-camera",
+        choices=["gemini335", "d435i"],
+        default="gemini335",
+        help="Head depth camera for --sim2real-onboard (default: gemini335 calibrated 35-deg 640x480; d435i for legacy 47.6-deg 424x240).",
+    )
+    parser.add_argument(
         "--sensor-view",
         action="store_true",
         help="Show live D435i sensor HUD window in interactive mode and PiP overlay in recorded MP4 (auto-enabled for --sim2real-onboard).",
@@ -160,7 +166,7 @@ def main() -> None:
     if args.ref_dir:
         resolved.reference_dir = Path(args.ref_dir).expanduser().resolve()
     elif resolved.reference_dir is None and resolved.kind in ("refiner", "tracker", "generator"):
-        for ds_name in ("CarryBoxUnified_v6", "CarryBoxUnified"):
+        for ds_name in ("CarryBoxUnified_v7", "CarryBoxUnified_v6", "CarryBoxUnified"):
             default_ds = _REPO_ROOT / "data" / ds_name
             if default_ds.is_dir():
                 resolved.reference_dir = default_ds
@@ -311,6 +317,7 @@ def main() -> None:
             export_rollout_dir=args.export_rollout_dir,
             sim2real_onboard=args.sim2real_onboard,
             onboard_export_dir=args.onboard_export_dir,
+            onboard_camera=args.onboard_camera,
             sensor_view=(True if args.sensor_view else (False if args.no_sensor_view else None)),
         )
         rep = run_mujoco_verification(resolved, cfg)
@@ -329,6 +336,7 @@ def main() -> None:
             s2r = rep["sim2real_onboard_stats"]
             print(
                 f"[MuJoCoVerify:{st}:sim2real_onboard] export={s2r['export_dir']} | "
+                f"camera={s2r.get('camera', 'd435i')} | "
                 f"init_vision={s2r['init_vision_valid']} | depth_valid={s2r['depth_valid_detections']}/{s2r['depth_render_frames']} | "
                 f"fsm={s2r['fsm_state_counts']} | safety={s2r['safety_mode_counts']} (fault={s2r['safety_fault_latched']}:{s2r['safety_fault_reason']}) | "
                 f"async={s2r.get('async_planner')} gen_ms={s2r.get('mean_gen_infer_ms')} "

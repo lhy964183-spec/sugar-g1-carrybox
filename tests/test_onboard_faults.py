@@ -296,6 +296,153 @@ class SensorFaults(unittest.TestCase):
                 "ros__parameters"
             ]
             self.assertEqual(params["preprocess"]["blind"], 0.65)
+            self.assertEqual(params["preprocess"]["timestamp_unit"], 3)
+            self.assertEqual(params["preprocess"]["scan_rate"], 10)
+            self.assertFalse(params["pcd_save"]["pcd_save_en"])
+        with patch.object(sys, "argv", ["fastlio_udp_bridge.py"]):
+            self.assertEqual(lio._parse_args().odom_frame, "imu")
+
+    def test_remote_l2_b_and_motor_fault_decode(self):
+        raw_l2b = bytes([0x55, 0x51, 0x20, 0x02]) + bytes(36)
+        self.assertEqual(app.decode_remote_mask(raw_l2b) & app.REMOTE_L2_B_MASK, app.REMOTE_L2_B_MASK)
+        self.assertEqual(app.decode_remote_mask(bytes([0x00, 0x00, 0x20, 0x02])), -1)
+        motors = [SimpleNamespace(motorstate=0) for _ in range(29)]
+        motors[4].motorstate = 0x400
+        self.assertEqual(app.extract_motor_fault_indices(motors, 29), [4])
+
+    def test_userctrl_7110_standby_before_switch_and_passive_restore(self):
+        events = []
+
+        class FakeSub:
+            def __init__(self, topic, msg_type):
+                self.topic = topic
+
+            def Init(self, cb, depth):
+                events.append(("sub", self.topic))
+
+        class FakePub:
+            def __init__(self, topic, msg_type):
+                self.topic = topic
+
+            def Init(self):
+                events.append(("pub_init", self.topic))
+
+            def Write(self, cmd):
+                events.append(("pub_write", float(cmd.motor_cmd[0].kp)))
+                return True
+
+        class FakeLoco:
+            def SetTimeout(self, t):
+                pass
+
+            def Init(self):
+                events.append(("loco_init",))
+
+            def _Call(self, api_id, body):
+                events.append(("loco_call", int(api_id)))
+                if api_id == 7001:
+                    return (0, '{"data":1000}')
+                return (0, "{}")
+
+            def SwitchToInternalCtrl(self, mode):
+                events.append(("switch_passive",))
+                return 0
+
+        fake_cmd = lambda: SimpleNamespace(
+            mode_pr=0,
+            mode_machine=5,
+            crc=0,
+            motor_cmd=[SimpleNamespace(mode=0, q=0.0, dq=0.0, kp=0.0, kd=0.0, tau=0.0) for _ in range(29)],
+        )
+        fake_crc = lambda: SimpleNamespace(Crc=lambda _c: 0)
+        fake_mods = {
+            "unitree_sdk2py.comm.motion_switcher.motion_switcher_client": SimpleNamespace(MotionSwitcherClient=Mock),
+            "unitree_sdk2py.core.channel": SimpleNamespace(ChannelPublisher=FakePub, ChannelSubscriber=FakeSub),
+            "unitree_sdk2py.idl.default": SimpleNamespace(unitree_hg_msg_dds__LowCmd_=fake_cmd),
+            "unitree_sdk2py.idl.unitree_hg.msg.dds_": SimpleNamespace(LowCmd_=object),
+            "unitree_sdk2py.utils.crc": SimpleNamespace(CRC=fake_crc),
+            "unitree_sdk2py.g1.loco.g1_loco_client": SimpleNamespace(LocoClient=FakeLoco),
+            "unitree_sdk2py.g1.loco.g1_loco_api": SimpleNamespace(InternalFsmMode=SimpleNamespace(PASSIVE=1)),
+        }
+        bridge = app.UnitreeG1LowLevelBridge(dry_run=False, lowcmd_protocol="userctrl_7110", tx_hz=100.0)
+        bridge._lowstate_connected = True
+        with patch.dict(sys.modules, fake_mods):
+            bridge.activate_lowcmd(release_motion_switcher=True)
+            try:
+                pub_write_idx = next(i for i, e in enumerate(events) if e[0] == "pub_write")
+                call_7110_idx = next(i for i, e in enumerate(events) if e == ("loco_call", 7110))
+                self.assertLess(pub_write_idx, call_7110_idx, "Standby damping must stream BEFORE API 7110")
+                self.assertEqual(events[pub_write_idx][1], 0.0)
+            finally:
+                bridge.enter_damping_and_hold(0.01)
+                bridge.stop()
+        self.assertIn(("switch_passive",), events)
+
+    def test_gemini335_calibration_snapshot_and_pack_lf(self):
+        import base64
+        import cv2
+        import math
+        from scripts.sim2real import depth_box_perception as dbp
+        from scripts.sim2real import kinematics_np as knp
+        from scripts.sim2real import pack_g1_runner as pgr
+
+        T = knp.T_TORSO_GEMINI335_COLOR
+        R = T[:3, :3]
+        np.testing.assert_allclose(R.T @ R, np.eye(3), atol=1e-6)
+        self.assertAlmostEqual(float(np.linalg.det(R)), 1.0, places=6)
+        np.testing.assert_allclose(T[:3, 3], [0.101633, 0.0, 0.402900], atol=1e-6)
+
+        intr = dbp.DepthIntrinsics.for_gemini335(640, 480, aligned_to_color=True)
+        self.assertAlmostEqual(intr.fx, 459.826782, places=5)
+        self.assertAlmostEqual(intr.cy, 239.922607, places=5)
+        with self.assertRaises(ValueError):
+            dbp.DepthIntrinsics.for_gemini335(424, 240)
+
+        # Undistort table sanity check
+        m1, m2 = dbp.build_undistort_maps(intr, knp.GEMINI335_COLOR_DIST_COEFFS)
+        rgb = np.full((480, 640, 3), 128, dtype=np.uint8)
+        self.assertEqual(dbp.undistort_rgb(rgb, m1, m2).shape, (480, 640, 3))
+
+        # Decode service snapshot payload (16-bit PNG depth in mm + JPEG RGB)
+        dep_mm = np.full((480, 640), 750, dtype=np.uint16)
+        ok_p, enc_p = cv2.imencode(".png", dep_mm)
+        ok_j, enc_j = cv2.imencode(".jpg", rgb)
+        self.assertTrue(ok_p and ok_j)
+        payload = {
+            "head_depth_png": base64.b64encode(enc_p.tobytes()).decode("ascii"),
+            "head_color_jpg": base64.b64encode(enc_j.tobytes()).decode("ascii"),
+            "head_stamp_sec": 123.45,
+        }
+        dep_m, rgb_out, stamp = app.decode_service_snapshot(payload, depth_scale_m=0.001)
+        self.assertEqual(dep_m.shape, (480, 640))
+        np.testing.assert_allclose(dep_m[10, 10], 0.75, atol=1e-4)
+        self.assertEqual(rgb_out.shape, (480, 640, 3))
+        self.assertAlmostEqual(stamp, 123.45, places=6)
+
+        # Ground-plane extrinsic check with Gemini 335 calibrated matrix
+        kin = knp.G1NumpyKinematics().compute_state(Q)
+        T_t_c = knp.build_camera_optical_to_torso("gemini335")
+        vs, us = np.meshgrid(np.arange(480, dtype=np.float64), np.arange(640, dtype=np.float64), indexing="ij")
+        rays_c = np.stack([(us - intr.cx) / intr.fx, (vs - intr.cy) / intr.fy, np.ones_like(us)], axis=-1)
+        rays_gt = rays_c @ (kin.R_g_torso @ T_t_c[:3, :3]).T
+        cam_gt = kin.R_g_torso @ T_t_c[:3, 3]
+        dz = rays_gt[..., 2]
+        valid = dz < -1e-3
+        d_raw = np.where(valid, (kin.z_floor_in_g_torso - cam_gt[2]) / np.where(valid, dz, -1.0), 0.0)
+        syn_dep = np.where(valid & (d_raw >= 0.45) & (d_raw <= 2.1), d_raw, 0.0)
+        rep = dbp.calibrate_d435_from_ground_plane(syn_dep, intr, kin, T_t_c)
+        self.assertTrue(rep.valid)
+        self.assertLess(rep.tilt_error_deg, 0.1)
+        self.assertLess(abs(rep.height_error_m), 0.01)
+
+        # Verify LF-only .sha256 sidecar writer pattern
+        with tempfile.TemporaryDirectory() as td:
+            out_tar = Path(td) / "test_bundle.tar.gz"
+            pgr.build_runner_tarball(out_tar)
+            sha_bytes = out_tar.with_name(out_tar.name + ".sha256").read_bytes()
+            self.assertNotIn(b"\r", sha_bytes)
+            self.assertTrue(sha_bytes.endswith(b"  test_bundle.tar.gz\n"))
+            self.assertGreater(math.isfinite(out_tar.stat().st_size), 0)
 
 
 class PlannerTests(unittest.TestCase):

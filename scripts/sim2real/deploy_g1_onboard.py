@@ -8,6 +8,7 @@ latches faults and attempts damping. A successful SDK write is not a device ACK.
 from __future__ import annotations
 
 import argparse
+import base64
 from concurrent.futures import ThreadPoolExecutor
 import copy
 import json
@@ -15,9 +16,12 @@ import math
 from pathlib import Path
 import socket
 import sys
+import tempfile
 import threading
 import time
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Sequence, Tuple
+import urllib.request
+import xml.etree.ElementTree as ET
 
 import numpy as np
 import yaml
@@ -31,7 +35,9 @@ from scripts.sim2real.depth_box_perception import (  # noqa: E402
     DepthBoxEstimator,
     DepthIntrinsics,
     Mid360WorldMapper,
+    build_undistort_maps,
     calibrate_d435_from_ground_plane,
+    undistort_rgb,
 )
 from scripts.sim2real.fastlio_udp_bridge import unpack_lio_udp_packet  # noqa: E402
 from scripts.sim2real.generator_numpy_runtime import (  # noqa: E402
@@ -41,12 +47,17 @@ from scripts.sim2real.generator_numpy_runtime import (  # noqa: E402
 )
 from scripts.sim2real.kinematics_np import (  # noqa: E402
     G1_29DOF_SDK_JOINT_NAMES,
+    GEMINI335_COLOR_DIST_COEFFS,
+    GEMINI335_DEPTH_SCALE_M,
+    GEMINI335_USB_VID_PID,
     G1NumpyKinematics,
     OnboardKinematicsState,
+    build_camera_optical_to_torso,
     build_d435_optical_to_torso,
     build_joint_permutation,
     quat_to_rotmat_np,
     rotmat_to_quat_np,
+    sugar_rot6d_from_rotmat_np,
 )
 from scripts.sim2real.policy_runtime import (  # noqa: E402
     AsyncPlanner,
@@ -159,11 +170,82 @@ def wait_for_initial_lio_packet(lio_sock: socket.socket, timeout_sec: float = 3.
 
 
 # -----------------------------------------------------------------------------
-# Asynchronous D435i Native Depth + Pure-Depth 3D Box Perception Thread (30Hz)
+# Asynchronous Head RGB-D (Orbbec Gemini 335 Direct/Service or D435i) Thread (30Hz)
 # -----------------------------------------------------------------------------
 
+def decode_service_snapshot(
+    payload: dict[str, Any],
+    depth_scale_m: float = GEMINI335_DEPTH_SCALE_M,
+) -> tuple[np.ndarray, np.ndarray | None, float | None]:
+    """Decode a JSON snapshot from `g1_onboard_server.py` `/cameras/snapshot` into `(depth_m, rgb_uint8, stamp)`."""
+    import cv2
+
+    if not isinstance(payload, dict):
+        raise ValueError("Expected JSON dict from camera service snapshot")
+
+    def _b64_bytes(val: Any) -> bytes:
+        if isinstance(val, (bytes, bytearray)):
+            return bytes(val)
+        if not isinstance(val, str):
+            raise ValueError(f"Expected base64 string image field, got {type(val).__name__}")
+        raw_s = val.split(",", 1)[1] if val.startswith("data:") and "," in val else val
+        return base64.b64decode(raw_s)
+
+    dep_val = None
+    for k in ("head_depth_png", "depth_png", "head_depth_mm_png", "head_depth"):
+        if payload.get(k) is not None:
+            dep_val = payload[k]
+            break
+    if dep_val is None and isinstance(payload.get("head"), dict):
+        for k in ("depth_png", "depth_mm_png", "depth"):
+            if payload["head"].get(k) is not None:
+                dep_val = payload["head"][k]
+                break
+    if dep_val is None:
+        raise KeyError("Missing aligned 16-bit depth PNG field in camera service snapshot")
+
+    dep_buf = np.frombuffer(_b64_bytes(dep_val), dtype=np.uint8)
+    dep_raw = cv2.imdecode(dep_buf, cv2.IMREAD_UNCHANGED)
+    if dep_raw is None or dep_raw.ndim != 2:
+        raise ValueError("Failed to decode 16-bit depth PNG from camera service snapshot")
+    dep_m = dep_raw.astype(np.float32) * float(depth_scale_m)
+
+    rgb_val = None
+    for k in ("head_color_jpg", "head_rgb_jpg", "head_jpg", "color_jpg", "head_color"):
+        if payload.get(k) is not None:
+            rgb_val = payload[k]
+            break
+    if rgb_val is None and isinstance(payload.get("head"), dict):
+        for k in ("color_jpg", "rgb_jpg", "jpg", "color"):
+            if payload["head"].get(k) is not None:
+                rgb_val = payload["head"][k]
+                break
+    rgb = None
+    if rgb_val is not None:
+        rgb_buf = np.frombuffer(_b64_bytes(rgb_val), dtype=np.uint8)
+        bgr = cv2.imdecode(rgb_buf, cv2.IMREAD_COLOR)
+        if bgr is None:
+            raise ValueError("Failed to decode RGB JPEG from camera service snapshot")
+        rgb = np.ascontiguousarray(bgr[:, :, ::-1])
+
+    stamp = None
+    for k in ("head_stamp_sec", "stamp_sec", "timestamp_sec", "head_timestamp_sec"):
+        if payload.get(k) is not None:
+            val_f = float(payload[k])
+            if math.isfinite(val_f):
+                stamp = val_f
+                break
+    return dep_m, rgb, stamp
+
+
 class RealSenseDepthThread:
-    """Non-blocking 30Hz native depth capture AND background `DepthBoxEstimator.detect()` worker."""
+    """Non-blocking 30Hz native RGB-D capture & background `DepthBoxEstimator.detect()` worker.
+
+    Supports:
+    - `camera_type="d435i"`: Intel RealSense D435i (`pyrealsense2`)
+    - `camera_type="gemini335"`: Orbbec Gemini 335 (`source="service"` reusing `g1_onboard_server.py`
+      `/cameras/snapshot`, or `source="direct"` using `pyorbbecsdk` V4L2 + D2C `AlignFilter` + `cv2.remap`)
+    """
 
     def __init__(
         self,
@@ -175,11 +257,37 @@ class RealSenseDepthThread:
         carton_masks: CartonMasks | None = None,
         pickup_xy: np.ndarray | None = None,
         box_spec: dict | None = None,
+        camera_type: str = "d435i",
+        camera_source: str = "auto",
+        serial_number: str | None = None,
+        service_url: str = "http://127.0.0.1:8765/cameras/snapshot",
+        intrinsics: DepthIntrinsics | None = None,
+        color_dist_coeffs: Sequence[float] | None = None,
+        depth_scale_m: float = GEMINI335_DEPTH_SCALE_M,
+        snapshot_fetcher: Any = None,
     ) -> None:
         self.width = int(width)
         self.height = int(height)
         self.fps = int(fps)
-        self.intr = DepthIntrinsics.from_fovy(self.width, self.height, fovy_deg=float(fovy_deg))
+        self.camera_type = str(camera_type).strip().lower()
+        self.camera_source = str(camera_source).strip().lower()
+        self.serial_number = str(serial_number).strip() if serial_number else None
+        self.service_url = str(service_url)
+        self.depth_scale_m = float(depth_scale_m)
+        self._snapshot_fetcher = snapshot_fetcher
+        if intrinsics is not None:
+            self.intr = intrinsics
+        elif self.camera_type in ("gemini335", "orbbec", "orbbec_gemini335"):
+            self.intr = DepthIntrinsics.for_gemini335(self.width, self.height, aligned_to_color=True)
+        else:
+            self.intr = DepthIntrinsics.from_fovy(self.width, self.height, fovy_deg=float(fovy_deg))
+        if color_dist_coeffs is not None:
+            self.color_dist_coeffs = np.asarray(color_dist_coeffs, dtype=np.float64).reshape(-1)
+        elif self.camera_type in ("gemini335", "orbbec", "orbbec_gemini335"):
+            self.color_dist_coeffs = GEMINI335_COLOR_DIST_COEFFS.copy()
+        else:
+            self.color_dist_coeffs = None
+        self.active_backend = ""
         self.lens_offset_in_link = (0.0, 0.0, 0.0)
         self.box_estimator = box_estimator
         self.carton_masks = carton_masks
@@ -280,11 +388,189 @@ class RealSenseDepthThread:
             self._frame_ready.set()
         return det
 
+    def _fetch_service_snapshot(self, timeout_sec: float = 1.0) -> dict[str, Any]:
+        if self._snapshot_fetcher is not None:
+            return self._snapshot_fetcher(timeout_sec)
+        with urllib.request.urlopen(self.service_url, timeout=float(timeout_sec)) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    def _service_is_alive(self) -> bool:
+        try:
+            self._fetch_service_snapshot(timeout_sec=0.4)
+            return True
+        except Exception:
+            return False
+
     def start(self) -> None:
+        if self.camera_type in ("gemini335", "orbbec", "orbbec_gemini335"):
+            src = self.camera_source
+            if src == "auto":
+                src = "service" if self._service_is_alive() else "direct"
+            if src == "service":
+                self._start_gemini335_service()
+            elif src == "direct":
+                self._start_gemini335_direct()
+            else:
+                raise ValueError(f"Unsupported camera_source '{self.camera_source}'; expected auto, direct, or service")
+        else:
+            self._start_realsense()
+
+    def _start_gemini335_service(self) -> None:
+        self.active_backend = "gemini335_service"
+        period_s = 1.0 / max(1.0, float(self.fps))
+
+        def _loop() -> None:
+            last_stamp = None
+            try:
+                while not self._stop_evt.is_set():
+                    t0 = time.monotonic()
+                    payload = self._fetch_service_snapshot(timeout_sec=1.5 if not self._frame_ready.is_set() else 0.5)
+                    received = time.monotonic()
+                    dep_m, rgb, stamp = decode_service_snapshot(payload, depth_scale_m=self.depth_scale_m)
+                    if stamp is not None and last_stamp is not None and stamp <= last_stamp:
+                        rem = period_s - (time.monotonic() - t0)
+                        if rem > 0.0:
+                            self._stop_evt.wait(rem)
+                        continue
+                    if stamp is not None:
+                        last_stamp = stamp
+                    if self.carton_masks is not None and not self._acquired.is_set():
+                        self.process_frame_once(dep_m, rgb, received)
+                    else:
+                        self.process_frame_once(dep_m, None, received)
+                    rem = period_s - (time.monotonic() - t0)
+                    if rem > 0.0:
+                        self._stop_evt.wait(rem)
+            except Exception as exc:
+                self.error = f"camera_service({type(exc).__name__}: {exc})"
+
+        self._thread = threading.Thread(target=_loop, name="gemini335_service_perception", daemon=True)
+        self._thread.start()
+        if not self._frame_ready.wait(timeout=3.0):
+            self.stop()
+            raise RuntimeError(self.error or "Gemini 335 service did not deliver a snapshot")
+
+    def _start_gemini335_direct(self) -> None:
+        import cv2
+        import pyorbbecsdk as ob  # type: ignore
+
+        self.active_backend = "gemini335_direct"
+        # Use V4L2 via temporary OrbbecSDKConfig.xml without modifying the installed SDK.
+        sdk_cfg = Path(ob.__file__).with_name("OrbbecSDKConfig.xml")
+        ctx_tmp_path: Path | None = None
+        if sdk_cfg.is_file():
+            tree = ET.parse(str(sdk_cfg))
+            root = tree.getroot()
+            for key, val in (("LinuxUVCBackend", "V4L2"), ("AutoResetDevice", "false")):
+                nodes = root.findall(".//" + key)
+                for node in nodes:
+                    node.text = val
+            with tempfile.NamedTemporaryFile(mode="wb", suffix=".xml", delete=False) as tf:
+                tree.write(tf, encoding="utf-8", xml_declaration=True)
+                ctx_tmp_path = Path(tf.name)
+            ctx = ob.Context(str(ctx_tmp_path))
+        else:
+            ctx = ob.Context()
+
+        if ctx_tmp_path is not None:
+            try:
+                ctx_tmp_path.unlink()
+            except OSError:
+                pass
+
+        dev_list = ctx.query_devices()
+        matches = []
+        vid_want, pid_want = GEMINI335_USB_VID_PID
+        for idx in range(int(dev_list.get_count())):
+            dev = dev_list.get_device_by_index(idx)
+            info = dev.get_device_info()
+            sn = str(info.get_serial_number())
+            if self.serial_number is not None:
+                if sn == self.serial_number:
+                    matches.append(dev)
+            elif int(info.get_vid()) == vid_want and int(info.get_pid()) == pid_want:
+                matches.append(dev)
+        if len(matches) != 1:
+            raise RuntimeError(
+                f"Expected exactly 1 Orbbec Gemini 335 (sn={self.serial_number or 'any'}, vid:pid=2bc5:0800), found {len(matches)}"
+            )
+
+        pipe = ob.Pipeline(matches[0])
+        cfg = ob.Config()
+        c_profiles = pipe.get_stream_profile_list(ob.OBSensorType.COLOR_SENSOR)
+        d_profiles = pipe.get_stream_profile_list(ob.OBSensorType.DEPTH_SENSOR)
+        c_prof = c_profiles.get_video_stream_profile(self.width, self.height, ob.OBFormat.YUYV, self.fps)
+        d_prof = d_profiles.get_video_stream_profile(self.width, self.height, ob.OBFormat.Y16, self.fps)
+        if c_prof is None or d_prof is None:
+            raise RuntimeError(
+                f"Missing Gemini 335 YUYV/Y16 profile for {self.width}x{self.height} @ {self.fps}fps"
+            )
+        cfg.enable_stream(c_prof)
+        cfg.enable_stream(d_prof)
+        pipe.enable_frame_sync()
+        align_filter = ob.AlignFilter(ob.OBStreamType.COLOR_STREAM)
+        dist_maps = (
+            build_undistort_maps(self.intr, self.color_dist_coeffs)
+            if self.color_dist_coeffs is not None
+            else None
+        )
+        pipe.start(cfg)
+
+        def _loop() -> None:
+            last_depth_idx = -1
+            try:
+                while not self._stop_evt.is_set():
+                    wait_ms = 200 if self._frame_ready.is_set() else 2000
+                    frames = pipe.wait_for_frames(wait_ms)
+                    if frames is None:
+                        continue
+                    received = time.monotonic()
+                    d_frame = frames.get_depth_frame()
+                    c_frame = frames.get_color_frame()
+                    if d_frame is None or c_frame is None:
+                        continue
+                    d_idx = int(d_frame.get_index())
+                    if d_idx <= last_depth_idx:
+                        continue
+                    last_depth_idx = d_idx
+                    aligned = align_filter.process(frames)
+                    if aligned is None:
+                        continue
+                    al_fs = aligned.as_frame_set()
+                    al_d = al_fs.get_depth_frame()
+                    if al_d is None:
+                        continue
+                    dep_raw = np.frombuffer(al_d.get_data(), dtype=np.uint16).reshape(
+                        int(al_d.get_height()), int(al_d.get_width())
+                    )
+                    dep_m = dep_raw.astype(np.float32) * self.depth_scale_m
+                    rgb = None
+                    if self.carton_masks is not None and not self._acquired.is_set():
+                        yuyv = np.frombuffer(c_frame.get_data(), dtype=np.uint8).reshape(
+                            int(c_frame.get_height()), int(c_frame.get_width()), 2
+                        )
+                        rgb_raw = cv2.cvtColor(yuyv, cv2.COLOR_YUV2RGB_YUYV)
+                        rgb = undistort_rgb(rgb_raw, dist_maps[0], dist_maps[1]) if dist_maps is not None else rgb_raw
+                    self.process_frame_once(dep_m, rgb, received)
+            except Exception as exc:
+                self.error = f"gemini335_worker({type(exc).__name__}: {exc})"
+            finally:
+                pipe.stop()
+
+        self._thread = threading.Thread(target=_loop, name="gemini335_box_perception", daemon=True)
+        self._thread.start()
+        if not self._frame_ready.wait(timeout=3.0):
+            self.stop()
+            raise RuntimeError(self.error or "Gemini 335 direct stream did not deliver a frame")
+
+    def _start_realsense(self) -> None:
         import pyrealsense2 as rs  # type: ignore
 
+        self.active_backend = "d435i_realsense"
         pipe = rs.pipeline()
         cfg = rs.config()
+        if self.serial_number:
+            cfg.enable_device(self.serial_number)
         cfg.enable_stream(rs.stream.depth, self.width, self.height, rs.format.z16, self.fps)
         if self.carton_masks is not None:
             cfg.enable_stream(rs.stream.color, 640, 480, rs.format.rgb8, self.fps)
@@ -384,6 +670,69 @@ class RealSenseDepthThread:
 
 
 RealSenseBoxPerceptionThread = RealSenseDepthThread
+Gemini335DepthThread = RealSenseDepthThread
+OnboardRGBDThread = RealSenseDepthThread
+
+
+REMOTE_L2_B_MASK = 0x0220  # Unitree wireless remote L2 (bit 5) + B (bit 9) hardware estop
+
+
+def decode_remote_mask(wireless_remote: Any) -> int:
+    """Decode Unitree G1 `wireless_remote` key bitmask (`0x55 0x51` header); return `-1` if absent/invalid."""
+    try:
+        r = wireless_remote
+        if r is not None and len(r) >= 4 and int(r[0]) == 0x55 and int(r[1]) == 0x51:
+            return int(r[2]) | (int(r[3]) << 8)
+    except (TypeError, ValueError, IndexError):
+        return -1
+    return -1
+
+
+def extract_motor_fault_indices(motor_states: Any, num_motors: int = 29) -> list[int]:
+    """Return SDK motor indices reporting a non-zero `motorstate` fault flag."""
+    faults: list[int] = []
+    for i in range(int(num_motors)):
+        ms = int(getattr(motor_states[i], "motorstate", 0) or 0)
+        if ms != 0:
+            faults.append(i)
+    return faults
+
+
+def _query_loco_fsm_id(loco: Any) -> int | None:
+    """Best-effort query of G1 internal FSM ID via `LocoClient.GetFsmId (API 7001)`."""
+    if hasattr(loco, "GetFsmId"):
+        try:
+            res = loco.GetFsmId()
+            if isinstance(res, tuple) and len(res) >= 2 and res[0] == 0:
+                return int(res[1])
+        except Exception:
+            pass
+    try:
+        res = loco._Call(7001, "{}")
+        if isinstance(res, tuple) and len(res) >= 2 and res[0] == 0 and res[1]:
+            payload = json.loads(res[1]) if isinstance(res[1], str) else res[1]
+            if isinstance(payload, dict) and payload.get("data") is not None:
+                return int(payload["data"])
+    except Exception:
+        pass
+    return None
+
+
+def _switch_internal_passive(loco: Any) -> int:
+    """Request `LocoClient` return to internal PASSIVE damping (`API 7111`)."""
+    try:
+        from unitree_sdk2py.g1.loco.g1_loco_api import InternalFsmMode  # type: ignore
+
+        if hasattr(loco, "SwitchToInternalCtrl"):
+            res = loco.SwitchToInternalCtrl(InternalFsmMode.PASSIVE)
+            return int(res[0] if isinstance(res, tuple) else res)
+    except Exception:
+        pass
+    try:
+        res = loco._Call(7111, '{"data": 1}')
+        return int(res[0] if isinstance(res, tuple) else res)
+    except Exception:
+        return -1
 
 
 def camera_fault(camera: RealSenseDepthThread, now: float, timeout: float) -> str:
@@ -436,6 +785,9 @@ def probe_ctrl_mode(network_interface: str = "eth0", dry_run: bool = False) -> d
         mode_m = sdk.mode_machine
         native_name = "<dry_run>"
         native_code = 0
+        fsm_id: int | None = None
+        lowcmd_rx = 0
+        user_lowcmd_rx = 0
         if not dry_run:
             try:
                 from unitree_sdk2py.comm.motion_switcher.motion_switcher_client import MotionSwitcherClient  # type: ignore
@@ -448,6 +800,26 @@ def probe_ctrl_mode(network_interface: str = "eth0", dry_run: bool = False) -> d
             except Exception as exc:
                 native_code = -1
                 native_name = f"<CheckMode error: {type(exc).__name__}: {exc}>"
+            try:
+                from unitree_sdk2py.core.channel import ChannelSubscriber  # type: ignore
+                from unitree_sdk2py.g1.loco.g1_loco_client import LocoClient  # type: ignore
+                from unitree_sdk2py.idl.unitree_hg.msg.dds_ import LowCmd_  # type: ignore
+
+                loco = LocoClient()
+                loco.SetTimeout(2.0)
+                loco.Init()
+                fsm_id = _query_loco_fsm_id(loco)
+                cnt = {"lowcmd": 0, "user_lowcmd": 0}
+                sub_lc = ChannelSubscriber("rt/lowcmd", LowCmd_)
+                sub_lc.Init(lambda _m: cnt.__setitem__("lowcmd", cnt["lowcmd"] + 1), 10)
+                sub_ulc = ChannelSubscriber("rt/user_lowcmd", LowCmd_)
+                sub_ulc.Init(lambda _m: cnt.__setitem__("user_lowcmd", cnt["user_lowcmd"] + 1), 10)
+                time.sleep(0.25)
+                lowcmd_rx = int(cnt["lowcmd"])
+                user_lowcmd_rx = int(cnt["user_lowcmd"])
+            except Exception:
+                pass
+        rec_proto = "userctrl_7110" if (native_name == "ai" or lowcmd_rx > 0) else "classic_rt_lowcmd"
         return {
             "interface": network_interface,
             "lowstate_ok": bool(np.isfinite(q_sdk).all()),
@@ -455,6 +827,10 @@ def probe_ctrl_mode(network_interface: str = "eth0", dry_run: bool = False) -> d
             "mode_machine": int(mode_m),
             "motion_switcher_code": int(native_code),
             "motion_switcher_mode": native_name,
+            "fsm_id": fsm_id,
+            "rt_lowcmd_rx": lowcmd_rx,
+            "rt_user_lowcmd_rx": user_lowcmd_rx,
+            "recommended_protocol": rec_proto,
             "supported_protocols": ["classic_rt_lowcmd", "userctrl_7110"],
         }
     finally:
@@ -487,11 +863,12 @@ class UnitreeG1LowLevelBridge:
 
         self._lock = threading.Lock()
         self._tx_hw_lock = threading.Lock()
-        self._q_sdk = (
+        self._default_q_sdk = (
             np.zeros(29, dtype=np.float64)
             if default_q_sdk is None
             else np.asarray(default_q_sdk, dtype=np.float64).reshape(29).copy()
         )
+        self._q_sdk = self._default_q_sdk.copy()
         self._qd_sdk = np.zeros(29, dtype=np.float64)
         self._quat_wxyz = np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float64)
         self._gyro = np.zeros(3, dtype=np.float64)
@@ -510,12 +887,19 @@ class UnitreeG1LowLevelBridge:
         self._lowstate_connected = False
         self._lowcmd_active = False
         self._cmd_armed = False
+        self._standby_damping = False
         self._damping_latched = False
         self._watchdog_tripped = False
         self.fault_reason = ""
         self.write_failures = 0
         self.last_success_sec = 0.0
         self._first_command_sec = 0.0
+        self._userctrl_engaged = False
+        self._loco_client: Any = None
+        self._fsm_stop_evt = threading.Event()
+        self._fsm_thread: threading.Thread | None = None
+        self._last_fsm_id: int | None = None
+        self._passive_restore_sent = False
         if (not np.isfinite(self._kd_nominal_sdk).all() or
                 not np.isfinite([tx_hz, cmd_watchdog_timeout_sec, self._damping_kd_scale]).all()):
             raise ValueError("Invalid damping metadata")
@@ -562,9 +946,15 @@ class UnitreeG1LowLevelBridge:
                 gyro = np.asarray(msg.imu_state.gyroscope, dtype=np.float64).copy()
                 mode_m = int(msg.mode_machine)
                 validate_lowstate(q, qd, raw_quat, gyro)
+                remote_mask = decode_remote_mask(getattr(msg, "wireless_remote", None))
+                motor_faults = extract_motor_fault_indices(msg.motor_state, 29)
             except (IndexError, TypeError, AttributeError, ValueError, OverflowError):
                 self._latch_fault("invalid_lowstate")
                 return  # Keep the last finite sample for damping.
+            if remote_mask >= 0 and (remote_mask & REMOTE_L2_B_MASK) == REMOTE_L2_B_MASK:
+                self._latch_fault("remote_l2_b_estop")
+            elif motor_faults:
+                self._latch_fault(f"motor_hw_fault({motor_faults[:4]})")
             quat = quat_normalize_np(raw_quat)
             with self._lock:
                 self._q_sdk = q
@@ -585,51 +975,16 @@ class UnitreeG1LowLevelBridge:
             time.sleep(0.01)
         raise TimeoutError(f"No `rt/lowstate` received on '{self.network_interface}' within 2.0 s.")
 
-    def activate_lowcmd(self, release_motion_switcher: bool = False) -> None:
-        """Verify/release `MotionSwitcher`, initialize `rt/lowcmd` publisher, and launch 250Hz TX watchdog thread."""
-        if self._lowcmd_active:
-            return
-        if not self._lowstate_connected:
-            self.connect_lowstate()
+    def _try_switch_internal_passive(self) -> int:
+        if self.dry_run or not self._userctrl_engaged or self._loco_client is None:
+            return 0
+        with self._lock:
+            if self._passive_restore_sent:
+                return 0
+            self._passive_restore_sent = True
+        return _switch_internal_passive(self._loco_client)
 
-        if self.fault_reason:
-            raise RuntimeError(self.fault_reason)
-        if not self.dry_run:
-            from unitree_sdk2py.comm.motion_switcher.motion_switcher_client import MotionSwitcherClient  # type: ignore
-            from unitree_sdk2py.core.channel import ChannelPublisher  # type: ignore
-            from unitree_sdk2py.idl.default import unitree_hg_msg_dds__LowCmd_  # type: ignore
-            from unitree_sdk2py.idl.unitree_hg.msg.dds_ import LowCmd_  # type: ignore
-            from unitree_sdk2py.utils.crc import CRC  # type: ignore
-
-            if self.lowcmd_protocol == "userctrl_7110":
-                if not release_motion_switcher:
-                    raise RuntimeError(
-                        "lowcmd_protocol=userctrl_7110 requires `--release_motion_switcher` to invoke LocoClient API 7110"
-                    )
-                from unitree_sdk2py.g1.loco.g1_loco_client import LocoClient  # type: ignore
-
-                loco = LocoClient()
-                loco.SetTimeout(3.0)
-                loco.Init()
-                code = loco._Call(7110, "{}")
-                if isinstance(code, tuple):
-                    code = code[0]
-                if code != 0:
-                    raise RuntimeError(f"LocoClient SwitchToUserCtrl (API 7110) failed with code {code}")
-                topic_name = "rt/user_lowcmd"
-            else:
-                msc = MotionSwitcherClient()
-                msc.SetTimeout(3.0)
-                msc.Init()
-                require_idle_controller(msc, release_motion_switcher)
-                topic_name = "rt/lowcmd"
-
-            self._crc_fn = CRC().Crc
-            self._sdk_cmd = unitree_hg_msg_dds__LowCmd_()
-            self._sdk_cmd.mode_pr = 0
-            self._sdk_pub = ChannelPublisher(topic_name, LowCmd_)
-            self._sdk_pub.Init()
-
+    def _start_tx_worker(self) -> None:
         self._lowcmd_active = True
         self._tx_stop_evt.clear()
         tx_dt = 1.0 / self.tx_hz
@@ -648,6 +1003,121 @@ class UnitreeG1LowLevelBridge:
         self._tx_thread = threading.Thread(target=_tx_loop, name="g1_lowcmd_250hz_tx", daemon=True)
         self._tx_thread.start()
 
+    def _start_fsm_monitor(self) -> None:
+        if self.dry_run or self._loco_client is None:
+            return
+        self._fsm_stop_evt.clear()
+
+        def _poll_fsm() -> None:
+            while not self._fsm_stop_evt.is_set():
+                fid = _query_loco_fsm_id(self._loco_client)
+                if fid is not None:
+                    with self._lock:
+                        self._last_fsm_id = fid
+                    if fid != 1000:
+                        self._latch_fault(f"control_revoked_fsm({fid})")
+                        break
+                self._fsm_stop_evt.wait(0.20)
+
+        self._fsm_thread = threading.Thread(target=_poll_fsm, name="g1_fsm_1000_monitor", daemon=True)
+        self._fsm_thread.start()
+
+    def activate_lowcmd(self, release_motion_switcher: bool = False) -> None:
+        """Verify/release controller, stream standby damping first on `userctrl_7110`, and start 250Hz TX."""
+        if self._lowcmd_active:
+            return
+        if not self._lowstate_connected:
+            self.connect_lowstate()
+
+        if self.fault_reason:
+            raise RuntimeError(self.fault_reason)
+        if not self.dry_run:
+            from unitree_sdk2py.comm.motion_switcher.motion_switcher_client import MotionSwitcherClient  # type: ignore
+            from unitree_sdk2py.core.channel import ChannelPublisher, ChannelSubscriber  # type: ignore
+            from unitree_sdk2py.idl.default import unitree_hg_msg_dds__LowCmd_  # type: ignore
+            from unitree_sdk2py.idl.unitree_hg.msg.dds_ import LowCmd_  # type: ignore
+            from unitree_sdk2py.utils.crc import CRC  # type: ignore
+
+            if self.lowcmd_protocol == "userctrl_7110":
+                if not release_motion_switcher:
+                    raise RuntimeError(
+                        "lowcmd_protocol=userctrl_7110 requires `--release_motion_switcher` to invoke LocoClient API 7110"
+                    )
+                from unitree_sdk2py.g1.loco.g1_loco_client import LocoClient  # type: ignore
+
+                # Abort if another controller is already publishing on rt/user_lowcmd
+                ext_rx = {"n": 0}
+                sub_sniff = ChannelSubscriber("rt/user_lowcmd", LowCmd_)
+                sub_sniff.Init(lambda _m: ext_rx.__setitem__("n", ext_rx["n"] + 1), 10)
+                time.sleep(0.15)
+                if ext_rx["n"] > 0:
+                    raise RuntimeError(
+                        f"Refusing userctrl_7110: detected {ext_rx['n']} existing frames on rt/user_lowcmd"
+                    )
+
+                self._crc_fn = CRC().Crc
+                self._sdk_cmd = unitree_hg_msg_dds__LowCmd_()
+                self._sdk_cmd.mode_pr = 0
+                self._sdk_pub = ChannelPublisher("rt/user_lowcmd", LowCmd_)
+                self._sdk_pub.Init()
+
+                # Pre-stream pure damping frames BEFORE calling API 7110 (matches G1 user_ctrl_runner.py)
+                with self._lock:
+                    self._standby_damping = True
+                    self._cmd_armed = True
+                    self._last_cmd_refresh_sec = time.monotonic()
+                    self._passive_restore_sent = False
+                self._start_tx_worker()
+                time.sleep(0.06)
+
+                loco = LocoClient()
+                loco.SetTimeout(3.0)
+                loco.Init()
+                self._loco_client = loco
+                code = loco._Call(7110, "{}")
+                if isinstance(code, tuple):
+                    code = code[0]
+                if code != 0:
+                    self._latch_fault(f"api_7110_failed({code})")
+                    self.stop()
+                    raise RuntimeError(f"LocoClient SwitchToUserCtrl (API 7110) failed with code {code}")
+                self._userctrl_engaged = True
+
+                # Confirm transition into FSM 1000 before releasing standby damping
+                deadline = time.monotonic() + 2.0
+                fsm_now = None
+                while time.monotonic() < deadline:
+                    fsm_now = _query_loco_fsm_id(loco)
+                    if fsm_now == 1000:
+                        break
+                    time.sleep(0.05)
+                if fsm_now != 1000:
+                    self._try_switch_internal_passive()
+                    self._latch_fault(f"fsm_1000_not_confirmed({fsm_now})")
+                    self.stop()
+                    raise RuntimeError(
+                        f"LocoClient API 7110 did not confirm FSM 1000 within 2.0s (last FSM={fsm_now})"
+                    )
+                with self._lock:
+                    self._last_fsm_id = 1000
+                    self._standby_damping = False
+                    self._cmd_armed = False
+                    self._last_cmd_refresh_sec = time.monotonic()
+                self._start_fsm_monitor()
+                return
+
+            msc = MotionSwitcherClient()
+            msc.SetTimeout(3.0)
+            msc.Init()
+            require_idle_controller(msc, release_motion_switcher)
+            self._crc_fn = CRC().Crc
+            self._sdk_cmd = unitree_hg_msg_dds__LowCmd_()
+            self._sdk_cmd.mode_pr = 0
+            self._sdk_pub = ChannelPublisher("rt/lowcmd", LowCmd_)
+            self._sdk_pub.Init()
+
+        self._start_tx_worker()
+
     def start(self, release_motion_switcher: bool = False, read_only: bool = False) -> None:
         self.connect_lowstate()
         if not read_only:
@@ -659,8 +1129,10 @@ class UnitreeG1LowLevelBridge:
                 if not self._cmd_armed:
                     return
                 now = time.monotonic()
-                is_stale = (now - self._last_cmd_refresh_sec) > self.cmd_watchdog_timeout_sec
-                if self._damping_latched or is_stale:
+                is_stale = (not self._standby_damping) and (
+                    (now - self._last_cmd_refresh_sec) > self.cmd_watchdog_timeout_sec
+                )
+                if self._standby_damping or self._damping_latched or is_stale:
                     if is_stale and not self._damping_latched:
                         self._watchdog_tripped = True
                         self._damping_latched = True
@@ -681,8 +1153,11 @@ class UnitreeG1LowLevelBridge:
                         self._qd_sdk = self._qd_sdk * 0.85
                     else:
                         alpha = min(0.35, 10.0 / self.tx_hz)
-                        self._qd_sdk = (q_out - self._q_sdk) * 10.0
-                        self._q_sdk = self._q_sdk + alpha * (q_out - self._q_sdk)
+                        # Keep synthetic no-gravity plant bounded around nominal stand so offline
+                        # pipeline checks do not falsely wind up into pelvis_collapse_fk.
+                        q_sim = self._q_sdk + alpha * (q_out - self._q_sdk)
+                        self._q_sdk = np.clip(q_sim, self._default_q_sdk - 0.15, self._default_q_sdk + 0.15)
+                        self._qd_sdk = np.clip((self._q_sdk - q_out) * -2.0, -4.0, 4.0)
 
             if not all(np.isfinite(v).all() for v in (q_out, kp_out, kd_out)):
                 self._latch_fault("nonfinite_tx")
@@ -782,13 +1257,19 @@ class UnitreeG1LowLevelBridge:
                 self._latch_fault(f"damping_tx_exception({type(exc).__name__})")
             if idx + 1 < n_frames and duration_sec > 0.0:
                 time.sleep(tx_dt)
+        self._try_switch_internal_passive()
         return self.damping_packet_count - start_damping_cnt
 
     def stop(self) -> None:
+        self._fsm_stop_evt.set()
+        if self._fsm_thread is not None:
+            self._fsm_thread.join(timeout=0.5)
+            self._fsm_thread = None
         self._tx_stop_evt.set()
         if self._tx_thread is not None:
             self._tx_thread.join(timeout=0.5)
             self._tx_thread = None
+        self._try_switch_internal_passive()
 
 
 # -----------------------------------------------------------------------------
@@ -1041,6 +1522,19 @@ def _parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--pickup_xy", type=float, nargs=2, metavar=("X", "Y"),
                    help="Optional pickup center in initial gravity-aligned torso frame (m), radius 0.10 m")
     p.add_argument("--check_box", action="store_true", help="Read-only YOLOE and depth check, no LowCmd")
+    p.add_argument(
+        "--camera",
+        choices=["auto", "gemini335", "d435i"],
+        default="auto",
+        help="Override `sensors.active_camera` (`gemini335` or `d435i`).",
+    )
+    p.add_argument(
+        "--camera_source",
+        choices=["auto", "direct", "service"],
+        default="auto",
+        help="For Gemini 335: `service` reuses `g1_onboard_server.py`, `direct` uses pyorbbecsdk V4L2.",
+    )
+    p.add_argument("--camera_serial", type=str, default=None, help="Optional camera serial number filter.")
     p.add_argument("--calib_d435_rpy_deg", type=float, nargs=3, default=None)
     p.add_argument("--calib_d435_xyz_m", type=float, nargs=3, default=None)
     p.add_argument("--lio_udp_port", type=int, default=None)
@@ -1066,7 +1560,13 @@ def main(argv=None) -> dict | None:
     hw_cfg = cfg_yaml.get("hardware", {})
     box_cfg = cfg_yaml.get("box_spec", {})
     sens_cfg = cfg_yaml.get("sensors", {})
-    d435_cfg = sens_cfg.get("d435i_depth", {})
+    active_cam_raw = str(args.camera if args.camera != "auto" else sens_cfg.get("active_camera", "d435i")).strip().lower()
+    if active_cam_raw in ("gemini335", "orbbec", "orbbec_gemini335"):
+        camera_type = "gemini335"
+        cam_cfg = sens_cfg.get("gemini335", {})
+    else:
+        camera_type = "d435i"
+        cam_cfg = sens_cfg.get("d435i_depth", {})
     lio_cfg = sens_cfg.get("mid360_fastlio2", {})
     fsm_cfg = cfg_yaml.get("fusion_fsm", {})
     rt_yaml = cfg_yaml.get("runtime", {})
@@ -1079,17 +1579,18 @@ def main(argv=None) -> dict | None:
     )
     if args.probe_ctrl:
         rep_probe = probe_ctrl_mode(net_if, dry_run=args.dry_run)
-        print(json.dumps(rep_probe, indent=2))
+        if argv is None:
+            print(json.dumps(rep_probe, indent=2))
         return rep_probe
     calib_rpy_deg = (
         args.calib_d435_rpy_deg
         if args.calib_d435_rpy_deg is not None
-        else d435_cfg.get("calib_delta_rpy_deg", [0.0, 0.0, 0.0])
+        else cam_cfg.get("calib_delta_rpy_deg", [0.0, 0.0, 0.0])
     )
     calib_xyz_m = (
         args.calib_d435_xyz_m
         if args.calib_d435_xyz_m is not None
-        else d435_cfg.get("calib_delta_xyz_m", [0.0, 0.0, 0.0])
+        else cam_cfg.get("calib_delta_xyz_m", [0.0, 0.0, 0.0])
     )
     lio_udp_host = str(lio_cfg.get("udp_host", "127.0.0.1"))
     lio_udp_port = int(args.lio_udp_port if args.lio_udp_port is not None else lio_cfg.get("udp_port", 28510))
@@ -1120,20 +1621,38 @@ def main(argv=None) -> dict | None:
     box_dims = tuple(float(v) for v in box_cfg.get("dimensions_xyz_m", [0.34, 0.30, 0.28]))
     kin_engine = G1NumpyKinematics(box_center_from_palm_mid=box_cfg.get(
         "box_center_from_palm_mid_m", [0.1054, 0.0, 0.0962]))
-    T_torso_opt = build_d435_optical_to_torso(
+    T_torso_opt = build_camera_optical_to_torso(
+        camera_type=camera_type,
         calib_rpy_rad=tuple(math.radians(float(v)) for v in calib_rpy_deg),
         calib_xyz_m=tuple(float(v) for v in calib_xyz_m),
     )
-    box_estimator = DepthBoxEstimator(box_dims_xyz=box_dims, T_torso_from_opt=T_torso_opt)
+    cam_stride = int(cam_cfg.get("stride", 3 if camera_type == "gemini335" else 2))
+    box_estimator = DepthBoxEstimator(box_dims_xyz=box_dims, T_torso_from_opt=T_torso_opt, stride=cam_stride)
+
+    cam_source = str(args.camera_source if args.camera_source != "auto" else cam_cfg.get("source", "auto"))
+    cam_serial = args.camera_serial if args.camera_serial is not None else cam_cfg.get("serial_number")
+    cam_service_url = str(cam_cfg.get("service_url", "http://127.0.0.1:8765/cameras/snapshot"))
+    cam_depth_scale = float(cam_cfg.get("depth_scale_m", GEMINI335_DEPTH_SCALE_M))
+    cam_dist_coeffs = cam_cfg.get("color_dist_coeffs", None)
 
     def make_camera() -> RealSenseDepthThread:
+        default_w = 640 if camera_type == "gemini335" else 424
+        default_h = 480 if camera_type == "gemini335" else 240
         return RealSenseDepthThread(
-            width=int(d435_cfg.get("width", 424)),
-            height=int(d435_cfg.get("height", 240)),
-            fps=int(d435_cfg.get("fps", 30)),
-            fovy_deg=float(d435_cfg.get("native_fov_deg", [87.0, 58.0])[1]),
+            width=int(cam_cfg.get("width", default_w)),
+            height=int(cam_cfg.get("height", default_h)),
+            fps=int(cam_cfg.get("fps", 30)),
+            fovy_deg=float(cam_cfg.get("native_fov_deg", [87.0, 58.0])[1]),
             box_estimator=None if args.check_ground_calib else box_estimator,
-            carton_masks=masks, pickup_xy=pickup_xy, box_spec=box_cfg,
+            carton_masks=masks,
+            pickup_xy=pickup_xy,
+            box_spec=box_cfg,
+            camera_type=camera_type,
+            camera_source=cam_source,
+            serial_number=cam_serial,
+            service_url=cam_service_url,
+            color_dist_coeffs=cam_dist_coeffs,
+            depth_scale_m=cam_depth_scale,
         )
 
     # Both checks use LowState only, without loading policies or activating LowCmd.
@@ -1158,9 +1677,10 @@ def main(argv=None) -> dict | None:
                 raise RuntimeError(error)
             _, dep = cam_ro.read_latest()
             if dep is None:
-                raise RuntimeError("No depth frame received from D435i.")
+                raise RuntimeError(f"No depth frame received from {camera_type}.")
             rep = calibrate_d435_from_ground_plane(dep, cam_ro.intr, kin0, T_torso_opt)
-            print(json.dumps(rep.__dict__, indent=2))
+            if argv is None:
+                print(json.dumps(rep.__dict__, indent=2))
             if not (rep.valid and rep.tilt_error_deg < 1.0 and abs(rep.height_error_m) < 0.015):
                 raise RuntimeError("Ground calibration outside project limits")
             return rep.__dict__
@@ -1437,11 +1957,13 @@ def main(argv=None) -> dict | None:
             elif args.dry_run:
                 has_new_cam = True
                 if has_new_cam or last_det is None:
+                    _R_tg = kin_st.R_g_torso.T
+                    _pos_gt_dry = np.array([0.60, 0.0, kin_st.z_floor_in_g_torso + box_rest_z], dtype=np.float64)
                     last_det = BoxDetectionResult(
                         valid=True,
-                        obj_pos_b=np.array([0.60, 0.0, kin_st.z_floor_in_g_torso + box_rest_z], dtype=np.float64),
-                        obj_quat_b=np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float64),
-                        obj_ori_6d=np.array([1.0, 0.0, 0.0, 1.0, 0.0, 0.0], dtype=np.float64),
+                        obj_pos_b=_R_tg @ _pos_gt_dry,
+                        obj_quat_b=rotmat_to_quat_np(_R_tg),
+                        obj_ori_6d=sugar_rot6d_from_rotmat_np(_R_tg),
                         confidence=0.95,
                         num_cluster_points=120,
                         mode="top_rect",

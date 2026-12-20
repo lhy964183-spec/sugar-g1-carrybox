@@ -52,6 +52,16 @@ def _d435_camera_mjcf_attrs() -> dict[str, str]:
     }
 
 
+def _gemini335_camera_mjcf_attrs() -> dict[str, str]:
+    """Return `<camera name='gemini335_color'/>` MJCF attributes matching `mujoco_gemini335_camera_pose_in_torso()`."""
+    return {
+        "name": "gemini335_color",
+        "pos": "0.101633 0.000000 0.402900",
+        "xyaxes": "0.000000 -1.000000 0.000000 0.5735761644 0.000000 0.8191522347",
+        "fovy": "55.101427",
+    }
+
+
 def _resolve_box_mujoco_friction(box_spec: BoxSpec) -> tuple[float, float, float]:
     """Resolve 3-tuple MuJoCo friction `(sliding, torsional, rolling)` from `BoxSpec`."""
     mj_f = getattr(box_spec, "mujoco_friction", None)
@@ -310,8 +320,11 @@ def _compose_official_g1_scene_xml(
                 # collision-only STL meshes in group="3" (physics unchanged; avoids z-fighting shimmer).
                 if mname and mname in vis_meshes and g_el.attrib.get("group", "0") == "0":
                     g_el.attrib["group"] = "3"
-            if b_el.attrib.get("name") == "torso_link" and b_el.find("./camera[@name='d435_depth']") is None:
-                ET.SubElement(b_el, "camera", _d435_camera_mjcf_attrs())
+            if b_el.attrib.get("name") == "torso_link":
+                if b_el.find("./camera[@name='d435_depth']") is None:
+                    ET.SubElement(b_el, "camera", _d435_camera_mjcf_attrs())
+                if b_el.find("./camera[@name='gemini335_color']") is None:
+                    ET.SubElement(b_el, "camera", _gemini335_camera_mjcf_attrs())
         for j_el in pelvis_el.iter("joint"):
             jname = j_el.attrib.get("name", "")
             if jname in arm_by_name:
@@ -704,7 +717,7 @@ def build_carrybox_mjcf_xml(
       </body>
       <body name="waist_yaw_link"><joint name="waist_yaw_joint" axis="0 0 1" range="-2.618 2.618" armature="{arm[12]:.5f}"/><inertial pos="0 0 0.02" mass="0.214" diaginertia="0.0002 0.0002 0.0002"/>
         <body name="waist_roll_link" pos="-0.0039635 0.0 0.044"><joint name="waist_roll_joint" axis="1 0 0" range="-0.52 0.52" armature="{arm[13]:.5f}"/><inertial pos="0 0 0" mass="0.086" diaginertia="0.0001 0.0001 0.0001"/>
-          <body name="torso_link"><joint name="waist_pitch_joint" axis="0 1 0" range="-0.52 0.52" armature="{arm[14]:.5f}"/><inertial pos="0 0 0.18" mass="7.818" diaginertia="0.12 0.11 0.03"/><camera name="d435_depth" pos="{_d435_camera_mjcf_attrs()['pos']}" xyaxes="{_d435_camera_mjcf_attrs()['xyaxes']}" fovy="58"/><geom type="box" pos="0 0 0.18" size="0.085 0.115 0.16" material="robot_body_mat"/><geom type="sphere" pos="0.01 0 0.42" size="0.075" material="robot_dark_mat"/>
+          <body name="torso_link"><joint name="waist_pitch_joint" axis="0 1 0" range="-0.52 0.52" armature="{arm[14]:.5f}"/><inertial pos="0 0 0.18" mass="7.818" diaginertia="0.12 0.11 0.03"/><camera name="d435_depth" pos="{_d435_camera_mjcf_attrs()['pos']}" xyaxes="{_d435_camera_mjcf_attrs()['xyaxes']}" fovy="58"/><camera name="gemini335_color" pos="{_gemini335_camera_mjcf_attrs()['pos']}" xyaxes="{_gemini335_camera_mjcf_attrs()['xyaxes']}" fovy="{_gemini335_camera_mjcf_attrs()['fovy']}"/><geom type="box" pos="0 0 0.18" size="0.085 0.115 0.16" material="robot_body_mat"/><geom type="sphere" pos="0.01 0 0.42" size="0.075" material="robot_dark_mat"/>
             <body name="left_shoulder_pitch_link" pos="0.0039563 0.10022 0.24778"><joint name="left_shoulder_pitch_joint" axis="0 1 0" range="-3.0892 2.6704" armature="{arm[15]:.5f}"/><inertial pos="0 0.03 0" mass="0.718" diaginertia="0.0005 0.0005 0.0004"/>
               <body name="left_shoulder_roll_link" pos="0.0 0.038 -0.013831"><joint name="left_shoulder_roll_joint" axis="1 0 0" range="-1.5882 2.2515" armature="{arm[16]:.5f}"/><inertial pos="0 0 -0.06" mass="0.643" diaginertia="0.0007 0.0006 0.0004"/><geom type="capsule" fromto="0 0 0 0 0 -0.17" size="0.03" material="robot_body_mat"/>
                 <body name="left_shoulder_yaw_link" pos="0.0 0.00624 -0.1032"><joint name="left_shoulder_yaw_joint" axis="0 0 1" range="-2.618 2.618" armature="{arm[17]:.5f}"/><inertial pos="0 0 -0.07" mass="0.734" diaginertia="0.001 0.001 0.0004"/>

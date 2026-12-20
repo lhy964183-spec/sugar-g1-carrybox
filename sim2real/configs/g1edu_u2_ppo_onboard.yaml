@@ -1,20 +1,20 @@
-# Unitree G1_edu_u2 (29-DoF + 170g Official Rubber Hand) Onboard Config — CarryBox v6 (PPO / BCPPO)
-# Corresponds to carrybox-v6 PPO Sim2Real plan & `docs/G1_REAL_STEPS.md`.
+# Unitree G1_edu_u2 / G1_edu_u8 (29-DoF + 170g Official Rubber Hand) Onboard Config — CarryBox v6 (PPO / BCPPO)
+# Updated after 2026-12-20 live Orin NX gap audit (`docs/G1_SIM2REAL_GAP_TEST_REPORT.md`) & Gemini 335 calibration.
 
 release_baseline:
   tag: "carrybox-v6-ppo-sim2real"
-  tracker_ckpt: "logs/ppo/8679315/stage2_tracker/model_5000.pt"
-  generator_ckpt: "logs/ppo/8679315/stage3_generator/epoch_checkpoints/epoch=250.ckpt"
+  tracker_ckpt: "logs/ppo/23e0fc1/stage2_tracker/model_9999.pt"
+  generator_ckpt: "logs/ppo/23e0fc1/stage3_generator/epoch_checkpoints/epoch=500.ckpt"
   export_dir: "sim2real/exports/v6.0_onboard"
   opset_version: 16
-  ddim_steps: 8                                        # Default 8-step DDIM (~39.5ms on Orin NX TRT FP16; set 16 for legacy cadence)
+  ddim_steps: 8                                        # Default 8-step DDIM (~51.6ms max on Orin NX TRT FP16; set 16 for legacy cadence)
 
 hardware:
-  robot_model: "G1_edu_u2"
-  end_effector: "rubber_hand"                          # 170 g/hand passive rubber palm (matches URDF & sim)
-  pc2_board: "Jetson Orin NX 16GB"                     # Ubuntu 20.04.6, CUDA 11.4, TensorRT 8.5.2, Python 3.8.10
+  robot_model: "G1_edu_u8"
+  end_effector: "rubber_hand"                          # 170 g/hand passive rubber palm (matches URDF & sim; swap off Revo2 before control)
+  pc2_board: "Jetson Orin NX 16GB"                     # Ubuntu 20.04.6, CUDA 11.4, TensorRT 8.5.2, Python 3.8.10 (`~/fusion-venv`)
   eth_interface: "eth0"                                # PC2: 192.168.123.164, PC1: 192.168.123.161, Mid-360: 192.168.123.120
-  lowcmd_protocol: "classic_rt_lowcmd"                 # "classic_rt_lowcmd" (MotionSwitcher + rt/lowcmd) | "userctrl_7110" (LocoClient 7110 + rt/user_lowcmd)
+  lowcmd_protocol: "userctrl_7110"                     # Matches live G1 `ai` mode (FSM 4 -> 1000 via API 7110, standby damping first); override with classic_rt_lowcmd if idle
 
 box_spec:
   dimensions_xyz_m: [0.34, 0.30, 0.28]
@@ -22,30 +22,67 @@ box_spec:
   first_test_mass_range_kg: [0.40, 0.75]
   rest_center_z_m: 0.14
   box_center_from_palm_mid_m: [0.1054, 0.0, 0.0962]    # Calibrated 0.34x0.30x0.28m rubber-palm V-cradle offset
-  recommended_pickup_xy_m: [0.62, 0.0]                 # Keeps carton front edge safely inside D435i RGB FOV (X_min ~ 0.52m)
+  recommended_pickup_xy_m: [0.62, 0.0]                 # Keeps carton front edge safely inside head camera RGB FOV
   safe_initial_workspace:
     x_range_m: [0.50, 1.20]
     y_range_m: [-0.35, 0.35]
     initial_yaw_deg: 0.0
 
 sensors:
+  active_camera: "gemini335"                           # "gemini335" (G1 EDU U8 head camera) | "d435i" (legacy/MuJoCo sim camera)
+  gemini335:
+    mode: "d2c_aligned_color_grid"                     # AlignFilter(COLOR_STREAM) -> pinhole color intrinsics, D=0
+    source: "auto"                                     # "auto" (service if alive else direct V4L2) | "service" | "direct"
+    service_url: "http://127.0.0.1:8765/cameras/snapshot"
+    usb_vid_pid: "2bc5:0800"                           # Select by serial_number when multiple Orbbec devices exist
+    serial_number: null
+    firmware: "1.4.60"
+    width: 640
+    height: 480
+    fps: 30
+    stride: 3                                          # Keeps 640x480 DepthBoxEstimator well inside <12ms Orin NX budget
+    depth_scale_m: 0.001                               # Measured 1 mm/unit, 0 invalid
+    color_intrinsics_by_res:
+      "848x480": [459.826782, 460.041077, 425.798218, 239.922607]
+      "640x480": [459.826782, 460.041077, 321.798218, 239.922607]
+    raw_depth_intrinsics_by_res:
+      "848x480": [411.457367, 411.457367, 423.006256, 239.337524]
+      "640x480": [372.640625, 372.640625, 319.100006, 239.000000]
+    color_dist_model: "BROWN_CONRADY_K6"
+    color_dist_coeffs: [0.0072851521, -0.0446232632, -0.0004978505, 0.0000502205, 0.0301347096, 0.0, 0.0, 0.0]
+    depth_to_color_R:
+      - [0.999992490, 0.000836696, -0.003780913]
+      - [-0.000841403, 0.999998868, -0.001243481]
+      - [0.003779868, 0.001246653, 0.999992073]
+    depth_to_color_t_mm: [-14.053206, 0.026480, -1.867472]
+    T_torso_color:                                     # Optical (+X right, +Y down, +Z fwd) -> torso_link (+X fwd, +Y left, +Z up), 35-deg tilt
+      - [0.0, -0.5735761644, 0.8191522347, 0.101633]
+      - [-1.0, 0.0, 0.0, 0.0]
+      - [0.0, -0.8191522347, -0.5735761644, 0.402900]
+      - [0.0, 0.0, 0.0, 1.0]
+    calib_delta_rpy_deg: [0.0, 0.0, 0.0]               # Optional residual correction after `bash run_real.sh ground`
+    calib_delta_xyz_m: [0.0, 0.0, 0.0]
   d435i_depth:
     mode: "pure_depth_top_rect_with_lshape_fallback"
     width: 424
     height: 240
     fps: 30
-    native_fov_deg: [87.0, 58.0]
+    stride: 2
+    native_fov_deg: [87.0, 58.0]                       # Measured 2026-12-20 D435i sn=263422073071: fx=211.98 fy=211.98 cx=211.44 cy=118.64
     urdf_pos_in_torso_m: [0.05762, 0.01753, 0.42987]
     urdf_rpy_in_torso_rad: [0.0, 0.83078, 0.0]
     calib_delta_rpy_deg: [0.0, 0.0, 0.0]               # Left-multiplied in horizontal torso frame; fill after `bash run_real.sh ground`
     calib_delta_xyz_m: [0.0, 0.0, 0.0]
   mid360_fastlio2:
     default_ip: "192.168.123.120"
+    host_destination_ip: "192.168.123.164"             # PC2 (reconfigure Mid-360 if still pointing at PC1 192.168.123.161)
     physical_upside_down_roll_pi: true
     urdf_pos_in_torso_m: [0.00028, 0.00003, 0.41618]
     urdf_rpy_in_torso_rad: [0.0, 0.04014, 0.0]
     livox_imu_extrinsic_T_m: [-0.011, -0.02329, 0.04412]
     extrinsic_est_en: false
+    timestamp_unit: 3                                  # 3=NS (matches G1 FAST_LIO preprocess.h)
+    odom_frame: "imu"                                  # Matches G1 FAST_LIO laserMapping.cpp state_point.pos
     blind_radius_m: 0.65
     udp_host: "127.0.0.1"
     udp_port: 28510

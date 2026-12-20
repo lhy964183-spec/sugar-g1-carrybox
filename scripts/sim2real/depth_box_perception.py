@@ -30,6 +30,9 @@ from scipy.spatial import cKDTree
 from scipy.spatial.distance import cdist
 
 from .kinematics_np import (
+    GEMINI335_COLOR_DIST_COEFFS,
+    GEMINI335_COLOR_INTRINSICS,
+    GEMINI335_RAW_DEPTH_INTRINSICS,
     LIVOX_MID360_EXT_T_IMU,
     OnboardKinematicsState,
     T_TORSO_MID360_LINK,
@@ -68,6 +71,46 @@ class DepthIntrinsics:
         cx = 0.5 * (float(width) - 1.0)
         cy = 0.5 * (float(height) - 1.0)
         return cls(width=int(width), height=int(height), fx=fx, fy=fy, cx=cx, cy=cy)
+
+    @classmethod
+    def for_gemini335(
+        cls,
+        width: int = 640,
+        height: int = 480,
+        aligned_to_color: bool = True,
+    ) -> "DepthIntrinsics":
+        """Return factory-calibrated Orbbec Gemini 335 intrinsics for G1 EDU U8."""
+        key = (int(width), int(height))
+        table = GEMINI335_COLOR_INTRINSICS if aligned_to_color else GEMINI335_RAW_DEPTH_INTRINSICS
+        if key not in table:
+            raise ValueError(
+                f"Unsupported Gemini 335 resolution {key}; expected one of {sorted(table.keys())}"
+            )
+        fx, fy, cx, cy = table[key]
+        return cls(width=key[0], height=key[1], fx=float(fx), fy=float(fy), cx=float(cx), cy=float(cy))
+
+
+def build_undistort_maps(
+    intr: DepthIntrinsics,
+    dist_coeffs: Sequence[float] = GEMINI335_COLOR_DIST_COEFFS,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Precompute `cv2.remap` lookup tables to undistort raw RGB onto the pinhole D2C pixel grid."""
+    K = np.array(
+        [
+            [float(intr.fx), 0.0, float(intr.cx)],
+            [0.0, float(intr.fy), float(intr.cy)],
+            [0.0, 0.0, 1.0],
+        ],
+        dtype=np.float64,
+    )
+    D = np.asarray(dist_coeffs, dtype=np.float64).reshape(-1)
+    map1, map2 = cv2.initUndistortRectifyMap(K, D, None, K, (int(intr.width), int(intr.height)), cv2.CV_16SC2)
+    return map1, map2
+
+
+def undistort_rgb(rgb: np.ndarray, map1: np.ndarray, map2: np.ndarray) -> np.ndarray:
+    """Undistort an RGB image using precomputed `build_undistort_maps` tables."""
+    return cv2.remap(rgb, map1, map2, interpolation=cv2.INTER_LINEAR)
 
 
 def deproject_depth_to_optical_points(
@@ -137,7 +180,8 @@ def calibrate_d435_from_ground_plane(
 ) -> GroundCalibrationReport:
     """Compare RANSAC ground plane from raw depth against 500Hz `pelvis IMU + leg/waist FK` floor prediction."""
     T_t_opt = build_d435_optical_to_torso() if T_torso_from_opt is None else T_torso_from_opt
-    pts_opt = deproject_depth_to_optical_points(depth_m, intr, stride=3, min_depth_m=0.35, max_depth_m=2.20)
+    stride_g = 3 if depth_m.shape[1] <= 480 else max(3, int(round(depth_m.shape[1] / 140.0)))
+    pts_opt = deproject_depth_to_optical_points(depth_m, intr, stride=stride_g, min_depth_m=0.35, max_depth_m=2.20)
     if pts_opt.shape[0] < 100:
         return GroundCalibrationReport(False, 0, 0.0, kin.z_floor_in_g_torso, 0.0, 999.0, 0.0, 0.0)
 
@@ -203,6 +247,9 @@ def calibrate_d435_from_ground_plane(
         suggested_delta_pitch_rad=d_pitch,
         suggested_calib_delta_rpy_deg=(round(math.degrees(d_roll), 3), round(math.degrees(d_pitch), 3), 0.0),
     )
+
+
+calibrate_camera_from_ground_plane = calibrate_d435_from_ground_plane
 
 
 # -----------------------------------------------------------------------------

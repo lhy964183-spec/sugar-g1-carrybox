@@ -25,6 +25,14 @@ def collect_host_warnings():
             warnings.append("videohub_pc4 is running and may split D435i /dev/video nodes (ISS-03); stop it before vision.")
     except OSError:
         pass
+    try:
+        ps_srv = subprocess.run(["pgrep", "-af", "g1_onboard_server"], capture_output=True, text=True, timeout=2)
+        if ps_srv.returncode == 0 and ps_srv.stdout.strip():
+            warnings.append(
+                "g1_onboard_server.py is running (~160% CPU); Gemini 335 should use service mode or stop server before real control."
+            )
+    except OSError:
+        pass
     gov_path = Path("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor")
     if gov_path.is_file():
         gov = gov_path.read_text(encoding="utf-8", errors="ignore").strip()
@@ -46,9 +54,13 @@ def check(out):
         raise SystemExit("check requires Linux aarch64 on the target Orin. For offline use: dry-hanging")
     if sys.version_info < (3, 8):
         raise SystemExit("Python 3.8+ required")
-    for name in ("unitree_sdk2py", "pyrealsense2", "onnxruntime", "tensorrt", "pycuda.driver"):
+    for name in ("unitree_sdk2py", "onnxruntime", "tensorrt", "pycuda.driver"):
         if importlib.util.find_spec(name) is None:
             raise SystemExit(f"Missing {name} in the current environment")
+    has_rs = importlib.util.find_spec("pyrealsense2") is not None
+    has_ob = importlib.util.find_spec("pyorbbecsdk") is not None
+    if not (has_rs or has_ob):
+        raise SystemExit("Missing camera SDK (need pyorbbecsdk for Gemini 335 or pyrealsense2 for D435i)")
     import tensorrt as trt
     if not str(trt.__version__).startswith("8.5."):
         raise SystemExit("Check the board version. This deployment targets TensorRT 8.5.x")
@@ -62,11 +74,16 @@ def check(out):
     if not (EXPORT / "sim_depth.npz").is_file():
         raise SystemExit("Use the deployment bundle with sim_depth.npz in the export directory")
     engines = [EXPORT / (name + "_fp16.engine") for name in ("generator_obs_encoder", "generator_denoiser_step")]
-    if not any(e.exists() for e in engines):
+    if not all(e.is_file() and e.stat().st_size for e in engines):
         subprocess.run(["bash", str(EXPORT / "build_trt85_engines.sh")], check=True)
     if not all(e.is_file() and e.stat().st_size for e in engines):
         raise SystemExit("Incomplete TensorRT build. Rebuild in a fresh bundle.")
-    report = {"tensorrt": str(trt.__version__), "offline_screen_pass": False, "host_warnings": collect_host_warnings()}
+    report = {
+        "tensorrt": str(trt.__version__),
+        "camera_sdks": {"pyorbbecsdk": has_ob, "pyrealsense2": has_rs},
+        "offline_screen_pass": False,
+        "host_warnings": collect_host_warnings(),
+    }
     for w in report["host_warnings"]:
         print("[HOST WARNING]", w)
     try:

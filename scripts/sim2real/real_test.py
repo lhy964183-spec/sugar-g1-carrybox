@@ -44,7 +44,11 @@ def parse(argv):
             p.add_argument("--net_if", default=os.getenv("G1_IFACE"))
         if name in ("vision", "stand-vision", "carry"):
             p.add_argument("--pickup_xy", nargs=2, type=finite, metavar=("X", "Y"))
+        if name in ("ground", "vision", "stand-vision", "carry"):
+            p.add_argument("--camera", choices=["auto", "gemini335", "d435i"], default=None)
+            p.add_argument("--camera_source", choices=["auto", "direct", "service"], default=None)
         if name in LEVELS:
+            p.add_argument("--lowcmd_protocol", choices=["classic_rt_lowcmd", "userctrl_7110"], default=None)
             p.add_argument("--release_motion_switcher", action="store_true",
                            help="Explicitly request release of the native controller")
         if name == "carry":
@@ -68,6 +72,12 @@ def controller(args, log):
     if stage == "probe-ctrl":
         return ["--net_if", args.net_if, "--probe_ctrl"]
     cmd = ["--net_if", args.net_if]
+    if getattr(args, "camera", None):
+        cmd += ["--camera", args.camera]
+    if getattr(args, "camera_source", None):
+        cmd += ["--camera_source", args.camera_source]
+    if getattr(args, "lowcmd_protocol", None):
+        cmd += ["--lowcmd_protocol", args.lowcmd_protocol]
     if stage in ("vision", "stand-vision", "carry"):
         cmd += ["--yoloe", str(YOLO)]
         if args.pickup_xy is not None:

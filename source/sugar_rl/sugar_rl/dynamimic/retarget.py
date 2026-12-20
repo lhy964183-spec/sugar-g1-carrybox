@@ -1279,6 +1279,10 @@ def synthesize_sugar_posed_carrybox_clip(
     carry_height_m: float = 0.72,
     step_cadence_scale: float = 1.0,
     clamp_preload_m: float = 0.0100,
+    n_init_stand: int = 12,
+    n_rest: int = 28,
+    n_stand: int = 42,
+    regime_name: str = "sugar_v6",
     seed: int = 0,
     source_joint_prior: list[float] | None = None,
     extra_metadata: dict[str, Any] | None = None,
@@ -1286,12 +1290,15 @@ def synthesize_sugar_posed_carrybox_clip(
     """Synthesize a 50 Hz 6-stage CarryBoxUnified motion anchored to arbitrary 2D start/target poses.
 
     Uses the full calibrated ``CarryBoxUnified`` carry process (zero-slip C2 walk, ergonomic
-    knee-clearing squat, bilateral ±Y 10.0 mm preload grasp, level lift, C2 steered carry,
+    knee-clearing squat, bilateral ±Y preload grasp, level lift, C2 steered carry,
     soft placement, >=7.5 cm retreat & exact zero-velocity rest) while honoring arbitrary
     ``(robot_start, box_start, box_target)`` world coordinates and headings extracted from SUGAR.
     """
     rng = random.Random(seed)
     preload = max(0.0, float(clamp_preload_m))
+    n_init_stand = max(2, int(n_init_stand))
+    n_rest = max(4, int(n_rest))
+    n_stand = max(20, int(n_stand))
     contact_retreat_thresh = -min(0.001, 0.5 * preload) if preload > 0.0 else 0.0
     dt = CTRL_DT
     z_floor = box_spec.half_extents[2]
@@ -1445,7 +1452,6 @@ def synthesize_sugar_posed_carrybox_clip(
     relaxed_arms[10] = 0.98
 
     # Stage 0: Approach (calm initial stand + omnidirectional walk + planted settle)
-    n_init_stand = 12
     init_lf_pos, init_lf_yaw = _foot_pose_from_center(r0_x, r0_y, init_yaw, +1.0, 0.1185, 0.0, sole_z)
     init_rf_pos, init_rf_yaw = _foot_pose_from_center(r0_x, r0_y, init_yaw, -1.0, 0.1185, 0.0, sole_z)
     init_lf_q = _qfrom_rpy(0.0, 0.0, init_lf_yaw)
@@ -1785,10 +1791,8 @@ def synthesize_sugar_posed_carrybox_clip(
             l_palm_target=lt_placed, r_palm_target=rt_placed, palm_ori_quat=end_box_quat, waist_pitch_prior=wp_squat_end,
         )
 
-    # Stage 5: Symmetric Palm Retreat (>= 7.5 cm), Smooth Stand-Up & >= 0.56 s Zero-Vel Rest
+    # Stage 5: Symmetric Palm Retreat (>= 7.5 cm), Smooth Stand-Up & Calm Zero-Vel Rest
     n_open = 18
-    n_stand = 42
-    n_rest = 28
     for k in range(n_open):
         u_open = _smoothstep((k + 1) / float(n_open))
         retreat = -preload + (0.075 + preload) * u_open
@@ -1840,7 +1844,10 @@ def synthesize_sugar_posed_carrybox_clip(
     )
     T = len(joint_pos_seq)
     meta: dict[str, Any] = {
-        "regime": "sugar_v6",
+        "regime": str(regime_name),
+        "n_init_stand": n_init_stand,
+        "n_rest": n_rest,
+        "n_stand": n_stand,
         "robot_start_xy": [r0_x, r0_y],
         "robot_start_yaw_rad": init_yaw,
         "box_start_xy": [b0_x, b0_y],

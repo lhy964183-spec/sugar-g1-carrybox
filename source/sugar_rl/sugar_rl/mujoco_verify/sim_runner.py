@@ -102,7 +102,8 @@ class MuJoCoVerifyConfig:
     export_rollout_dir: str | None = None  # Export 50 Hz rollout trajectory as a data_* clip for Tracker --ref-dir
     sim2real_onboard: bool = False         # Closed-loop onboard Sim2Real stack (25Hz depth + FSM + ONNXRuntime + PolicyRuntime + SafetyGuard)
     onboard_export_dir: str = "sim2real/exports/v6.0_onboard"
-    sensor_view: bool | None = None        # None = auto-enable live D435i sensor HUD window / MP4 PiP in --sim2real-onboard
+    onboard_camera: str = "gemini335"      # "gemini335" (calibrated 35-deg 640x480) | "d435i" (legacy 47.6-deg 424x240)
+    sensor_view: bool | None = None        # None = auto-enable live head-sensor HUD overlay / MP4 PiP in --sim2real-onboard
 
 
 def compare_cross_engine_parity(
@@ -634,6 +635,7 @@ def run_mujoco_verification(
             G1_29DOF_SDK_JOINT_NAMES,
             G1NumpyKinematics,
             URDF_MID360_POS_TORSO,
+            build_camera_optical_to_torso,
             build_joint_permutation,
             quat_to_rotmat_np,
             rotmat_to_quat_np,
@@ -645,6 +647,7 @@ def run_mujoco_verification(
         from sugar_rl.mujoco_verify.sensor_hud import (
             LiveSensorWindow,
             overlay_sensor_pip_rgb,
+            prepare_viewer_overlay_rgb,
             render_onboard_sensor_hud,
         )
 
@@ -672,9 +675,31 @@ def run_mujoco_verification(
         sdk_to_pol = build_joint_permutation(G1_29DOF_SDK_JOINT_NAMES, pol_names)
         torso_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "torso_link")
         kin_np = G1NumpyKinematics()
-        intr = DepthIntrinsics.from_fovy(width=424, height=240, fovy_deg=58.0)
+        cam_kind_raw = str(getattr(cfg, "onboard_camera", "gemini335")).strip().lower()
+        if cam_kind_raw in ("gemini335", "orbbec", "orbbec_gemini335"):
+            cam_kind = "gemini335"
+            cam_mj_name = "gemini335_color"
+            cam_w, cam_h = 640, 480
+            cam_fovy = 55.10142694502846
+            cam_stride = 3
+            cam_label = "Gemini 335"
+        elif cam_kind_raw in ("d435i", "d435", "realsense"):
+            cam_kind = "d435i"
+            cam_mj_name = "d435_depth"
+            cam_w, cam_h = 424, 240
+            cam_fovy = 58.0
+            cam_stride = 2
+            cam_label = "D435i"
+        else:
+            raise ValueError(f"Unsupported onboard_camera '{cfg.onboard_camera}'; expected 'gemini335' or 'd435i'")
+        T_torso_from_opt = build_camera_optical_to_torso(cam_kind)
+        intr = DepthIntrinsics.from_fovy(width=cam_w, height=cam_h, fovy_deg=cam_fovy)
         box_dims_xyz = tuple(2.0 * float(h) for h in box_spec.half_extents)
-        depth_est = DepthBoxEstimator(box_dims_xyz=box_dims_xyz)
+        depth_est = DepthBoxEstimator(
+            box_dims_xyz=box_dims_xyz,
+            T_torso_from_opt=T_torso_from_opt,
+            stride=cam_stride,
+        )
         fusion_fsm = BoxPoseFusionFSM(box_rest_z_m=float(box_spec.half_extents[2]))
         rt_cfg = RuntimeConfig(
             task_name="CarryBox",
@@ -703,7 +728,7 @@ def run_mujoco_verification(
             soft_lower_sdk=np.asarray(meta["soft_lower"], dtype=np.float64)[pol_to_sdk],
             soft_upper_sdk=np.asarray(meta["soft_upper"], dtype=np.float64)[pol_to_sdk],
         )
-        depth_renderer = mujoco.Renderer(model, height=240, width=424)
+        depth_renderer = mujoco.Renderer(model, height=cam_h, width=cam_w)
         depth_renderer.enable_depth_rendering()
         depth_renderer.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW] = 0
         depth_renderer.scene.flags[mujoco.mjtRndFlag.mjRND_REFLECTION] = 0
@@ -778,7 +803,7 @@ def run_mujoco_verification(
             assert onboard_ctx is not None
             r = onboard_ctx.get("rgb_renderer")
             if r is None:
-                r = mujoco.Renderer(model, height=240, width=424)
+                r = mujoco.Renderer(model, height=cam_h, width=cam_w)
                 r.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW] = 0
                 r.scene.flags[mujoco.mjtRndFlag.mjRND_REFLECTION] = 0
                 r.scene.flags[mujoco.mjtRndFlag.mjRND_SKYBOX] = 0
@@ -836,6 +861,9 @@ def run_mujoco_verification(
 
         onboard_ctx = {
             "export_dir": str(exp_dir),
+            "cam_kind": cam_kind,
+            "cam_mj_name": cam_mj_name,
+            "cam_label": cam_label,
             "meta": meta,
             "kin_np": kin_np,
             "intr": intr,
@@ -858,6 +886,11 @@ def run_mujoco_verification(
             "hud_window_open": False,
             "render_hud_fn": render_onboard_sensor_hud,
             "overlay_pip_fn": overlay_sensor_pip_rgb,
+            "prepare_viewer_overlay_fn": prepare_viewer_overlay_rgb,
+            "hud_embedded": False,
+            "hud_text_set": False,
+            "hud_overlay_err_logged": False,
+            "last_overlay_vp": None,
             "live_sensor_win_cls": LiveSensorWindow,
             "sensor_win": None,
             "last_depth_m": None,
@@ -965,7 +998,7 @@ def run_mujoco_verification(
             )
             T_wt0 = onboard_ctx["read_T_W_torso"]()
             onboard_ctx["depth_renderer"].update_scene(
-                data, camera="d435_depth", scene_option=onboard_ctx["depth_scene_opt"]
+                data, camera=onboard_ctx["cam_mj_name"], scene_option=onboard_ctx["depth_scene_opt"]
             )
             depth0 = onboard_ctx["depth_renderer"].render().astype(np.float64)
             onboard_ctx["last_depth_m"] = depth0
@@ -1260,11 +1293,16 @@ def run_mujoco_verification(
                         f"for {key_dur_steps * CTRL_DT:.2f}s"
                     )
 
-            viewer_ctx = mujoco.viewer.launch_passive(model, data, key_callback=_on_key)
+            viewer_ctx = mujoco.viewer.launch_passive(
+                model, data, key_callback=_on_key, show_left_ui=False, show_right_ui=False
+            )
             if cfg.stage == "generator" and not cfg.record_mp4 and cfg.max_steps <= 0:
                 n_steps = 10**9
             cont_tag = " | Continuous multi-goal playback (no step limit)" if n_steps >= 10**9 else ""
-            print(f"[Playback] Controls: Space = pause/resume | Enter = confirm target & resume | '.' = step 1 frame | R / Backspace = restart{cont_tag}")
+            print(
+                f"[Playback] Controls: Space = pause/resume | Enter = confirm target & resume | '.' = step 1 frame | "
+                f"R / Backspace = restart | Tab / Shift+Tab = toggle side panels{cont_tag}"
+            )
             print(
                 f"[BoxPush] Interactive controls: Arrow keys push box (+X/-X/+Y/-Y, "
                 f"{active_key_push['key_force_n']:.1f}N x {key_dur_steps * CTRL_DT:.2f}s, mode={box_push_mode_state['mode']}) | "
@@ -1283,14 +1321,30 @@ def run_mujoco_verification(
             viewer_ctx.cam.azimuth = 128.0
             viewer_ctx.cam.elevation = -42.0
             if onboard_ctx is not None and onboard_ctx["show_sensor_hud"]:
-                sw = onboard_ctx["live_sensor_win_cls"](title=onboard_ctx["hud_window_name"])
-                if sw.opened:
-                    onboard_ctx["sensor_win"] = sw
+                if hasattr(viewer_ctx, "set_images"):
+                    onboard_ctx["hud_embedded"] = True
                     onboard_ctx["hud_window_open"] = True
-                    print("[SensorHUD] Live sensor window opened (tkinter).")
+                    if hasattr(viewer_ctx, "set_texts"):
+                        try:
+                            viewer_ctx.set_texts((
+                                mujoco.mjtFontScale.mjFONTSCALE_100,
+                                mujoco.mjtGridPos.mjGRID_BOTTOMLEFT,
+                                "G1 Onboard Quad-Sensor | Tab / Shift+Tab: Side UI",
+                                "",
+                            ))
+                            onboard_ctx["hud_text_set"] = True
+                        except Exception as exc:
+                            print(f"[SensorHUD] Warning: set_texts failed ({type(exc).__name__}: {exc}).")
+                    print("[SensorHUD] Embedded 2x2 quad-sensor overlay in MuJoCo viewport (Tab / Shift+Tab toggles side panels).")
                 else:
-                    print(f"[SensorHUD] Warning: could not open live sensor window ({sw.error}).")
-                    sw.close()
+                    sw = onboard_ctx["live_sensor_win_cls"](title=onboard_ctx["hud_window_name"])
+                    if sw.opened:
+                        onboard_ctx["sensor_win"] = sw
+                        onboard_ctx["hud_window_open"] = True
+                        print("[SensorHUD] Live sensor window opened (tkinter).")
+                    else:
+                        print(f"[SensorHUD] Warning: could not open live sensor window ({sw.error}).")
+                        sw.close()
         except Exception:
             viewer_ctx = None
 
@@ -1461,6 +1515,82 @@ def run_mujoco_verification(
                 gen_chunk_step = gen_call_interval
         return True
 
+    def _push_embedded_hud(hud_bgr: Any) -> None:
+        if viewer_ctx is None or onboard_ctx is None or not onboard_ctx.get("hud_embedded"):
+            return
+        if (not onboard_ctx.get("hud_text_set")) and hasattr(viewer_ctx, "set_texts"):
+            try:
+                viewer_ctx.set_texts((
+                    mujoco.mjtFontScale.mjFONTSCALE_100,
+                    mujoco.mjtGridPos.mjGRID_BOTTOMLEFT,
+                    "G1 Onboard Quad-Sensor | Tab / Shift+Tab: Side UI",
+                    "",
+                ))
+                onboard_ctx["hud_text_set"] = True
+            except Exception:
+                pass
+        vp = viewer_ctx.viewport
+        if vp is None:
+            return
+        vp_tuple = (int(vp.left), int(vp.bottom), int(vp.width), int(vp.height))
+        ov = onboard_ctx["prepare_viewer_overlay_fn"](hud_bgr, *vp_tuple)
+        if ov is None:
+            return
+        ov_left, ov_bottom, ov_w, ov_h, ov_rgb = ov
+        try:
+            viewer_ctx.set_images((mujoco.MjrRect(ov_left, ov_bottom, ov_w, ov_h), ov_rgb))
+            onboard_ctx["last_overlay_vp"] = vp_tuple
+        except Exception as exc:
+            if not onboard_ctx.get("hud_overlay_err_logged"):
+                onboard_ctx["hud_overlay_err_logged"] = True
+                print(f"[SensorHUD] Warning: set_images failed ({type(exc).__name__}: {exc}).")
+
+    def _render_initial_embedded_hud() -> None:
+        if viewer_ctx is None or onboard_ctx is None or not onboard_ctx.get("hud_embedded"):
+            return
+        if onboard_ctx.get("last_hud_bgr") is not None:
+            return
+        try:
+            if onboard_ctx.get("last_rgb_frame") is None:
+                _rgb_r0 = onboard_ctx["get_rgb_renderer"]()
+                _rgb_r0.update_scene(data, camera=onboard_ctx["cam_mj_name"], scene_option=onboard_ctx["depth_scene_opt"])
+                onboard_ctx["last_rgb_frame"] = _rgb_r0.render().copy()
+            _hud0 = onboard_ctx["render_hud_fn"](
+                depth_m=onboard_ctx["last_depth_m"],
+                intr=onboard_ctx["intr"],
+                T_torso_from_opt=onboard_ctx["depth_est"].T_torso_opt,
+                box_dims_xyz=onboard_ctx["box_dims_xyz"],
+                vis_det=onboard_ctx["last_vis_det"],
+                fused=onboard_ctx["fused"],
+                kin=onboard_ctx["kin"],
+                proj_grav_pelvis=onboard_ctx["s_raw"]["proj_grav"],
+                T_W_torso=onboard_ctx["T_W_torso"],
+                target_pos_w=cur_target_pos,
+                contact_intent=onboard_ctx["last_contact_intent"],
+                safety_mode=onboard_ctx["last_safety_mode"],
+                safety_fault_reason=onboard_ctx["last_safety_fault"],
+                step_idx=step_idx,
+                last_step_ms=0.0,
+                p95_step_ms=0.0,
+                gen_infer_ms=0.0,
+                async_planner=bool(onboard_ctx["use_async"]),
+                has_lifted=bool(onboard_ctx["policy_rt"].has_lifted_box),
+                task_latched=bool(onboard_ctx["policy_rt"].is_latched),
+                rgb_frame=onboard_ctx["last_rgb_frame"],
+                lidar_pts_w=onboard_ctx["last_lidar_pts_w"],
+                lidar_is_box=onboard_ctx["last_lidar_is_box"],
+                lio_trail_xy=list(onboard_ctx["lio_trail_xy"]),
+                base_ang_vel=onboard_ctx["s_raw"]["base_ang_vel"],
+                recarry_wakeups=int(onboard_ctx["recarry_wakeups"]),
+                camera_label=onboard_ctx["cam_label"],
+            )
+            onboard_ctx["last_hud_bgr"] = _hud0
+            _push_embedded_hud(_hud0)
+        except Exception as exc:
+            if not onboard_ctx.get("hud_overlay_err_logged"):
+                onboard_ctx["hud_overlay_err_logged"] = True
+                print(f"[SensorHUD] Warning: initial HUD render failed ({type(exc).__name__}: {exc}).")
+
     step_period_s = CTRL_DT / max(float(cfg.speed), 0.05)
     next_tick = time.perf_counter()
     step_idx = 0
@@ -1560,6 +1690,15 @@ def run_mujoco_verification(
 
             if viewer_ctx is not None and playback_ctrl["paused"] and not playback_ctrl["single_step"]:
                 _apply_target_changes(step_idx, allow_scheduled=False)
+                if onboard_ctx is not None and onboard_ctx.get("hud_embedded"):
+                    if onboard_ctx.get("last_hud_bgr") is None:
+                        _render_initial_embedded_hud()
+                    else:
+                        _vp_cur = viewer_ctx.viewport
+                        if _vp_cur is not None:
+                            _vp_cur_t = (int(_vp_cur.left), int(_vp_cur.bottom), int(_vp_cur.width), int(_vp_cur.height))
+                            if _vp_cur_t != onboard_ctx.get("last_overlay_vp"):
+                                _push_embedded_hud(onboard_ctx["last_hud_bgr"])
                 viewer_ctx.sync()
                 time.sleep(0.02)
                 next_tick = time.perf_counter()
@@ -1993,7 +2132,7 @@ def run_mujoco_verification(
                 has_new_vis = False
                 if (step_idx + 1) % 2 == 0:
                     onboard_ctx["depth_renderer"].update_scene(
-                        data, camera="d435_depth", scene_option=onboard_ctx["depth_scene_opt"]
+                        data, camera=onboard_ctx["cam_mj_name"], scene_option=onboard_ctx["depth_scene_opt"]
                     )
                     depth_m = onboard_ctx["depth_renderer"].render().astype(np.float64)
                     onboard_ctx["last_depth_m"] = depth_m
@@ -2092,7 +2231,7 @@ def run_mujoco_verification(
                     need_rgb = (step_idx == 0) or (step_idx % 4 == 0) or (onboard_ctx["last_rgb_frame"] is None)
                     if need_rgb:
                         _rgb_r = onboard_ctx["get_rgb_renderer"]()
-                        _rgb_r.update_scene(data, camera="d435_depth", scene_option=onboard_ctx["depth_scene_opt"])
+                        _rgb_r.update_scene(data, camera=onboard_ctx["cam_mj_name"], scene_option=onboard_ctx["depth_scene_opt"])
                         onboard_ctx["last_rgb_frame"] = _rgb_r.render().copy()
                     # Stagger interactive HUD drawing on even steps (depth renders on odd steps)
                     need_hud_live = viewer_ctx is not None and (step_idx == 0 or (step_idx % 2 == 0))
@@ -2129,10 +2268,14 @@ def run_mujoco_verification(
                             lio_trail_xy=list(onboard_ctx["lio_trail_xy"]),
                             base_ang_vel=s_next["base_ang_vel"],
                             recarry_wakeups=int(onboard_ctx["recarry_wakeups"]),
+                            camera_label=onboard_ctx["cam_label"],
                         )
                         onboard_ctx["last_hud_bgr"] = _hud_bgr
-                        if need_hud_live and onboard_ctx.get("sensor_win") is not None:
-                            onboard_ctx["sensor_win"].update(_hud_bgr)
+                        if need_hud_live:
+                            if onboard_ctx.get("hud_embedded"):
+                                _push_embedded_hud(_hud_bgr)
+                            elif onboard_ctx.get("sensor_win") is not None:
+                                onboard_ctx["sensor_win"].update(_hud_bgr)
 
             if cfg.export_rollout_dir and rollout_export_rows and len(trace_pairs) >= SUBSTEPS_PER_CTRL:
                 rollout_export_rows[-1]["contact"] = any(
@@ -2282,6 +2425,17 @@ def run_mujoco_verification(
         if renderer is not None:
             renderer.close()
         if viewer_ctx is not None:
+            if onboard_ctx is not None and onboard_ctx.get("hud_embedded"):
+                if hasattr(viewer_ctx, "clear_images"):
+                    try:
+                        viewer_ctx.clear_images()
+                    except Exception:
+                        pass
+                if hasattr(viewer_ctx, "clear_texts"):
+                    try:
+                        viewer_ctx.clear_texts()
+                    except Exception:
+                        pass
             viewer_ctx.close()
 
     if cfg.record_mp4 and frames:
@@ -2494,6 +2648,7 @@ def run_mujoco_verification(
         _pl_end = onboard_ctx.get("planner")
         sim2real_onboard_stats = {
             "export_dir": onboard_ctx["export_dir"],
+            "camera": onboard_ctx["cam_kind"],
             "init_vision_valid": bool(onboard_ctx["init_vision_valid"]),
             "depth_render_frames": int(onboard_ctx["depth_render_frames"]),
             "depth_valid_detections": int(onboard_ctx["depth_valid_detections"]),

@@ -112,7 +112,8 @@ def build_runner_tarball(
 
     tar_sha = hashlib.sha256(out_tar.read_bytes()).hexdigest()
     sha_file = out_tar.with_name(out_tar.name + ".sha256")
-    sha_file.write_text(f"{tar_sha}  {out_tar.name}\n", encoding="utf-8")
+    with sha_file.open("w", encoding="utf-8", newline="\n") as fh:
+        fh.write(f"{tar_sha}  {out_tar.name}\n")
     return out_tar
 
 

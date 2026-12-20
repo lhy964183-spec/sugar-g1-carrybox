@@ -383,16 +383,27 @@ def render_onboard_sensor_hud(
     lio_trail_xy: Sequence[tuple[float, float]] | np.ndarray | None = None,
     base_ang_vel: np.ndarray | None = None,
     recarry_wakeups: int = 0,
+    camera_label: str = "D435i",
 ) -> np.ndarray:
-    """Render a `(520, 848, 3)` uint8 BGR 2x2 quad-sensor dashboard for all G1 EDU U2 sensors."""
+    """Render a `(520, 848, 3)` uint8 BGR 2x2 quad-sensor dashboard for all G1 EDU sensors."""
     hud = np.full((520, 848, 3), 18, dtype=np.uint8)
 
     fsm_state = str(getattr(fused, "state", "VISION_TRACK"))
     fsm_col = _FSM_COLORS_BGR.get(fsm_state, (200, 200, 200))
     mode_lbl = "ASYNC" if async_planner else "SYNC"
 
+    intr_w = max(1.0, float(getattr(intr, "width", 424)))
+    intr_h = max(1.0, float(getattr(intr, "height", 240)))
+    sx = 424.0 / intr_w
+    sy = 240.0 / intr_h
+    fx_hud = float(intr.fx) * sx
+    fy_hud = float(intr.fy) * sy
+    cx_hud = float(intr.cx) * sx
+    cy_hud = float(intr.cy) * sy
+    res_tag = f"{int(round(intr_w))}x{int(round(intr_h))}"
+
     # =========================================================================
-    # Panel 1 (Top-Left, 0:240, 0:424): D435i RGB Color Camera
+    # Panel 1 (Top-Left, 0:240, 0:424): Head RGB Color Camera
     # =========================================================================
     rgb_panel = _format_rgb_panel(rgb_frame, width=424, height=240)
     _draw_projected_box(
@@ -401,19 +412,19 @@ def render_onboard_sensor_hud(
         box_quat_b=fused.tracker_obj_quat_b,
         box_dims_xyz=box_dims_xyz,
         T_torso_from_opt=T_torso_from_opt,
-        fx=float(intr.fx),
-        fy=float(intr.fy),
-        cx=float(intr.cx),
-        cy=float(intr.cy),
+        fx=fx_hud,
+        fy=fy_hud,
+        cx=cx_hud,
+        cy=cy_hud,
         color_bgr=fsm_col,
     )
     cv2.rectangle(rgb_panel, (0, 0), (424, 24), (16, 18, 22), -1)
     cv2.putText(
         rgb_panel,
-        "1) D435i RGB 424x240 (Head Camera / YOLOE Pickup)",
+        f"1) {camera_label} RGB {res_tag} (Head Camera / YOLOE Pickup)",
         (8, 16),
         cv2.FONT_HERSHEY_SIMPLEX,
-        0.41,
+        0.39,
         (225, 235, 245),
         1,
         cv2.LINE_AA,
@@ -421,7 +432,7 @@ def render_onboard_sensor_hud(
     hud[0:240, 0:424] = rgb_panel
 
     # =========================================================================
-    # Panel 2 (Top-Right, 0:240, 424:848): D435i Depth Camera
+    # Panel 2 (Top-Right, 0:240, 424:848): Head Depth Camera
     # =========================================================================
     dep_panel = _colorize_depth(depth_m, width=424, height=240)
     _draw_projected_box(
@@ -430,10 +441,10 @@ def render_onboard_sensor_hud(
         box_quat_b=fused.tracker_obj_quat_b,
         box_dims_xyz=box_dims_xyz,
         T_torso_from_opt=T_torso_from_opt,
-        fx=float(intr.fx),
-        fy=float(intr.fy),
-        cx=float(intr.cx),
-        cy=float(intr.cy),
+        fx=fx_hud,
+        fy=fy_hud,
+        cx=cx_hud,
+        cy=cy_hud,
         color_bgr=fsm_col,
     )
     det_mode = str(getattr(vis_det, "mode", "none")) if vis_det is not None else "none"
@@ -443,10 +454,10 @@ def render_onboard_sensor_hud(
     cv2.rectangle(dep_panel, (0, 0), (424, 24), (16, 18, 22), -1)
     cv2.putText(
         dep_panel,
-        f"2) D435i Depth 424x240 @ 25Hz | {det_mode} conf={det_conf:.2f} pts={det_pts}",
+        f"2) {camera_label} Depth {res_tag} @ 25Hz | {det_mode} conf={det_conf:.2f} pts={det_pts}",
         (8, 16),
         cv2.FONT_HERSHEY_SIMPLEX,
-        0.39,
+        0.36,
         (225, 235, 245),
         1,
         cv2.LINE_AA,
@@ -752,6 +763,48 @@ def overlay_sensor_pip_rgb(
     cv2.rectangle(frame_rgb, (max(0, x0 - 2), max(0, y0 - 2)), (min(fw - 1, x1 + 1), min(fh - 1, y1 + 1)), (30, 34, 42), 2)
     frame_rgb[y0:y1, x0:x1] = hud_rgb
     return frame_rgb
+
+
+def prepare_viewer_overlay_rgb(
+    hud_bgr: np.ndarray | None,
+    vp_left: int,
+    vp_bottom: int,
+    vp_width: int,
+    vp_height: int,
+    *,
+    max_width_frac: float = 0.44,
+    max_height_frac: float = 0.52,
+    margin: int = 12,
+) -> tuple[int, int, int, int, np.ndarray] | None:
+    """Resize/place ``hud_bgr`` for native MuJoCo ``Handle.set_images(...)`` top-right overlay.
+
+    Returns ``(left, bottom, width, height, rgb_uint8)`` in MuJoCo's bottom-left viewport
+    coordinates without flipping ``axis=0`` (``Handle.set_images`` flips vertically internally).
+    """
+    if hud_bgr is None or hud_bgr.ndim != 3 or int(vp_width) < 280 or int(vp_height) < 180:
+        return None
+    hud_h, hud_w = int(hud_bgr.shape[0]), int(hud_bgr.shape[1])
+    if hud_h <= 0 or hud_w <= 0:
+        return None
+    vp_w = int(vp_width)
+    vp_h = int(vp_height)
+    m = max(0, int(margin))
+    max_w = min(hud_w, max(200, int(round(vp_w * float(max_width_frac)))), vp_w - 2 * m)
+    max_h = min(hud_h, max(120, int(round(vp_h * float(max_height_frac)))), vp_h - 2 * m)
+    if max_w < 64 or max_h < 40:
+        return None
+    scale = min(max_w / float(hud_w), max_h / float(hud_h), 1.0)
+    ov_w = max(1, int(round(hud_w * scale)))
+    ov_h = max(1, int(round(hud_h * scale)))
+    if (ov_w, ov_h) != (hud_w, hud_h):
+        resized = cv2.resize(hud_bgr, (ov_w, ov_h), interpolation=cv2.INTER_AREA)
+    else:
+        resized = hud_bgr
+    rgb = np.ascontiguousarray(resized[:, :, ::-1])
+    cv2.rectangle(rgb, (0, 0), (ov_w - 1, ov_h - 1), (40, 46, 56), 2)
+    left = int(vp_left) + vp_w - ov_w - m
+    bottom = int(vp_bottom) + vp_h - ov_h - m
+    return left, bottom, ov_w, ov_h, rgb
 
 
 class LiveSensorWindow:

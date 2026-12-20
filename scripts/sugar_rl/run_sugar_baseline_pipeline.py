@@ -154,8 +154,9 @@ def _has_il_dataset(il_dataset_dir: Path) -> bool:
 
 
 def _default_dataset_dir(repo_root: Path) -> str:
-    if (repo_root / "data" / "CarryBoxUnified_v6").is_dir():
-        return "data/CarryBoxUnified_v6"
+    for ds_name in ("CarryBoxUnified_v7", "CarryBoxUnified_v6"):
+        if (repo_root / "data" / ds_name).is_dir():
+            return f"data/{ds_name}"
     return "data/CarryBoxUnified"
 
 

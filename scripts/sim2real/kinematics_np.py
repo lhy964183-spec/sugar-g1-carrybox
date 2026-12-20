@@ -339,6 +339,46 @@ T_TORSO_MID360_RAW_INVERTED = T_TORSO_MID360_LINK @ make_se3(R_X_PI, (0.0, 0.0, 
 # Official Livox Mid-360 internal LiDAR-to-IMU translation offset (m) for FAST-LIO2 (`extrinsic_est_en: false`)
 LIVOX_MID360_EXT_T_IMU = np.array([-0.011, -0.02329, 0.04412], dtype=np.float64)
 
+# Verified Unitree G1 EDU U8 head camera: Orbbec Gemini 335 (35-deg downward bracket, G1 port 6, USB 3.2)
+GEMINI335_USB_VID_PID = (0x2BC5, 0x0800)
+GEMINI335_DEPTH_SCALE_M = 0.001
+GEMINI335_COLOR_INTRINSICS = {
+    (848, 480): (459.826782, 460.041077, 425.798218, 239.922607),
+    (640, 480): (459.826782, 460.041077, 321.798218, 239.922607),
+}
+GEMINI335_RAW_DEPTH_INTRINSICS = {
+    (848, 480): (411.457367, 411.457367, 423.006256, 239.337524),
+    (640, 480): (372.640625, 372.640625, 319.100006, 239.000000),
+}
+# BROWN_CONRADY_K6 distortion [k1, k2, p1, p2, k3, k4, k5, k6]
+GEMINI335_COLOR_DIST_COEFFS = np.array(
+    [0.0072851521, -0.0446232632, -0.0004978505, 0.0000502205, 0.0301347096, 0.0, 0.0, 0.0],
+    dtype=np.float64,
+)
+# Factory extrinsic: raw depth optical -> color optical (`p_color = R @ p_depth + t_m`)
+R_GEMINI335_COLOR_FROM_DEPTH = np.array(
+    [
+        [0.999992490, 0.000836696, -0.003780913],
+        [-0.000841403, 0.999998868, -0.001243481],
+        [0.003779868, 0.001246653, 0.999992073],
+    ],
+    dtype=np.float64,
+)
+T_GEMINI335_COLOR_FROM_DEPTH_M = np.array([-0.014053206, 0.000026480, -0.001867472], dtype=np.float64)
+# Measured mounting extrinsic: color optical (+X right, +Y down, +Z fwd) -> torso_link (+X fwd, +Y left, +Z up)
+T_TORSO_GEMINI335_COLOR = np.array(
+    [
+        [0.0, -0.5735761644, 0.8191522347, 0.101633],
+        [-1.0, 0.0, 0.0, 0.0],
+        [0.0, -0.8191522347, -0.5735761644, 0.402900],
+        [0.0, 0.0, 0.0, 1.0],
+    ],
+    dtype=np.float64,
+)
+T_TORSO_GEMINI335_DEPTH = T_TORSO_GEMINI335_COLOR @ make_se3(
+    R_GEMINI335_COLOR_FROM_DEPTH, T_GEMINI335_COLOR_FROM_DEPTH_M
+)
+
 
 def build_d435_optical_to_torso(
     calib_rpy_rad: tuple[float, float, float] = (0.0, 0.0, 0.0),
@@ -353,10 +393,44 @@ def build_d435_optical_to_torso(
     return T_calib_torso @ T_TORSO_D435_LINK @ T_lens @ T_LINK_FROM_OPTICAL
 
 
+def build_gemini335_color_to_torso(
+    calib_rpy_rad: tuple[float, float, float] = (0.0, 0.0, 0.0),
+    calib_xyz_m: tuple[float, float, float] = (0.0, 0.0, 0.0),
+) -> np.ndarray:
+    """Build `T_torso_from_gemini335_color_opt` with horizontal torso-frame calibration."""
+    T_calib_torso = make_se3(rpy_to_rotmat_np(*calib_rpy_rad), calib_xyz_m)
+    return T_calib_torso @ T_TORSO_GEMINI335_COLOR
+
+
+def build_camera_optical_to_torso(
+    camera_type: str = "gemini335",
+    calib_rpy_rad: tuple[float, float, float] = (0.0, 0.0, 0.0),
+    calib_xyz_m: tuple[float, float, float] = (0.0, 0.0, 0.0),
+    lens_offset_in_link_m: tuple[float, float, float] = (0.0, 0.0, 0.0),
+) -> np.ndarray:
+    """Dispatch optical-to-torso extrinsic matrix for `gemini335` (D2C color frame) or `d435i`."""
+    kind = str(camera_type).strip().lower()
+    if kind in ("gemini335", "orbbec", "orbbec_gemini335"):
+        return build_gemini335_color_to_torso(calib_rpy_rad=calib_rpy_rad, calib_xyz_m=calib_xyz_m)
+    if kind in ("d435i", "d435", "realsense"):
+        return build_d435_optical_to_torso(
+            calib_rpy_rad=calib_rpy_rad,
+            calib_xyz_m=calib_xyz_m,
+            lens_offset_in_link_m=lens_offset_in_link_m,
+        )
+    raise ValueError(f"Unsupported camera_type '{camera_type}'; expected 'gemini335' or 'd435i'")
+
+
 def mujoco_d435_camera_pose_in_torso() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Return `(pos_in_torso, x_axis_in_torso, y_axis_in_torso)` for `<camera name='d435_depth' xyaxes=.../>`."""
     R_torso_mjcam = T_TORSO_D435_LINK[:3, :3] @ R_LINK_FROM_MUJOCO_CAM
     return URDF_D435_POS_TORSO.copy(), R_torso_mjcam[:, 0].copy(), R_torso_mjcam[:, 1].copy()
+
+
+def mujoco_gemini335_camera_pose_in_torso() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return `(pos_in_torso, x_axis_in_torso, y_axis_in_torso)` for `<camera name='gemini335_color' xyaxes=.../>`."""
+    R_torso_mjcam = T_TORSO_GEMINI335_COLOR[:3, :3] @ np.diag([1.0, -1.0, -1.0])
+    return T_TORSO_GEMINI335_COLOR[:3, 3].copy(), R_torso_mjcam[:, 0].copy(), R_torso_mjcam[:, 1].copy()
 
 
 # -----------------------------------------------------------------------------
