@@ -700,7 +700,11 @@ def run_mujoco_verification(
             T_torso_from_opt=T_torso_from_opt,
             stride=cam_stride,
         )
-        fusion_fsm = BoxPoseFusionFSM(box_rest_z_m=float(box_spec.half_extents[2]))
+        fusion_fsm = BoxPoseFusionFSM(
+            box_rest_z_m=float(box_spec.half_extents[2]),
+            camera_intr=intr,
+            T_torso_from_opt=T_torso_from_opt,
+        )
         rt_cfg = RuntimeConfig(
             task_name="CarryBox",
             control_dt=float(CTRL_DT),

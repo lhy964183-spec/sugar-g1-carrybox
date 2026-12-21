@@ -98,6 +98,9 @@ fusion_fsm:
   fk_exit_contact_thresh: 0.25
   reacquire_vision_frames: 3
   max_vision_dropout_steps: 20
+  near_approach_max_dist_xy_m: 0.72
+  near_approach_dropout_steps: 125                    # 2.5s LIO bridge in Gemini 335 35-deg bottom blind zone
+  near_approach_border_margin_px: 24.0
   generator_obs_ema_alpha: 0.40
 
 runtime:

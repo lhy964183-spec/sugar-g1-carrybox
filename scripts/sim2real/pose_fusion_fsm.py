@@ -1,11 +1,15 @@
-"""50Hz Blind-Zone Box Pose Fusion State Machine (`VISION_TRACK` <-> `BLIND_FK_LOCK` <-> `RELEASE_HOLD`).
+"""50Hz Blind-Zone Box Pose Fusion State Machine (`VISION_TRACK` <-> `NEAR_APPROACH_HOLD` <-> `BLIND_FK_LOCK` <-> `RELEASE_HOLD`).
 
-Implements Section 5 of `docs/G1_ONBOARD_VISION_LIDAR_PLAN.md` (v2.0):
+Implements Section 5 of `docs/G1_ONBOARD_VISION_LIDAR_PLAN.md` (v2.0) plus Gemini 335 35-deg near-approach bridge:
 - Aligns `BLIND_FK_LOCK` entry threshold strictly with `trainer.py` L1569-1573:
   `contact_intent > 0.5` AND `|obj_pos_b| < 0.36 m`.
+- Bridges predictable bottom-frustum blind zone (`NEAR_APPROACH_HOLD`) using `FAST-LIO2` world-anchored
+  box pose + 500 Hz IMU gravity roll/pitch when the box drops below the camera's lower FOV border while
+  approaching upright (`contact_intent <= 0.5`), keeping strict `max_vision_dropout_steps` for open-FOV
+  loss or frozen camera frames.
 - Eliminates post-release FK dead-zone via `RELEASE_HOLD`: the instant `contact_intent < 0.25`,
   exits `BLIND_FK_LOCK` immediately and projects the last valid FK box pose onto the level ground
-  plane (`z_W = 0.14 m`, `roll = pitch = 0`) as a world snapshot until D435i re-locks for `>= 3` frames.
+  plane (`z_W = 0.14 m`, `roll = pitch = 0`) as a world snapshot until camera re-locks for `>= 3` frames.
 - Enforces C4 yaw continuity across frames (no 90°/180° orientation flips) and split filtering:
   low-latency path for 50Hz `Tracker` vs EMA low-pass path for 2.5Hz `Generator`.
 """
@@ -14,6 +18,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+from typing import Any
 
 import numpy as np
 
@@ -96,7 +101,7 @@ def slerp_quat_np(q0: np.ndarray, q1: np.ndarray, alpha: float) -> np.ndarray:
 
 @dataclass
 class FusedBoxPoseOutput:
-    state: str                      # "VISION_TRACK" | "BLIND_FK_LOCK" | "RELEASE_HOLD"
+    state: str                      # "VISION_TRACK" | "NEAR_APPROACH_HOLD" | "BLIND_FK_LOCK" | "RELEASE_HOLD"
     tracker_obj_pos_b: np.ndarray   # (3,) low-latency `torso_link` position for 50Hz Tracker
     tracker_obj_quat_b: np.ndarray  # (4,) `wxyz` for diagnostics
     tracker_obj_ori_6d: np.ndarray  # (6,) SUGAR column-6D for 510-D Tracker
@@ -125,6 +130,12 @@ class BoxPoseFusionFSM:
         gen_ema_alpha: float = 0.40,
         transition_blend_steps: int = 3,
         control_dt: float = 0.02,
+        camera_intr: Any = None,
+        T_torso_from_opt: np.ndarray | None = None,
+        near_approach_max_dist_xy_m: float = 0.72,
+        near_approach_dropout_steps: int = 125,
+        near_approach_border_margin_px: float = 24.0,
+        near_approach_entry_dropout_steps: int = 4,
     ) -> None:
         self.box_rest_z_m = float(box_rest_z_m)
         self.fk_entry_dist_m = float(fk_entry_dist_m)
@@ -137,7 +148,22 @@ class BoxPoseFusionFSM:
         self.gen_ema_alpha = max(0.05, min(1.0, float(gen_ema_alpha)))
         self.transition_blend_steps = max(0, int(transition_blend_steps))
         self.control_dt = float(control_dt)
+        self._camera_intr = camera_intr
+        self._T_torso_from_opt = (
+            None if T_torso_from_opt is None else np.asarray(T_torso_from_opt, dtype=np.float64).copy()
+        )
+        self.near_approach_max_dist_xy_m = float(near_approach_max_dist_xy_m)
+        self.near_approach_dropout_steps = max(1, int(near_approach_dropout_steps))
+        self.near_approach_border_margin_px = float(near_approach_border_margin_px)
+        self.near_approach_entry_dropout_steps = max(1, int(near_approach_entry_dropout_steps))
         self.reset()
+
+    def set_camera_geometry(self, camera_intr: Any, T_torso_from_opt: np.ndarray | None) -> None:
+        """Update active camera intrinsics/extrinsics (e.g. Gemini 335 640x480 -> 848x480 service adapt)."""
+        self._camera_intr = camera_intr
+        self._T_torso_from_opt = (
+            None if T_torso_from_opt is None else np.asarray(T_torso_from_opt, dtype=np.float64).copy()
+        )
 
     def reset(
         self,
@@ -159,6 +185,8 @@ class BoxPoseFusionFSM:
         self._world_hold_yaw_w: float = 0.0
         self._vision_streak = 0
         self._vision_dropout_steps = 0
+        self._near_hold_steps = 0
+        self._no_frame_steps = 0
         self._blend_remaining = 0
         self._blend_from_pos = self._last_pos_b.copy()
         self._blend_from_quat = self._last_quat_b.copy()
@@ -254,6 +282,44 @@ class BoxPoseFusionFSM:
             self._blend_from_quat = self._last_quat_b.copy()
             self._blend_remaining = self.transition_blend_steps
 
+    def _is_in_near_bottom_blind_zone(
+        self,
+        kin: OnboardKinematicsState,
+        T_W_torso: np.ndarray | None,
+    ) -> bool:
+        """Return True when the world-anchored resting box top center falls in the camera's near lower blind zone."""
+        if (
+            self._camera_intr is None
+            or self._T_torso_from_opt is None
+            or self._world_hold_pos_w is None
+            or T_W_torso is None
+        ):
+            return False
+        pos_b, _ = self._read_world_snapshot_in_torso(kin, T_W_torso, force_ground_z=False)
+        pos_gt = kin.R_g_torso @ pos_b
+        z_above = float(pos_gt[2] - kin.z_floor_in_g_torso)
+        if z_above > self.box_rest_z_m + 0.12:
+            return False
+        dist_xy = float(math.hypot(pos_gt[0], pos_gt[1]))
+        if dist_xy < 0.10 or dist_xy > self.near_approach_max_dist_xy_m or pos_gt[0] < -0.05:
+            return False
+
+        pos_top_gt = np.array([pos_gt[0], pos_gt[1], pos_gt[2] + self.box_rest_z_m], dtype=np.float64)
+        pos_top_b = kin.R_g_torso.T @ pos_top_gt
+        R_tc = self._T_torso_from_opt[:3, :3]
+        t_tc = self._T_torso_from_opt[:3, 3]
+        p_opt = R_tc.T @ (pos_top_b - t_tc)
+        if p_opt[2] <= 0.15:
+            return True
+
+        intr = self._camera_intr
+        u_px = float(p_opt[0] * (intr.fx / p_opt[2]) + intr.cx)
+        v_px = float(p_opt[1] * (intr.fy / p_opt[2]) + intr.cy)
+        m = self.near_approach_border_margin_px
+        below_bottom = v_px >= (float(intr.height) - m)
+        clipped_side_very_close = (dist_xy <= 0.58) and ((u_px <= m) or (u_px >= float(intr.width) - m))
+        return bool(below_bottom or clipped_side_very_close)
+
     def update(
         self,
         *,
@@ -266,6 +332,10 @@ class BoxPoseFusionFSM:
     ) -> FusedBoxPoseOutput:
         """Advance 50Hz fusion FSM by one control step (`20 ms`)."""
         vision_valid = (vision_det is not None) and bool(vision_det.valid) and (vision_det.confidence >= 0.35)
+        if has_new_vision_frame:
+            self._no_frame_steps = 0
+        else:
+            self._no_frame_steps += 1
         # Budget is measured in control ticks, including a silent camera worker.
         if has_new_vision_frame and vision_valid:
             self._vision_streak += 1
@@ -284,8 +354,8 @@ class BoxPoseFusionFSM:
             (self.fk_palm_span_range_m[0] <= kin.palm_span_m <= self.fk_palm_span_range_m[1])
             and (palm_vs_vis < self.fk_palm_consistency_m)
         )
-        # Vision-first principle: enter `BLIND_FK_LOCK` ONLY when inside `< 0.36m` D435i near-chest blind zone
-        # OR when D435i actually loses clean view (`not vision_valid`) while hands clamp the box!
+        # Vision-first principle: enter `BLIND_FK_LOCK` ONLY when inside `< 0.36m` near-chest blind zone
+        # OR when camera actually loses clean view (`not vision_valid`) while hands clamp the box!
         near_chest = (
             (cur_dist < self.fk_entry_dist_m)
             or ((not vision_valid) and ((palm_dist < self.fk_entry_dist_m) or valid_clamp_grasp))
@@ -296,8 +366,31 @@ class BoxPoseFusionFSM:
             if (contact_intent > self.fk_entry_contact_thresh) and near_chest:
                 self.state = "BLIND_FK_LOCK"
                 self._vision_dropout_steps = 0
+                self._near_hold_steps = 0
+            elif (
+                (not vision_valid)
+                and (self._vision_dropout_steps >= self.near_approach_entry_dropout_steps)
+                and (self._no_frame_steps < self.max_vision_dropout_steps)
+                and self._is_in_near_bottom_blind_zone(kin, T_W_torso)
+            ):
+                self.state = "NEAR_APPROACH_HOLD"
+                self._near_hold_steps = self._vision_dropout_steps
+        elif self.state == "NEAR_APPROACH_HOLD":
+            if (contact_intent > self.fk_entry_contact_thresh) and near_chest:
+                self.state = "BLIND_FK_LOCK"
+                self._vision_dropout_steps = 0
+                self._near_hold_steps = 0
+            elif vision_valid and (self._vision_streak >= min(2, self.reacquire_vision_frames)):
+                self.state = "VISION_TRACK"
+                self._vision_dropout_steps = 0
+                self._near_hold_steps = 0
+            else:
+                self._near_hold_steps += 1
+                if not self._is_in_near_bottom_blind_zone(kin, T_W_torso):
+                    self.state = "VISION_TRACK"
+                    self._near_hold_steps = 0
         elif self.state == "BLIND_FK_LOCK":
-            # Exit FK immediately on release (`contact_intent < 0.25`) OR when clean D435i vision recovers outside `< 0.36m`!
+            # Exit FK immediately on release (`contact_intent < 0.25`) OR when clean vision recovers outside `< 0.36m`!
             if contact_intent < self.fk_exit_contact_thresh:
                 self._latch_world_ground_snapshot(
                     self._last_pos_b,
@@ -308,15 +401,19 @@ class BoxPoseFusionFSM:
                 )
                 self.state = "VISION_TRACK" if (vision_valid and self._vision_streak >= self.reacquire_vision_frames) else "RELEASE_HOLD"
                 self._vision_dropout_steps = 0
+                self._near_hold_steps = 0
             elif vision_valid and (self._vision_streak >= self.reacquire_vision_frames) and (cur_dist >= self.fk_entry_dist_m):
                 self.state = "VISION_TRACK"
                 self._vision_dropout_steps = 0
+                self._near_hold_steps = 0
         elif self.state == "RELEASE_HOLD":
             if (contact_intent > self.fk_entry_contact_thresh) and ((palm_dist < self.fk_entry_dist_m) or valid_clamp_grasp):
                 self.state = "BLIND_FK_LOCK"
+                self._near_hold_steps = 0
             elif vision_valid and self._vision_streak >= self.reacquire_vision_frames:
                 self.state = "VISION_TRACK"
                 self._vision_dropout_steps = 0
+                self._near_hold_steps = 0
 
         if self.state != prev_state:
             self._vision_yaw_w = None
@@ -331,6 +428,15 @@ class BoxPoseFusionFSM:
             )
             self._settled = True
         if self._settled:
+            raw_pos_b, raw_quat_b = self._read_world_snapshot_in_torso(kin, T_W_torso, force_ground_z=True)
+            if T_W_torso is not None:
+                R = T_W_torso[:3, :3]
+                heading = math.atan2(float(R[1, 0]), float(R[0, 0]))
+                R_g_box = rpy_to_rotmat_np(0.0, 0.0, self._world_hold_yaw_w - heading)
+                raw_quat_b = canonicalize_c4_quat_continuity(
+                    rotmat_to_quat_np(kin.R_g_torso.T @ R_g_box), self._last_quat_b
+                )
+        elif self.state == "NEAR_APPROACH_HOLD":
             raw_pos_b, raw_quat_b = self._read_world_snapshot_in_torso(kin, T_W_torso, force_ground_z=True)
             if T_W_torso is not None:
                 R = T_W_torso[:3, :3]
@@ -415,9 +521,15 @@ class BoxPoseFusionFSM:
             win_spd = float(np.linalg.norm(p_head - p_tail)) / max(dt_span, 0.10)
             self._est_speed_mps = 0.65 * self._est_speed_mps + 0.35 * min(win_spd, 3.0)
 
-        lost_timeout = self.state != "BLIND_FK_LOCK" and (
-            max(self._vision_dropout_steps, self._yaw_reject_steps) >= self.max_vision_dropout_steps
-        )
+        if self.state == "BLIND_FK_LOCK":
+            lost_timeout = False
+        elif self.state == "NEAR_APPROACH_HOLD":
+            lost_timeout = (
+                self._near_hold_steps >= self.near_approach_dropout_steps
+                or self._no_frame_steps >= self.max_vision_dropout_steps
+            )
+        else:
+            lost_timeout = max(self._vision_dropout_steps, self._yaw_reject_steps) >= self.max_vision_dropout_steps
         return FusedBoxPoseOutput(
             state=self.state,
             tracker_obj_pos_b=raw_pos_b.copy(),

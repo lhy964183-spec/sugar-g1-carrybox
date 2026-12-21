@@ -1743,6 +1743,10 @@ def main(argv=None) -> dict | None:
         max_vision_dropout_steps=int(fsm_cfg.get("max_vision_dropout_steps", 20)),
         gen_ema_alpha=float(fsm_cfg.get("generator_obs_ema_alpha", 0.40)),
         control_dt=control_dt,
+        T_torso_from_opt=T_torso_opt,
+        near_approach_max_dist_xy_m=float(fsm_cfg.get("near_approach_max_dist_xy_m", 0.72)),
+        near_approach_dropout_steps=int(fsm_cfg.get("near_approach_dropout_steps", 125)),
+        near_approach_border_margin_px=float(fsm_cfg.get("near_approach_border_margin_px", 24.0)),
     )
     lio_mapper = Mid360WorldMapper(
         inverted_roll_pi=bool(lio_cfg.get("physical_upside_down_roll_pi", True))
@@ -2121,6 +2125,8 @@ def main(argv=None) -> dict | None:
                     target_quat_w = synchronize_target_quat_c4(raw_target_quat_w, T_W_torso, fusion_fsm._last_quat_b)
                 fusion_initialized = True
 
+            if cam_thread is not None:
+                fusion_fsm.set_camera_geometry(cam_thread.intr, T_torso_opt)
             fused = fusion_fsm.update(
                 vision_det=last_det,
                 has_new_vision_frame=has_new_cam,
@@ -2155,7 +2161,9 @@ def main(argv=None) -> dict | None:
                     reason = fault
                 elif t_tick - last_lio_rx_sec >= lio_watchdog_timeout_sec:
                     reason = "lio_timeout"
-                elif fused.state != "BLIND_FK_LOCK" and (vision_stale or fused.vision_lost_timeout):
+                elif fused.state not in ("BLIND_FK_LOCK", "NEAR_APPROACH_HOLD") and (vision_stale or fused.vision_lost_timeout):
+                    reason = "vision_timeout"
+                elif fused.state == "NEAR_APPROACH_HOLD" and fused.vision_lost_timeout:
                     reason = "vision_timeout"
                 elif not runtime_active and not valid_start_box(last_det, kin_st, box_cfg):
                     reason = "box_lost_during_preplan"

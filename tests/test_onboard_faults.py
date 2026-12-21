@@ -265,6 +265,150 @@ class SensorFaults(unittest.TestCase):
         self.assertAlmostEqual(observe(1.0), 0.20)
         self.assertAlmostEqual(observe(0.0), 0.17)
 
+    def test_gemini335_near_approach_bottom_blind_zone_bridge(self):
+        from scripts.sim2real import depth_box_perception as dbp
+        from scripts.sim2real import kinematics_np as knp
+
+        intr = dbp.DepthIntrinsics.for_gemini335(640, 480, aligned_to_color=True)
+        T_t_c = knp.build_camera_optical_to_torso("gemini335")
+        kin = knp.G1NumpyKinematics().compute_state(Q)
+        z_floor = float(kin.z_floor_in_g_torso)
+        box_w = np.array([1.00, 0.0, 0.14], dtype=np.float64)
+
+        def torso_pose(tx: float, ty: float = 0.0) -> np.ndarray:
+            T = np.eye(4, dtype=np.float64)
+            T[:3, 3] = [tx, ty, -z_floor]
+            return T
+
+        fsm = app.BoxPoseFusionFSM(
+            box_rest_z_m=0.14,
+            max_vision_dropout_steps=20,
+            camera_intr=intr,
+            T_torso_from_opt=T_t_c,
+            near_approach_max_dist_xy_m=0.72,
+            near_approach_dropout_steps=125,
+            near_approach_border_margin_px=24.0,
+            near_approach_entry_dropout_steps=4,
+        )
+
+        # 1) Initial visible lock at x=0.90 m in front of torso
+        T0 = torso_pose(0.10, 0.0)
+        det_ok = dbp.BoxDetectionResult(
+            valid=True,
+            obj_pos_b=box_w - T0[:3, 3],
+            obj_quat_b=IDENTITY.copy(),
+            obj_ori_6d=np.array([1.0, 0.0, 0.0, 1.0, 0.0, 0.0], dtype=np.float64),
+            confidence=0.95,
+            num_cluster_points=120,
+            mode="top_rect",
+            R_g_torso_at_capture=kin.R_g_torso.copy(),
+        )
+        for _ in range(3):
+            out = fsm.update(
+                vision_det=det_ok,
+                has_new_vision_frame=True,
+                kin=kin,
+                contact_intent=0.0,
+                T_W_torso=T0,
+            )
+        self.assertEqual(out.state, "VISION_TRACK")
+
+        # 2) Walk close so box drops below Gemini 335 35-deg bottom FOV (matches screenshot: +0.45, -0.20)
+        T_near = torso_pose(0.55, 0.20)
+        det_miss = dbp.BoxDetectionResult(
+            valid=False,
+            obj_pos_b=np.zeros(3),
+            obj_quat_b=IDENTITY.copy(),
+            obj_ori_6d=np.array([1.0, 0.0, 0.0, 1.0, 0.0, 0.0], dtype=np.float64),
+            confidence=0.0,
+            num_cluster_points=0,
+            mode="none",
+        )
+        for _ in range(50):
+            out = fsm.update(
+                vision_det=det_miss,
+                has_new_vision_frame=True,
+                kin=kin,
+                contact_intent=0.0,
+                T_W_torso=T_near,
+            )
+        self.assertEqual(out.state, "NEAR_APPROACH_HOLD")
+        self.assertFalse(out.vision_lost_timeout)
+        np.testing.assert_allclose(out.tracker_obj_pos_b, box_w - T_near[:3, 3], atol=0.01)
+
+        # 3) Clamping while inside NEAR_APPROACH_HOLD transitions straight to BLIND_FK_LOCK
+        kin_clamp = SimpleNamespace(
+            R_g_torso=kin.R_g_torso,
+            z_floor_in_g_torso=kin.z_floor_in_g_torso,
+            palm_box_pos_b=box_w - T_near[:3, 3],
+            palm_box_quat_b=IDENTITY.copy(),
+            palm_span_m=0.33,
+        )
+        out_fk = fsm.update(
+            vision_det=det_miss,
+            has_new_vision_frame=True,
+            kin=kin_clamp,
+            contact_intent=1.0,
+            T_W_torso=T_near,
+        )
+        self.assertEqual(out_fk.state, "BLIND_FK_LOCK")
+        self.assertFalse(out_fk.vision_lost_timeout)
+
+        # Release back & re-enter NEAR_APPROACH_HOLD, then verify frozen camera still trips timeout
+        fsm.reset(init_pos_b=box_w - T0[:3, 3], init_quat_b=IDENTITY, ref_forward_quat_b=IDENTITY)
+        for _ in range(3):
+            fsm.update(vision_det=det_ok, has_new_vision_frame=True, kin=kin, contact_intent=0.0, T_W_torso=T0)
+        for _ in range(5):
+            out = fsm.update(vision_det=det_miss, has_new_vision_frame=True, kin=kin, contact_intent=0.0, T_W_torso=T_near)
+        self.assertEqual(out.state, "NEAR_APPROACH_HOLD")
+        for _ in range(20):
+            out = fsm.update(vision_det=None, has_new_vision_frame=False, kin=kin, contact_intent=0.0, T_W_torso=T_near)
+        self.assertTrue(out.vision_lost_timeout)
+
+        # 4) Exceeding near_approach_dropout_steps trips timeout
+        fsm.reset(init_pos_b=box_w - T0[:3, 3], init_quat_b=IDENTITY, ref_forward_quat_b=IDENTITY)
+        for _ in range(3):
+            fsm.update(vision_det=det_ok, has_new_vision_frame=True, kin=kin, contact_intent=0.0, T_W_torso=T0)
+        for _ in range(126):
+            out = fsm.update(vision_det=det_miss, has_new_vision_frame=True, kin=kin, contact_intent=0.0, T_W_torso=T_near)
+        self.assertEqual(out.state, "NEAR_APPROACH_HOLD")
+        self.assertTrue(out.vision_lost_timeout)
+
+        # 5) Backing away into open FOV without detection exits NEAR_APPROACH_HOLD and trips strict timeout
+        fsm.reset(init_pos_b=box_w - T0[:3, 3], init_quat_b=IDENTITY, ref_forward_quat_b=IDENTITY)
+        for _ in range(3):
+            fsm.update(vision_det=det_ok, has_new_vision_frame=True, kin=kin, contact_intent=0.0, T_W_torso=T0)
+        for _ in range(10):
+            out = fsm.update(vision_det=det_miss, has_new_vision_frame=True, kin=kin, contact_intent=0.0, T_W_torso=T_near)
+        self.assertEqual(out.state, "NEAR_APPROACH_HOLD")
+        T_far = torso_pose(0.0, 0.0)  # box at x=+1.0 m, squarely inside open FOV
+        for _ in range(12):
+            out = fsm.update(vision_det=det_miss, has_new_vision_frame=True, kin=kin, contact_intent=0.0, T_W_torso=T_far)
+        self.assertEqual(out.state, "VISION_TRACK")
+        self.assertTrue(out.vision_lost_timeout)
+
+        # 6) Regaining 2 valid frames inside NEAR_APPROACH_HOLD returns cleanly to VISION_TRACK
+        fsm.reset(init_pos_b=box_w - T0[:3, 3], init_quat_b=IDENTITY, ref_forward_quat_b=IDENTITY)
+        for _ in range(3):
+            fsm.update(vision_det=det_ok, has_new_vision_frame=True, kin=kin, contact_intent=0.0, T_W_torso=T0)
+        for _ in range(6):
+            out = fsm.update(vision_det=det_miss, has_new_vision_frame=True, kin=kin, contact_intent=0.0, T_W_torso=T_near)
+        self.assertEqual(out.state, "NEAR_APPROACH_HOLD")
+        det_re = dbp.BoxDetectionResult(
+            valid=True,
+            obj_pos_b=box_w - T_near[:3, 3],
+            obj_quat_b=IDENTITY.copy(),
+            obj_ori_6d=np.array([1.0, 0.0, 0.0, 1.0, 0.0, 0.0], dtype=np.float64),
+            confidence=0.92,
+            num_cluster_points=100,
+            mode="top_rect",
+            R_g_torso_at_capture=kin.R_g_torso.copy(),
+        )
+        for _ in range(2):
+            out = fsm.update(vision_det=det_re, has_new_vision_frame=True, kin=kin, contact_intent=0.0, T_W_torso=T_near)
+        self.assertEqual(out.state, "VISION_TRACK")
+        self.assertFalse(out.vision_lost_timeout)
+
     def test_lio_invalid_packets(self):
         for t, p, q in [
             (np.nan, Q[:3], IDENTITY),

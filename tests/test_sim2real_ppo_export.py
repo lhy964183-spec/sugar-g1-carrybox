@@ -257,7 +257,7 @@ class TestSim2RealPPOExportAndObs(unittest.TestCase):
         lio_trail_xy = np.array([[0.0, 0.0], [0.05, 0.1], [0.1, 0.2]], dtype=np.float64)
         base_ang_vel = np.array([0.12, -0.25, 0.40], dtype=np.float64)
         prev_hud = None
-        for state in ("VISION_TRACK", "BLIND_FK_LOCK", "RELEASE_HOLD"):
+        for state in ("VISION_TRACK", "NEAR_APPROACH_HOLD", "BLIND_FK_LOCK", "RELEASE_HOLD"):
             fused = SimpleNamespace(
                 state=state,
                 tracker_obj_pos_b=np.array([0.72 if state != "BLIND_FK_LOCK" else 0.31, 0.0, -0.58], dtype=np.float64),
