@@ -116,7 +116,8 @@ class TestCarryBoxV7Dataset(unittest.TestCase):
                 box_start_yaw=by,
                 box_target_xy=b1,
                 box_target_yaw=ty,
-                clamp_preload_m=0.0115,
+                carry_height_m=0.74,
+                clamp_preload_m=0.0135,
                 n_init_stand=4,
                 n_rest=12,
                 n_stand=42,
@@ -138,8 +139,12 @@ class TestCarryBoxV7Dataset(unittest.TestCase):
             self.assertLess(pelvis_z_dd, 3.0)
             self.assertEqual(float(np.max(np.abs(np.asarray(sc.joint_vel[-10:])))), 0.0)
 
+            from sugar_rl.dynamimic.names import quat_apply_py
+            from sugar_rl.dynamimic.whole_body import g1_forward_kinematics
+
             min_f = 999.0
             fb_max = 0.0
+            carry_palm_mids = []
             for t in range(len(jp)):
                 d.qpos[rq_adr : rq_adr + 3] = bp[t, 0]
                 d.qpos[rq_adr + 3 : rq_adr + 7] = bq[t, 0]
@@ -153,8 +158,63 @@ class TestCarryBoxV7Dataset(unittest.TestCase):
                 fb_max = max(fb_max, fb)
                 if int(ph[t]) in (2, 3, 4):
                     min_f = min(min_f, float(np.linalg.norm(pf[2])), float(np.linalg.norm(pf[3])))
+                if int(ph[t]) == 3:
+                    fk = g1_forward_kinematics(bp[t, 0], bq[t, 0], jp[t])
+                    oqi = (float(oq[t, 0]), -float(oq[t, 1]), -float(oq[t, 2]), -float(oq[t, 3]))
+                    pl = quat_apply_py(oqi, tuple(fk.left_palm_pos_w[k] - float(op[t, k]) for k in range(3)))
+                    pr = quat_apply_py(oqi, tuple(fk.right_palm_pos_w[k] - float(op[t, k]) for k in range(3)))
+                    carry_palm_mids.append([0.5 * (pl[k] + pr[k]) for k in range(3)])
             self.assertLess(fb_max, 1.0, f"{name}: forbid_box={fb_max}")
             self.assertGreaterEqual(min_f, 20.0, f"{name}: min_grip={min_f}")
+            pm_med = np.median(np.asarray(carry_palm_mids, dtype=np.float64), axis=0)
+            self.assertLess(abs(float(pm_med[0])), 0.015, f"{name}: carry palm_mid X={pm_med[0]:.4f}")
+            self.assertLess(abs(float(pm_med[2])), 0.015, f"{name}: carry palm_mid Z={pm_med[2]:.4f}")
+
+    def test_v7_center_grasp_fk_offset_sync_and_accuracy(self) -> None:
+        import yaml
+        from scripts.sim2real.kinematics_np import G1NumpyKinematics, quat_to_rotmat_np
+        from sugar_rl.dynamimic.sim2real_obs import DEFAULT_BOX_CENTER_FROM_PALM_MID
+
+        kin = G1NumpyKinematics()
+        cfg_path = _REPO_ROOT / "sim2real" / "configs" / "g1edu_u2_ppo_onboard.yaml"
+        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+        yaml_off = np.asarray(cfg["box_spec"]["box_center_from_palm_mid_m"], dtype=np.float64)
+        np.testing.assert_allclose(kin.DEFAULT_BOX_CENTER_FROM_PALM_MID, np.asarray(DEFAULT_BOX_CENTER_FROM_PALM_MID), atol=1e-7)
+        np.testing.assert_allclose(kin.DEFAULT_BOX_CENTER_FROM_PALM_MID, yaml_off, atol=1e-7)
+
+        spec = BoxSpec.default_carrybox()
+        sc = synthesize_sugar_posed_carrybox_clip(
+            "fk_sync_check",
+            spec,
+            robot_start_xy=(0.0, 0.0),
+            robot_start_yaw=0.0,
+            box_start_xy=(0.80, 0.0),
+            box_start_yaw=0.0,
+            box_target_xy=(1.50, 0.25),
+            box_target_yaw=0.45,
+            carry_height_m=0.74,
+            clamp_preload_m=0.0135,
+            n_init_stand=4,
+            n_rest=12,
+            n_stand=42,
+            regime_name="sugar_v7",
+            seed=7,
+        )
+        errs = []
+        spans = []
+        for t in range(len(sc.joint_pos)):
+            if int(sc.phase_ids[t]) == 3 and sc.contact_labels[t]:
+                st = kin.compute_state(np.asarray(sc.joint_pos[t], dtype=np.float64), pelvis_quat_wxyz=np.asarray(sc.body_quat_w[t][0], dtype=np.float64))
+                R_pel = quat_to_rotmat_np(np.asarray(sc.body_quat_w[t][0], dtype=np.float64))
+                R_torso = R_pel @ st.torso_rot_pelvis
+                p_torso = np.asarray(sc.body_pos_w[t][0], dtype=np.float64) + R_pel @ st.torso_pos_pelvis
+                p_box_true_b = R_torso.T @ (np.asarray(sc.obj_pos_w[t], dtype=np.float64) - p_torso)
+                errs.append(float(np.linalg.norm(st.palm_box_pos_b - p_box_true_b)))
+                spans.append(float(st.palm_span_m))
+        self.assertGreater(len(errs), 10)
+        self.assertLess(float(np.median(errs)), 0.015)
+        self.assertGreater(min(spans), 0.26)
+        self.assertLess(max(spans), 0.41)
 
 
 if __name__ == "__main__":

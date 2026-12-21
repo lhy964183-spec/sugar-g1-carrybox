@@ -17,7 +17,7 @@ from sugar_rl.dynamimic.dynamics import quat_normalize, quat_to_rotmat
 
 PALM_OFFSET_LEFT: tuple[float, float, float] = (0.1065, -0.019, 0.0)
 PALM_OFFSET_RIGHT: tuple[float, float, float] = (0.1065, 0.019, 0.0)
-DEFAULT_BOX_CENTER_FROM_PALM_MID: tuple[float, float, float] = (0.1054, 0.0, 0.0962)
+DEFAULT_BOX_CENTER_FROM_PALM_MID: tuple[float, float, float] = (-0.0020, 0.0, 0.0007)
 
 _C4_Z_ROTMATS: tuple[tuple[tuple[float, float, float], ...], ...] = (
     ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),

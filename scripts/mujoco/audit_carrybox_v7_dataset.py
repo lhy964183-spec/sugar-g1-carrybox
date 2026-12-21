@@ -171,6 +171,7 @@ def _audit_clip_kinematics_worker(args: tuple[str, str, dict[str, Any]]) -> dict
     min_ankle_sep_m = 9.9
     max_contact_gap_m = -9.9
     min_preload_depth_m = 9.9
+    carry_palm_mids_box: list[np.ndarray] = []
 
     c_indices = np.where(cl)[0]
     inner_c = set(c_indices[3:-3].tolist()) if len(c_indices) > 8 else set(c_indices.tolist())
@@ -187,6 +188,16 @@ def _audit_clip_kinematics_worker(args: tuple[str, str, dict[str, Any]]) -> dict
             gap_r = float(-box_spec.half_extents[1] - pr_loc[1])
             max_contact_gap_m = max(max_contact_gap_m, gap_l, gap_r)
             min_preload_depth_m = min(min_preload_depth_m, -gap_l, -gap_r)
+            if int(phase_id[t]) == 3:
+                carry_palm_mids_box.append(0.5 * (pl_loc + pr_loc))
+
+    if carry_palm_mids_box:
+        cpm_arr = np.asarray(carry_palm_mids_box, dtype=np.float64)
+        carry_palm_mid_med_cm = np.median(cpm_arr, axis=0) * 100.0
+        carry_palm_center_off_max_cm = float(np.max(np.linalg.norm(cpm_arr, axis=1)) * 100.0)
+    else:
+        carry_palm_mid_med_cm = np.zeros(3, dtype=np.float64)
+        carry_palm_center_off_max_cm = 0.0
 
     f0_center_dist = float(np.linalg.norm(bp[0, 0, :2] - op[0, :2]))
 
@@ -258,6 +269,8 @@ def _audit_clip_kinematics_worker(args: tuple[str, str, dict[str, Any]]) -> dict
         "min_ankle_sep_m": round(min_ankle_sep_m, 4),
         "max_contact_gap_mm": round(max_contact_gap_m * 1000.0, 3),
         "min_preload_depth_mm": round(min_preload_depth_m * 1000.0, 3),
+        "carry_palm_mid_box_med_cm": [round(float(v), 3) for v in carry_palm_mid_med_cm],
+        "carry_palm_center_off_max_cm": round(carry_palm_center_off_max_cm, 3),
         "stance_slip_p95_m_s": round(slip_p95, 5),
         "f0_center_dist_m": round(f0_center_dist, 4),
         "touchdown_vz_m_s": round(touchdown_vz, 4),
@@ -419,6 +432,8 @@ def _audit_mujoco_dyn_worker(args: tuple[str, dict[str, Any], float]) -> dict[st
     with np.load(clip_dir / "phase_meta_50hz.npz", allow_pickle=True) as pm:
         ftp = np.asarray(pm["fixed_target_pos"], dtype=np.float64)
         ftq = np.asarray(pm["fixed_target_quat"], dtype=np.float64)
+    meta_dyn = json.loads((clip_dir / "clip_meta.json").read_text(encoding="utf-8"))
+    toe = float(meta_dyn.get("palm_toe_in_rad", 0.115))
 
     xml = build_carrybox_mjcf_xml(
         box_spec,
@@ -495,8 +510,8 @@ def _audit_mujoco_dyn_worker(args: tuple[str, dict[str, Any], float]) -> dict[st
             acc_box = (olv[min(T - 1, t + 1)] - olv[max(0, t - 1)]) / (2.0 * CTRL_DT)
             f_clamp_nom = max(28.0, 18.5 / max(float(mu_test), 0.25))
             f_clamp = f_clamp_nom * ramp
-            n_l_w = -math.cos(0.115) * y_box_w - math.sin(0.115) * x_box_w
-            n_r_w = +math.cos(0.115) * y_box_w - math.sin(0.115) * x_box_w
+            n_l_w = -math.cos(toe) * y_box_w - math.sin(toe) * x_box_w
+            n_r_w = +math.cos(toe) * y_box_w - math.sin(toe) * x_box_w
             f_sup_w = 0.5 * box_spec.mass_kg * (np.array([0.0, 0.0, 9.81]) + acc_box) * u_sup
             dx_l = float(np.dot(op[t] - data_kin.geom_xpos[lg_id], x_box_w))
             m_pitch_ff = (-dx_l * float(f_sup_w[2])) * y_box_w
@@ -741,6 +756,11 @@ def main() -> None:
         "min_ankle_sep_m": min(r["min_ankle_sep_m"] for r in all_kin),
         "max_contact_gap_mm": max(r["max_contact_gap_mm"] for r in all_kin),
         "min_preload_depth_mm": min(r["min_preload_depth_mm"] for r in all_kin),
+        "carry_palm_mid_box_median_cm": [
+            round(float(np.median([r["carry_palm_mid_box_med_cm"][i] for r in all_kin])), 3)
+            for i in range(3)
+        ],
+        "max_carry_palm_center_offset_cm": max(r["carry_palm_center_off_max_cm"] for r in all_kin),
         "max_stance_slip_p95_m_s": max(r["stance_slip_p95_m_s"] for r in all_kin),
         "min_f0_center_dist_m": min(r["f0_center_dist_m"] for r in all_kin),
         "max_touchdown_vz_m_s": max(r["touchdown_vz_m_s"] for r in all_kin),

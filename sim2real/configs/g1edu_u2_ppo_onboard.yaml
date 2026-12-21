@@ -22,7 +22,7 @@ box_spec:
   nominal_mass_kg: 0.75
   first_test_mass_range_kg: [0.40, 0.75]
   rest_center_z_m: 0.14
-  box_center_from_palm_mid_m: [0.1054, 0.0, 0.0962]    # Calibrated 0.34x0.30x0.28m rubber-palm V-cradle offset
+  box_center_from_palm_mid_m: [-0.0020, 0.0, 0.0007]   # Calibrated v7 center-grasp offset (0.14 cm median / 0.51 cm max carry FK err across 400 clips)
   recommended_pickup_xy_m: [0.85, 0.0]                 # Cleanly unclipped inside Gemini 335 35-deg tilt FOV for startup acquisition (x >= 0.72 m)
   safe_initial_workspace:
     x_range_m: [0.50, 1.45]

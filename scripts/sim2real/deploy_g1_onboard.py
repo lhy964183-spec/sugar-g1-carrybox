@@ -1635,7 +1635,7 @@ def main(argv=None) -> dict | None:
     masks = CartonMasks(_resolve_repo_path(args.yoloe)) if args.yoloe else None
     box_dims = tuple(float(v) for v in box_cfg.get("dimensions_xyz_m", [0.34, 0.30, 0.28]))
     kin_engine = G1NumpyKinematics(box_center_from_palm_mid=box_cfg.get(
-        "box_center_from_palm_mid_m", [0.1054, 0.0, 0.0962]))
+        "box_center_from_palm_mid_m", [-0.0020, 0.0, 0.0007]))
     T_torso_opt = build_camera_optical_to_torso(
         camera_type=camera_type,
         calib_rpy_rad=tuple(math.radians(float(v)) for v in calib_rpy_deg),

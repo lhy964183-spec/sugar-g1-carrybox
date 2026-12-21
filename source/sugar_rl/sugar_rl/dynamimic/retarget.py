@@ -1279,6 +1279,10 @@ def synthesize_sugar_posed_carrybox_clip(
     carry_height_m: float = 0.72,
     step_cadence_scale: float = 1.0,
     clamp_preload_m: float = 0.0100,
+    grasp_x_off_m: float = 0.0,
+    grasp_z_frac: float = 0.0,
+    palm_toe_in_rad: float = 0.160,
+    palm_pitch_rad: float = 0.26,
     n_init_stand: int = 12,
     n_rest: int = 28,
     n_stand: int = 42,
@@ -1304,15 +1308,17 @@ def synthesize_sugar_posed_carrybox_clip(
     z_floor = box_spec.half_extents[2]
     sole_z = 0.035
     stand_z = 0.728
-    squat_pelvis_z = 0.432
-    squat_hip_back_x = 0.088
+    squat_pelvis_z = 0.424
+    squat_hip_back_x = 0.048
 
     foot_standoff_x = box_spec.half_extents[0] + 0.215
-    carry_standoff_x = box_spec.half_extents[0] + 0.215
+    carry_standoff_x = box_spec.half_extents[0] + 0.168
     squat_half_width = max(0.178, box_spec.half_extents[1] + 0.030)
     squat_toe_out = 0.15
-    grasp_z_frac = 0.14
-    grasp_x_off = -0.048
+    grasp_z_frac = float(grasp_z_frac)
+    grasp_x_off = float(grasp_x_off_m)
+    palm_toe_in = float(palm_toe_in_rad)
+    palm_pitch = float(palm_pitch_rad)
 
     r0_x, r0_y = float(robot_start_xy[0]), float(robot_start_xy[1])
     init_yaw = _wrap_angle(float(robot_start_yaw))
@@ -1357,7 +1363,7 @@ def synthesize_sugar_posed_carrybox_clip(
             base_y - squat_hip_back_x * s * fy,
             _lerp(stand_z, squat_pelvis_z, s),
         )
-        return rp, _qfrom_rpy(0.0, _lerp(0.032, 0.62, s), yaw), _lerp(0.02, 0.50, s)
+        return rp, _qfrom_rpy(0.0, _lerp(0.032, 0.66, s), yaw), _lerp(0.02, 0.51, s)
 
     def _record_frame(
         rp: tuple[float, float, float],
@@ -1405,7 +1411,13 @@ def synthesize_sugar_posed_carrybox_clip(
                 right_foot_quat_w=rf_quat,
                 box_quat_w=palm_ori_quat,
                 ori_blend=ori_blend,
-                palm_toe_in_rad=0.115,
+                palm_toe_in_rad=palm_toe_in,
+                palm_pitch_rad=palm_pitch,
+                palm_fwd_ori_weight=0.14,
+                forearm_clearance_weight=0.40,
+                elbow_lat_clearance_m=box_spec.half_extents[1] + 0.088,
+                wrist_roll_lat_clearance_m=box_spec.half_extents[1] + 0.054,
+                wrist_pitch_lat_clearance_m=box_spec.half_extents[1] + 0.042,
             )
             ik = solve_whole_body_ik(
                 init_root_pos_w=rp,
@@ -1649,7 +1661,7 @@ def synthesize_sugar_posed_carrybox_clip(
         rp, rq, wp = _squat_pose(grasp_rx, grasp_ry, start_yaw, u)
         arc_env = _c2_swing_arch(u_lin)
         bow_lat = 0.120 * arc_env
-        bow_fwd = 0.085 * arc_env
+        bow_fwd = 0.030 * arc_env
         lt_raw = _lerp3(approach_end_lpalm, lt_pre, u)
         rt_raw = _lerp3(approach_end_rpalm, rt_pre, u)
         lt = (lt_raw[0] + bow_lat * lat_dir_x + bow_fwd * fwd_x, lt_raw[1] + bow_lat * lat_dir_y + bow_fwd * fwd_y, lt_raw[2])
@@ -1860,6 +1872,11 @@ def synthesize_sugar_posed_carrybox_clip(
         "carry_height_m": float(carry_height_m),
         "step_cadence_scale": float(step_cadence_scale),
         "clamp_preload_m": preload,
+        "grasp_x_off_m": grasp_x_off,
+        "grasp_z_frac": grasp_z_frac,
+        "palm_toe_in_rad": palm_toe_in,
+        "palm_pitch_rad": palm_pitch,
+        "carry_standoff_x_m": carry_standoff_x,
         "seed": seed,
         "num_frames": T,
         "rng_check": rng.random(),

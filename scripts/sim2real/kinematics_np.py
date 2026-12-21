@@ -460,10 +460,10 @@ class OnboardKinematicsState:
 class G1NumpyKinematics:
     """Zero-PyTorch G1 29-DoF FK matching `FastTreeKinematics` and `SugarHOITask`."""
 
-    # Calibrated constants for `v6.0` (`0.34x0.30x0.28m` V-cradle CarryBox: 1.36 cm median lifted accuracy vs 8.42 cm for legacy `[0.112, 0, 0.020]`)
+    # Calibrated constants for `v7` center-grasp (`0.34x0.30x0.28m` CarryBox: 0.14 cm median / 0.51 cm max carry FK error across 400 clips)
     PALM_OFFSET_LEFT = np.array([0.1065, -0.019, 0.0], dtype=np.float64)
     PALM_OFFSET_RIGHT = np.array([0.1065, +0.019, 0.0], dtype=np.float64)
-    DEFAULT_BOX_CENTER_FROM_PALM_MID = np.array([0.1054, 0.0, 0.0962], dtype=np.float64)
+    DEFAULT_BOX_CENTER_FROM_PALM_MID = np.array([-0.0020, 0.0, 0.0007], dtype=np.float64)
     FOOT_SOLE_Z_OFFSET = -0.035  # Bottom of G1 foot contact spheres/sole relative to `*_ankle_roll_link`
 
     # Left/right thigh & knee links so stooping down never mistakes robot's own knees (`z ~ 0.25-0.45m`) for the box!

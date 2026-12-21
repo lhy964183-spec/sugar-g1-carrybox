@@ -2,10 +2,15 @@
 """Build `CarryBoxUnified_v7` dataset (200 base poses x 2 XZ mirrors = 400 clips).
 
 Upgrades over v6 (`data/CarryBoxUnified_v6`):
-  1. Physics hygiene:
-     - `clamp_preload_m = 0.0115` (11.5 mm inward bilateral rubber-palm preload: eliminates
-       any contact drop/weak force across entire lift+carry+place while keeping non-palm
+  1. Physics hygiene & center grasp:
+     - `clamp_preload_m = 0.0135` (13.5 mm commanded inward bilateral rubber-palm preload:
+       keeps realized preload >= 11.7 mm with forearm swivel clearance and eliminates any
+       contact drop/weak force across entire lift+carry+place while keeping non-palm
        wrist/forearm collision at 0.0 N).
+     - Exact center-grasp target (`grasp_x_off_m = 0.0`, `grasp_z_frac = 0.0`,
+       `palm_toe_in_rad = 0.160`, `palm_pitch_rad = 0.26`,
+       `carry_standoff_x = half_x + 0.168`) with 7-DoF forearm lateral box-clearance
+       swivel regularization.
      - Tri-aligned `-0.0350 m` inner palm contact plane across URDF, MuJoCo colliders & FK.
      - C2 quintic splines + `_c2_swing_arch` (zero C1 knee spikes, zero stance slip).
   2. Balanced, real-robot-aligned distribution (fixes all 6 v6 distribution defects):
@@ -19,7 +24,7 @@ Upgrades over v6 (`data/CarryBoxUnified_v6`):
        zero cross-split parent leakage and matched forward/turn/distance ratios.
      - Reduced leading/trailing static idle holds (`n_init_stand=4, n_rest=12, n_stand=42`)
        to shrink the Phase 5 standstill absorber in `[0.45, 0.85] m`.
-     - Broader `carry_height_m in [0.67, 0.75] m` and `step_cadence_scale in [0.88, 1.12]`.
+     - `carry_height_m in [0.72, 0.76] m` and `step_cadence_scale in [0.88, 1.12]`.
 """
 
 from __future__ import annotations
@@ -501,6 +506,11 @@ def _build_one_v7_job(job: dict[str, Any]) -> dict[str, Any]:
             "c2_flipped": bool(pose.get("c2_flipped", False)),
             "v7_params": {
                 "clamp_preload_m": float(job["clamp_preload_m"]),
+                "grasp_x_off_m": 0.0,
+                "grasp_z_frac": 0.0,
+                "palm_toe_in_rad": 0.160,
+                "palm_pitch_rad": 0.26,
+                "carry_height_range_m": [0.72, 0.76],
                 "n_init_stand": int(job["n_init_stand"]),
                 "n_rest": int(job["n_rest"]),
                 "n_stand": int(job["n_stand"]),
@@ -563,7 +573,7 @@ def main() -> None:
     parser.add_argument("--out-dir", type=str, default="data/CarryBoxUnified_v7")
     parser.add_argument("--box-spec", type=str, default="data/CarryBoxUnified_v6/box_spec.json")
     parser.add_argument("--calibration", type=str, default="data/CarryBoxUnified_v6/calibration_signoff.json")
-    parser.add_argument("--clamp-preload-m", type=float, default=0.0115)
+    parser.add_argument("--clamp-preload-m", type=float, default=0.0135)
     parser.add_argument("--n-init-stand", type=int, default=4)
     parser.add_argument("--n-rest", type=int, default=12)
     parser.add_argument("--n-stand", type=int, default=42)
@@ -661,7 +671,7 @@ def main() -> None:
         for pose in split_poses[split]:
             orig_name = f"data_{global_idx:03d}"
             global_idx += 1
-            carry_h = round(rng.uniform(0.67, 0.75), 3)
+            carry_h = round(rng.uniform(0.72, 0.76), 3)
             cadence = round(rng.uniform(0.88, 1.12), 3)
             seed_val = args.seed + global_idx * 23
             base_job = {
@@ -749,6 +759,11 @@ def main() -> None:
         "box_spec_sha256": box_spec.sha256(),
         "mirror_augmentation": {"enabled": not args.no_mirror, "method": "forward_xz_mirrored_synthesis"},
         "clamp_preload_m": float(args.clamp_preload_m),
+        "grasp_x_off_m": 0.0,
+        "grasp_z_frac": 0.0,
+        "palm_toe_in_rad": 0.160,
+        "palm_pitch_rad": 0.26,
+        "carry_height_range_m": [0.72, 0.76],
         "n_init_stand": int(args.n_init_stand),
         "n_rest": int(args.n_rest),
         "n_stand": int(args.n_stand),

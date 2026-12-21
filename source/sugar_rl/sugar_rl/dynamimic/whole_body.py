@@ -271,6 +271,43 @@ def _arm_palm_fk_from_torso(
     return _compose(p, q, (palm_offset_x, -palm_offset_y, palm_offset_z), (1.0, 0.0, 0.0, 0.0))
 
 
+def _arm_chain_fk_from_torso(
+    p_torso: tuple[float, float, float],
+    q_torso: tuple[float, float, float, float],
+    arm7: list[float],
+    side: str,
+    palm_offset_x: float = 0.1035,
+    palm_offset_y: float = -0.0350,
+    palm_offset_z: float = 0.004,
+) -> tuple[
+    tuple[float, float, float],
+    tuple[float, float, float, float],
+    tuple[float, float, float],
+    tuple[float, float, float],
+    tuple[float, float, float],
+]:
+    """Fast 7-DoF single-arm FK returning ``(p_palm, q_palm, p_elbow, p_wrist_roll, p_wrist_pitch)``."""
+    if side == "left":
+        p, q = _compose(p_torso, q_torso, (0.0039563, 0.10022, 0.24778), _qmul((0.990264, 0.139201, 1.38722e-05, -9.86868e-05), _qaxis(1, arm7[0])))
+        p, q = _compose(p, q, (0.0, 0.038, -0.013831), _qmul((0.990268, -0.139172, 0.0, 0.0), _qaxis(0, arm7[1])))
+        p, q = _compose(p, q, (0.0, 0.00624, -0.1032), _qaxis(2, arm7[2]))
+        p_el, q_el = _compose(p, q, (0.015783, 0.0, -0.080518), _qaxis(1, arm7[3]))
+        p_wr, q_wr = _compose(p_el, q_el, (0.100, 0.00188791, -0.010), _qaxis(0, arm7[4]))
+        p_wp, q_wp = _compose(p_wr, q_wr, (0.038, 0.0, 0.0), _qaxis(1, arm7[5]))
+        p_wy, q_wy = _compose(p_wp, q_wp, (0.046, 0.0, 0.0), _qaxis(2, arm7[6]))
+        p_pm, q_pm = _compose(p_wy, q_wy, (palm_offset_x, palm_offset_y, palm_offset_z), (1.0, 0.0, 0.0, 0.0))
+        return p_pm, q_pm, p_el, p_wr, p_wp
+    p, q = _compose(p_torso, q_torso, (0.0039563, -0.10021, 0.24778), _qmul((0.990264, -0.139201, 1.38722e-05, 9.86868e-05), _qaxis(1, arm7[0])))
+    p, q = _compose(p, q, (0.0, -0.038, -0.013831), _qmul((0.990268, 0.139172, 0.0, 0.0), _qaxis(0, arm7[1])))
+    p, q = _compose(p, q, (0.0, -0.00624, -0.1032), _qaxis(2, arm7[2]))
+    p_el, q_el = _compose(p, q, (0.015783, 0.0, -0.080518), _qaxis(1, arm7[3]))
+    p_wr, q_wr = _compose(p_el, q_el, (0.100, -0.00188791, -0.010), _qaxis(0, arm7[4]))
+    p_wp, q_wp = _compose(p_wr, q_wr, (0.038, 0.0, 0.0), _qaxis(1, arm7[5]))
+    p_wy, q_wy = _compose(p_wp, q_wp, (0.046, 0.0, 0.0), _qaxis(2, arm7[6]))
+    p_pm, q_pm = _compose(p_wy, q_wy, (palm_offset_x, -palm_offset_y, palm_offset_z), (1.0, 0.0, 0.0, 0.0))
+    return p_pm, q_pm, p_el, p_wr, p_wp
+
+
 def _leg_fk_single(
     p0: tuple[float, float, float],
     q0: tuple[float, float, float, float],
@@ -419,8 +456,14 @@ class WholeBodyIKTargets:
     box_quat_w: tuple[float, float, float, float] | None = None
     ori_blend: float = 1.0
     palm_toe_in_rad: float = 0.115
+    palm_pitch_rad: float = 0.0
+    palm_fwd_ori_weight: float = 0.10
     root_pos_prior_w: tuple[float, float, float] | None = None
     root_yaw_prior: float | None = None
+    forearm_clearance_weight: float = 0.0
+    elbow_lat_clearance_m: float = 0.232
+    wrist_roll_lat_clearance_m: float = 0.202
+    wrist_pitch_lat_clearance_m: float = 0.192
 
 
 @dataclass
@@ -513,14 +556,23 @@ def solve_whole_body_ik(
 
     ori_b = max(0.0, min(1.0, float(targets.ori_blend)))
     ori_w_n = 0.20 * ori_b
-    ori_w_f = 0.10 * ori_b
+    ori_w_f = float(targets.palm_fwd_ori_weight) * ori_b
     use_ori = targets.box_quat_w is not None and ori_b > 1e-4
     toe = float(targets.palm_toe_in_rad)
     c_t, s_t = math.cos(toe), math.sin(toe)
+    c_p, s_p = math.cos(float(targets.palm_pitch_rad)), math.sin(float(targets.palm_pitch_rad))
     box_n_l = quat_apply_py(targets.box_quat_w, (-s_t, -c_t, 0.0)) if use_ori else None
     box_n_r = quat_apply_py(targets.box_quat_w, (-s_t, c_t, 0.0)) if use_ori else None
-    box_f_l = quat_apply_py(targets.box_quat_w, (c_t, -s_t, 0.0)) if use_ori else None
-    box_f_r = quat_apply_py(targets.box_quat_w, (c_t, s_t, 0.0)) if use_ori else None
+    box_f_l = quat_apply_py(targets.box_quat_w, (c_p * c_t, -c_p * s_t, -s_p)) if use_ori else None
+    box_f_r = quat_apply_py(targets.box_quat_w, (c_p * c_t, c_p * s_t, -s_p)) if use_ori else None
+    clr_w = max(0.0, float(targets.forearm_clearance_weight))
+    box_y_w = quat_apply_py(targets.box_quat_w, (0.0, 1.0, 0.0)) if targets.box_quat_w is not None else None
+    p_mid_tgt = (
+        tuple(0.5 * (targets.left_palm_pos_w[i] + targets.right_palm_pos_w[i]) for i in range(3))
+        if (targets.left_palm_pos_w is not None and targets.right_palm_pos_w is not None)
+        else None
+    )
+    use_clr = clr_w > 0.0 and box_y_w is not None and p_mid_tgt is not None and ori_b > 0.05
 
     def _palm_res_from_pose(
         side: str, p_palm: tuple[float, float, float], q_palm: tuple[float, float, float, float]
@@ -542,11 +594,32 @@ def solve_whole_body_ik(
             ori_w_f * (box_f[0] - cur_f[0]), ori_w_f * (box_f[1] - cur_f[1]), ori_w_f * (box_f[2] - cur_f[2]),
         )
 
+    def _arm_residual(
+        side: str, arm: list[float], p_t: tuple[float, float, float], q_t: tuple[float, float, float, float]
+    ) -> tuple[float, ...]:
+        if not use_clr:
+            p0, q0 = _arm_palm_fk_from_torso(p_t, q_t, arm, side)
+            return _palm_res_from_pose(side, p0, q0)
+        p0, q0, p_el, p_wr, p_wp = _arm_chain_fk_from_torso(p_t, q_t, arm, side)
+        base_r = _palm_res_from_pose(side, p0, q0)
+        assert box_y_w is not None and p_mid_tgt is not None
+        sgn = 1.0 if side == "left" else -1.0
+        de = _vsub(p_el, p_mid_tgt)
+        ye = sgn * (de[0] * box_y_w[0] + de[1] * box_y_w[1] + de[2] * box_y_w[2])
+        dw = _vsub(p_wr, p_mid_tgt)
+        yw = sgn * (dw[0] * box_y_w[0] + dw[1] * box_y_w[1] + dw[2] * box_y_w[2])
+        dp = _vsub(p_wp, p_mid_tgt)
+        yp = sgn * (dp[0] * box_y_w[0] + dp[1] * box_y_w[1] + dp[2] * box_y_w[2])
+        return base_r + (
+            clr_w * ori_b * max(0.0, float(targets.elbow_lat_clearance_m) - ye),
+            clr_w * ori_b * max(0.0, float(targets.wrist_roll_lat_clearance_m) - yw),
+            clr_w * ori_b * max(0.0, float(targets.wrist_pitch_lat_clearance_m) - yp),
+        )
+
     rp_t = (root_pos[0], root_pos[1], root_pos[2])
 
     def _arm_cost(side: str, arm: list[float], base: int, p_t: tuple[float, float, float], q_t: tuple[float, float, float, float]) -> float:
-        p0, q0 = _arm_palm_fk_from_torso(p_t, q_t, arm, side)
-        r0 = _palm_res_from_pose(side, p0, q0)
+        r0 = _arm_residual(side, arm, p_t, q_t)
         c = sum(v * v for v in r0)
         for k in range(7):
             jidx = base + k
@@ -567,8 +640,7 @@ def solve_whole_body_ik(
         cur_cost = _arm_cost(side, arm, base, p_t, q_t)
 
         for _ in range(max_iters):
-            p0, q0 = _arm_palm_fk_from_torso(p_t, q_t, arm, side)
-            r0 = _palm_res_from_pose(side, p0, q0)
+            r0 = _arm_residual(side, arm, p_t, q_t)
             m = len(r0)
 
             # Build m x 7 Jacobian J_cols[k] = d(-r)/dq_k = (r(q) - r(q + eps e_k)) / eps
@@ -577,9 +649,8 @@ def solve_whole_body_ik(
                 k_loc = jidx - base
                 orig = arm[k_loc]
                 arm[k_loc] = orig + eps
-                p1, q1 = _arm_palm_fk_from_torso(p_t, q_t, arm, side)
+                r1 = _arm_residual(side, arm, p_t, q_t)
                 arm[k_loc] = orig
-                r1 = _palm_res_from_pose(side, p1, q1)
                 j_cols.append([(r0[i] - r1[i]) / eps for i in range(m)])
 
             # Assemble exact coupled 7x7 normal system (J^T J + diag) dq = J^T r + reg_rhs
